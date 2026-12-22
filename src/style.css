@@ -161,6 +161,7 @@ button {
   opacity: 0;
   transition: opacity 0.25s;
   --c: var(--gold);
+  z-index: 5;
 }
 
 .navpin.on { opacity: 1; }
@@ -242,7 +243,7 @@ button {
 .legend-touch b { color: var(--gold); margin-right: 4px; }
 body.touch .legend-keys { display: none; }
 body.touch .legend-touch { display: flex; }
-body.touch .legend { bottom: auto; top: 46%; }
+body.touch .legend { bottom: auto; top: calc(168px + var(--safe-t)); }
 body.touch .keys-only { display: none; }
 
 .key {
@@ -774,7 +775,7 @@ body.touch .bubble::after { top: auto; bottom: 100%; border-top-color: transpare
   .goal { top: calc(14px + var(--safe-t)); }
   body.touch .ride { top: calc(118px + var(--safe-t)); transform: scale(0.66); }
   body.touch .map { top: calc(66px + var(--safe-t)); width: 90px; height: 90px; }
-  body.touch .legend { top: 30%; }
+  body.touch .legend { top: calc(80px + var(--safe-t)); }
   .card h1 { font-size: 52px; }
   .card { padding: 12px 16px; }
   .buttons { flex-direction: row; flex-wrap: wrap; justify-content: center; }
