@@ -191,6 +191,7 @@ function onAction(action: string, arg?: string) {
     state = 'menu';
     hud.levels(progress);
   } else if (action === 'howto') hud.howto();
+  else if (action === 'contacts') hud.contacts(fares.regulars);
   else if (action === 'credits') hud.credits();
   else if (action === 'back' || action === 'menu') showMenu();
   else if (action === 'ride' || action === 'retry' || action === 'restart') ride();
@@ -381,7 +382,7 @@ renderer.setAnimationLoop((time) => {
     const w = window.innerWidth;
     const h = window.innerHeight;
     const mark = navArrow.mark(t, camera, w, h, { top: w < 720 ? 150 : 110, bottom: touch ? (w <= 720 && h > w ? h * 0.38 : Math.min(220, h * 0.3)) : 220, side: touch ? 80 : 90 });
-    hud.nav(rel.subVectors(t, bike.pos).length() < 6 ? null : mark, rel.length(), riding);
+    hud.nav(rel.subVectors(t, bike.pos).length() < 6 ? null : mark, rel.length(), riding, fares.requested ? fares.name : '');
     if (state === 'play' && legendT > 0 && (legendT -= dt) <= 0) hud.legend(false);
   } else hud.nav(null, 0, false);
 

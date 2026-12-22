@@ -19,11 +19,15 @@ const REACT_GAP = 5;
 const THOUGHT_GAP = 14;
 const FAST = 14;
 const DAWDLE = 4;
+const CALL_TIP = 1.5;
+const CALL_COLOR = 0xff5fa2;
+const PICK_COLOR = 0xffb020;
 
 export type FareEvent = 'pickup' | 'drop' | 'fail' | 'slow';
 
 export const vnd = (n: number) => `${Math.round(n).toLocaleString('en-US')} VND`;
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+const tier = <T,>(a: T[], stage: number) => a[Math.min(stage, a.length - 1)];
 
 export class Fares {
   phase: 'waiting' | 'riding' = 'waiting';
@@ -47,6 +51,7 @@ export class Fares {
   mood: Mood = 'neutral';
   agitation = 0;
   promoted = false;
+  requested = false;
   patience = 1;
   thrill = 0;
   lastPay = { fare: 0, tip: 0 };
@@ -71,6 +76,9 @@ export class Fares {
   private reactIn = 0;
   private storyIn = 0;
   private story = 0;
+  private chapter: number | null = null;
+  private fx = this.regulars.effects();
+  private ping = '';
   private fastTime = 0;
   private slowTime = 0;
   private honkHeat = 0;
@@ -99,7 +107,7 @@ export class Fares {
     this.showCustomer(this.persona.id);
 
     const glow = (color: number, opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false });
-    this.marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.55), new THREE.MeshBasicMaterial({ color: 0xffb020, fog: false }));
+    this.marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.55), new THREE.MeshBasicMaterial({ color: PICK_COLOR, fog: false }));
     this.marker.position.y = 3;
     this.customer.add(this.marker);
     this.ring = new THREE.Mesh(new THREE.RingGeometry(4.2, 5, 40).rotateX(-Math.PI / 2), glow(0xffb020, 0.75));
@@ -112,7 +120,7 @@ export class Fares {
     return this.persona.name;
   }
 
-  /** Relationship stage of the current customer: 0 stranger, 1 regular, 2 friend, 3 family. */
+  /** Relationship stage of the current customer, from 0 (stranger) up to the top tier in STAGE_RIDES. */
   get stage() {
     return this.regulars.stage(this.persona.id);
   }
@@ -135,7 +143,7 @@ export class Fares {
     Object.assign(this, { cash: 0, rides: 0, combo: 0, crashes: 0, meter: 0, toast: '', toastTime: 0, speech: '', speechTime: 0, patience, thought: '', thoughtTime: 0, promoted: false });
     this.queue.length = 0;
     this.board = this.leave = this.moodTime = this.thoughtIn = 0;
-    this.pendingThought = '';
+    this.pendingThought = this.ping = '';
     this.leaver.group.visible = false;
     this.spawnCustomer(from);
     this.think(DRIVER.thoughts.start, true);
@@ -225,7 +233,11 @@ export class Fares {
     this.phase = 'waiting';
     const prev = PERSONAS.indexOf(this.persona);
     const index = (prev + 1 + Math.floor(Math.random() * (PERSONAS.length - 1))) % PERSONAS.length;
-    this.persona = PERSONAS[index];
+    const caller = this.regulars.caller(this.persona.id);
+    this.persona = PERSONAS.find((p) => p.id === caller) ?? PERSONAS[index];
+    this.requested = caller !== null;
+    this.ping = this.requested ? `Phone ping! ${this.persona.name} called you for a ride` : '';
+    (this.marker.material as THREE.MeshBasicMaterial).color.setHex(this.requested ? CALL_COLOR : PICK_COLOR);
     this.showCustomer(this.persona.id);
     this.queue.length = 0;
     this.board = 0;
@@ -236,7 +248,7 @@ export class Fares {
     this.marker.visible = true;
     this.ring.visible = true;
     this.ring.position.set(this.pickup.curb.x, 0.05, this.pickup.curb.z);
-    (this.ring.material as THREE.MeshBasicMaterial).color.setHex(0xffb020);
+    (this.ring.material as THREE.MeshBasicMaterial).color.setHex(PICK_COLOR);
     this.beacon.visible = false;
   }
 
@@ -351,7 +363,8 @@ export class Fares {
     while (this.dest.curb.distanceTo(this.pickup.curb) < 110 || this.dest.curb.distanceTo(this.pickup.curb) > 280);
     this.place = pick(PLACES);
     const manhattan = Math.abs(this.dest.curb.x - this.pickup.curb.x) + Math.abs(this.dest.curb.z - this.pickup.curb.z);
-    this.rideLimit = Math.round((manhattan / 8.5 + 12) * p.patience * this.patience);
+    this.fx = this.regulars.effects();
+    this.rideLimit = Math.round((manhattan / 8.5 + 12) * p.patience * this.patience * this.fx.time);
     this.rideLeft = this.rideLimit;
     this.meter = BASE_FARE;
     this.crashes = 0;
@@ -361,12 +374,13 @@ export class Fares {
     this.reactIn = 4;
     this.storyIn = 9 + Math.random() * 3;
     this.story = m.rides + Math.floor(Math.random() * p.lines.stories.length);
+    this.chapter = this.regulars.nextChapter(p.id);
     this.ring.position.set(this.dest.curb.x, 0.05, this.dest.curb.z);
     (this.ring.material as THREE.MeshBasicMaterial).color.setHex(0x35e0a0);
     this.beacon.position.set(this.dest.curb.x, 0, this.dest.curb.z);
     this.beacon.visible = true;
     this.queue.length = 0;
-    this.talk(p.lines.greet[stage].map((l) => l.replace('{place}', this.place).replace(/^./, (ch) => ch.toUpperCase())), 3.6);
+    this.talk(tier(p.lines.greet, stage).map((l) => l.replace('{place}', this.place).replace(/^./, (ch) => ch.toUpperCase())), 3.6);
     if (m.lastCrashed) this.queue.push(p.lines.memoryCrash);
     else if (m.lastLate) this.queue.push(p.lines.memoryLate);
     else if (m.rides > 0) this.queue.push(p.lines.memorySmooth);
@@ -398,7 +412,13 @@ export class Fares {
     this.storyIn -= dt;
     if (this.storyIn <= 0 && this.speechTime <= 0 && this.queue.length === 0) {
       this.storyIn = 16 + Math.random() * 6;
-      this.queue.push(...p.lines.stories[this.story++ % p.lines.stories.length]);
+      const arc = p.lines.stories;
+      if (this.chapter !== null) {
+        this.queue.push(...arc[this.chapter].lines);
+        this.regulars.tell(p.id, this.chapter);
+        this.say(`New story chapter: ${p.name}, ${arc[this.chapter].title}`, 2.6);
+        this.chapter = null;
+      } else if (this.regulars.nextChapter(p.id) === null) this.queue.push(...arc[this.story++ % arc.length].lines);
       this.queueGap = 0;
     }
   }
@@ -419,8 +439,8 @@ export class Fares {
     }
     const early = this.rideLeft > this.rideLimit * 0.5;
     if (this.crashes > 1) this.talk(p.lines.crashAgain, 3.2);
-    else if (early) this.line(`${pick(p.lines.early)} ${pick(p.lines.happy[this.stage])}`, 4);
-    else this.talk(p.lines.happy[this.stage], 3.2);
+    else if (early) this.line(`${pick(p.lines.early)} ${pick(tier(p.lines.happy, this.stage))}`, 4);
+    else this.talk(tier(p.lines.happy, this.stage), 3.2);
     this.setMood(this.crashes > 1 ? p.temper : 'happy', 3.2);
     if (this.promoted) this.think(DRIVER.thoughts.promoted, true, p.name);
     else if (this.combo >= 2) this.think(DRIVER.thoughts.combo);
@@ -441,6 +461,10 @@ export class Fares {
     this.mood = this.moodTime > 0 ? this.moodHeld : angryWait ? 'angry' : 'neutral';
     this.figure.setMood(this.speaker === this.persona || this.moodTime === 0 ? this.mood : angryWait ? 'angry' : 'neutral');
     bike.setMood(this.mood);
+    if (this.ping && this.toastTime <= 0 && dt > 0) {
+      this.say(this.ping, 3);
+      this.ping = '';
+    }
     if (this.pendingThought && this.toastTime <= 0 && dt > 0) {
       this.say(`${DRIVER.name}: ${this.pendingThought}`, 3);
       this.pendingThought = '';
@@ -477,7 +501,7 @@ export class Fares {
       return null;
     }
 
-    this.meter += bike.vel.length() * dt * PER_METER;
+    this.meter += bike.vel.length() * dt * PER_METER * this.fx.fare;
     this.rideLeft -= dt;
     if (dt > 0) this.ridingTalk(dt, bike);
     if (this.rideLeft <= 0) {
@@ -496,13 +520,15 @@ export class Fares {
       const fare = Math.round(this.meter / 500) * 500;
       if (this.crashes === 0) this.combo++;
       const p = this.persona;
-      const raw = (this.rideLeft / this.rideLimit) * MAX_TIP * p.tip * (1 + 0.25 * this.combo) * p.crashPenalty ** this.crashes * (1 + this.thrill);
+      const fx = this.fx;
+      const penalty = 1 - (1 - p.crashPenalty) * fx.crash;
+      const raw = (this.rideLeft / this.rideLimit) * MAX_TIP * p.tip * fx.tip * (this.requested ? CALL_TIP : 1) * (1 + 0.25 * this.combo * fx.combo) * penalty ** this.crashes * (1 + this.thrill);
       const tip = Math.max(0, Math.round(raw / 1000) * 1000);
       this.cash += fare + tip;
       this.rides++;
       this.lastPay = { fare, tip };
       this.finishRide(bike, true);
-      this.say(`+${vnd(fare)} fare  +${vnd(tip)} tip${this.combo > 1 ? `  combo x${this.combo}` : ''}${this.promoted ? `  ${p.name}: ${p.stages[this.stage]}!` : ''}`, 3.2);
+      this.say(`+${vnd(fare)} fare  +${vnd(tip)} tip${this.requested ? '  call bonus' : ''}${this.combo > 1 ? `  combo x${this.combo}` : ''}${this.promoted ? `  ${p.name}: ${p.stages[this.stage]}!` : ''}`, 3.2);
       this.spawnCustomer(bike.pos);
       return 'drop';
     }

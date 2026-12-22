@@ -28,8 +28,28 @@ export interface Lines {
   early: string[];
   happy: string[][];
   late: string[];
-  stories: string[][];
+  stories: Chapter[];
   wait: string[];
+}
+
+export interface Chapter {
+  title: string;
+  lines: string[];
+}
+
+export interface Effects {
+  tip: number;
+  fare: number;
+  time: number;
+  crash: number;
+  calls: number;
+  combo: number;
+}
+
+export interface Perk {
+  name: string;
+  text: string;
+  effect: Partial<Effects>;
 }
 
 export interface Persona {
@@ -39,7 +59,8 @@ export interface Persona {
   trait: string;
   look: Look;
   bio: string;
-  stages: [string, string, string, string];
+  stages: string[];
+  perk: Perk;
   temper: Mood;
   patience: number;
   tip: number;
@@ -64,7 +85,7 @@ export const DRIVER = {
   },
 };
 
-export const STAGE_RIDES = [0, 1, 3, 6];
+export const STAGE_RIDES = [0, 1, 3, 6, 10, 15];
 
 export const PERSONAS: Persona[] = [
   {
@@ -74,7 +95,8 @@ export const PERSONAS: Persona[] = [
     trait: 'Chatty. Tips well for a smooth ride.',
     look: { skin: 0xc68a5e, shirt: 0xe07a8f, pants: 0x3a3a46, hair: 0x1d1a18, hat: 'conical', hatColor: 0xe9d8a1, glasses: false },
     bio: 'Has sold spring rolls by the market for twenty-five years. Knows everyone, feeds everyone, and has an opinion about everything.',
-    stages: ['Stranger', 'Regular', 'Favourite driver', 'Honorary child'],
+    stages: ['Stranger', 'Regular', 'Favourite driver', 'Honorary child', 'Market legend', 'Family'],
+    perk: { name: 'Word of mouth', text: 'The whole market hears about you: +10% tips on every ride.', effect: { tip: 1.1 } },
     temper: 'scared',
     patience: 1.1,
     tip: 1.2,
@@ -106,9 +128,11 @@ export const PERSONAS: Persona[] = [
       ],
       late: ['Too slow! I will walk next time.'],
       stories: [
-        ['My daughter is studying engineering in Bangalore.', 'She says the dosa there beats my pancakes.', 'I said: come home and say that to my face!'],
-        ['Prices keep going up, I tell you.', 'Rice, oil, even the little plastic bags!', 'Only my smile is still free.'],
-        ['The fruit seller next to me sings all day.', 'Badly. Very badly.', 'But he gives me mangoes, so I clap.'],
+        { title: 'The daughter', lines: ['My daughter is studying engineering in Bangalore.', 'She says the dosa there beats my pancakes.', 'She is calling tonight. She says she has news. What news?!'] },
+        { title: 'The news', lines: ['The news! She has a boyfriend. An Indian boy.', 'He cooks, she says. We will see.', 'They fly here next month. He wants to taste my spring rolls.'] },
+        { title: 'The fruit seller', lines: ['The fruit seller next to me sings all day.', 'Badly. Very badly.', 'I asked him to learn a welcome song for the visit. Pray for us.'] },
+        { title: 'The visit', lines: ['They came! The boy ate eleven spring rolls. I counted.', 'The fruit seller sang. The boy clapped. Good manners.', 'Then he said he has a question for me. Alone. What question?!'] },
+        { title: 'The question', lines: ['He asked if he can marry my daughter.', 'I said yes, if he learns to wrap rolls properly.', 'He practised all week. Wedding in spring. You are invited, of course.'] },
       ],
       wait: ['Yoo-hoo! Over here!', 'Hey! You drove right past me!'],
     },
@@ -120,7 +144,8 @@ export const PERSONAS: Persona[] = [
     trait: 'Late for an exam. Loves speed, small budget.',
     look: { skin: 0xd9a77a, shirt: 0xffffff, pants: 0x1f3550, hair: 0x15120f, hat: 'none', hatColor: 0x000000, glasses: true },
     bio: 'Second-year architecture student who sleeps through every alarm. Sketches buildings on napkins and dreams of designing a bridge.',
-    stages: ['Stranger', 'Regular', 'Study buddy', 'Big sibling'],
+    stages: ['Stranger', 'Regular', 'Study buddy', 'Big sibling', 'Co-pilot', 'Lifelong friend'],
+    perk: { name: 'Exam luck', text: 'Your combo bonus grows 50% faster.', effect: { combo: 1.5 } },
     temper: 'scared',
     patience: 0.8,
     tip: 0.8,
@@ -152,9 +177,11 @@ export const PERSONAS: Persona[] = [
       ],
       late: ['I missed the exam... thanks for nothing.'],
       stories: [
-        ['Do you think calculus matters in real life?', 'My professor says bridges need it.', 'Fine. For the bridge. Only for the bridge.'],
-        ['I want to design a bridge over the river.', 'With a lane just for xe om, motorbike taxis like you.', 'No traffic. Only vibes.'],
-        ['I live on instant noodles and iced coffee.', 'My mother thinks I eat vegetables.', 'Please do not tell her.'],
+        { title: 'Calculus', lines: ['Do you think calculus matters in real life?', 'My professor says bridges need it.', 'Big exam on Friday. If I fail, I repeat the whole year.'] },
+        { title: 'The exam', lines: ['I took the calculus exam!', 'Question five was a bridge. A real bridge!', 'Results come out tomorrow. I cannot sleep.'] },
+        { title: 'Results day', lines: ['I PASSED! Eight out of ten!', 'I called my mother. She cried, then asked if I eat vegetables.', 'Now the professor wants to see me. Alone. Why?!'] },
+        { title: 'The professor', lines: ['The professor showed my bridge sketch to the whole faculty.', 'There is a design competition. Real judges.', 'Deadline is next week and I have not started.'] },
+        { title: 'The bridge', lines: ['I submitted it! A bridge over the river.', 'With a lane just for xe om, motorbike taxis like you.', 'If they build it, you ride across it first. Promise.'] },
       ],
       wait: ['Hey! Bro! I am right here!', 'Come back! I have an exam!'],
     },
@@ -166,7 +193,8 @@ export const PERSONAS: Persona[] = [
     trait: 'Hates crashes. Pays big for a clean ride.',
     look: { skin: 0xc99568, shirt: 0x4f86c6, pants: 0x222428, hair: 0x2a2420, hat: 'helmet', hatColor: 0x222428, glasses: true },
     bio: 'Runs a logistics office with a colour-coded calendar. Strict on the outside, secretly grows bonsai trees and talks to them.',
-    stages: ['Stranger', 'Regular', 'Preferred vendor', 'Trusted partner'],
+    stages: ['Stranger', 'Regular', 'Preferred vendor', 'Trusted partner', 'Board advisor', 'Bonsai friend'],
+    perk: { name: 'Expense account', text: 'Your meter runs 10% richer on every ride.', effect: { fare: 1.1 } },
     temper: 'angry',
     patience: 1.0,
     tip: 1.6,
@@ -198,9 +226,11 @@ export const PERSONAS: Persona[] = [
       ],
       late: ['I am late. You will not see a tip from me.'],
       stories: [
-        ['Quarterly numbers are looking good.', 'Very good, in fact.', 'Do not tell anyone I smiled.'],
-        ['I have twelve bonsai trees at home.', 'I talk to them before big meetings.', 'They are excellent listeners.'],
-        ['My son wants to be a musician.', 'I told him to get a real job.', 'Then I bought him a guitar. Do not tell him I like his songs.'],
+        { title: 'The numbers', lines: ['Quarterly numbers are looking good.', 'Very good, in fact. Do not tell anyone I smiled.', 'The board meets on Monday. There are rumours of a promotion.'] },
+        { title: 'The board', lines: ['The board did not promote me.', 'They offered me the Singapore office instead.', 'Three years away. I have not told my family.'] },
+        { title: 'The bonsai', lines: ['I have twelve bonsai trees at home.', 'I asked them about Singapore last night. They said nothing.', 'Which is also an answer. I tell my son tonight.'] },
+        { title: 'The son', lines: ['I told my son about Singapore.', 'He played me a song he wrote. About a father who works too much.', 'The board wants my answer tomorrow.'] },
+        { title: 'The answer', lines: ['I said no to Singapore.', 'The board was surprised. I was surprised.', 'Then I bought my son a better guitar. Do not tell him I like his songs.'] },
       ],
       wait: ['Excuse me! I booked this ride!', 'You passed me. I noticed.'],
     },
@@ -212,7 +242,8 @@ export const PERSONAS: Persona[] = [
     trait: 'Nervous rider. Crashes hurt double, tips are sweet.',
     look: { skin: 0xc28a62, shirt: 0x9b7cc6, pants: 0x3a3030, hair: 0xd8d4cc, hat: 'bun', hatColor: 0xd8d4cc, glasses: true },
     bio: 'Taught literature for forty years and still corrects the spelling on shop signs. Visits her grandson every week with a bag of oranges.',
-    stages: ['Stranger', 'Regular', 'Star pupil', 'Grandchild'],
+    stages: ['Stranger', 'Regular', 'Star pupil', 'Grandchild', 'Favourite grandchild', 'Family'],
+    perk: { name: 'Calm hands', text: 'Crashes cut your tips half as much.', effect: { crash: 0.5 } },
     temper: 'scared',
     patience: 1.3,
     tip: 1.3,
@@ -244,9 +275,11 @@ export const PERSONAS: Persona[] = [
       ],
       late: ['Never mind, I will call my grandson.'],
       stories: [
-        ['I taught half this street to read.', 'The noodle seller was my worst student.', 'Now he writes poems on his menu. I cried.'],
-        ['This city was all rice fields once.', 'We walked to school barefoot.', 'Now everyone has a phone and no one looks up.'],
-        ['My grandson wants to be a pilot.', 'I want him to be a doctor.', 'We agreed he can be a flying doctor.'],
+        { title: 'Worst student', lines: ['I taught half this street to read.', 'The noodle seller was my worst student.', 'He says he has something to show me. He would not say what.'] },
+        { title: 'The menu', lines: ['The noodle seller writes poems on his menu now.', 'One is about me. A strict teacher with kind eyes.', 'I cried. Then he asked me to help him enter a poetry contest.'] },
+        { title: 'The grandson', lines: ['My grandson wants to be a pilot.', 'I want him to be a doctor.', 'His flight school exam is next week. I am more nervous than him.'] },
+        { title: 'Flight school', lines: ['He passed! He is going to flight school.', 'We agreed he can be a flying doctor.', 'And the poetry contest is on Sunday. I bought new hairpins.'] },
+        { title: 'The contest', lines: ['The noodle seller won second prize!', 'He read the poem about me in front of everyone.', 'Forty years of teaching, and that is my best grade.'] },
       ],
       wait: ['Excuse me, dear! Down here!', 'Hello? I have been waiting so long.'],
     },
@@ -258,7 +291,8 @@ export const PERSONAS: Persona[] = [
     trait: 'Loves honks and speed. Generous when thrilled.',
     look: { skin: 0xa8714a, shirt: 0xf2c230, pants: 0x2a6f6a, hair: 0x120e0c, hat: 'cap', hatColor: 0xd8433b, glasses: false },
     bio: 'Software tester on a three-month career break, filming a travel vlog. Compares every street to Pune and every soup to her mother\'s dal.',
-    stages: ['Stranger', 'Regular', 'Travel buddy', 'Bestie'],
+    stages: ['Stranger', 'Regular', 'Travel buddy', 'Bestie', 'Vlog co-star', 'Family in Pune'],
+    perk: { name: 'Fan club', text: 'Your regulars call you twice as often.', effect: { calls: 2 } },
     temper: 'scared',
     patience: 1.0,
     tip: 1.4,
@@ -290,9 +324,11 @@ export const PERSONAS: Persona[] = [
       ],
       late: ['I missed the sunset. Not cool.'],
       stories: [
-        ['Is it always this hot here?', 'Pune is hot too, but this is soup weather.', 'And yet everyone eats soup. I respect it.'],
-        ['I quit testing software for three months.', 'Now I test street food.', 'Pass, pass, pass, extremely pass.'],
-        ['My mother wants me to come home and get married.', 'I told her I am marrying banh mi, the sandwich.', 'She did not laugh.'],
+        { title: 'Soup weather', lines: ['Is it always this hot here?', 'Pune is hot too, but this is soup weather. And yet everyone eats soup.', 'Also, a brand emailed my vlog. A real brand!'] },
+        { title: 'The brand', lines: ['The brand is a fish sauce company.', 'They want me to drink fish sauce. On camera. Straight.', 'The shoot is tomorrow. Pray for me.'] },
+        { title: 'The shoot', lines: ['I drank the fish sauce. On camera.', 'Two hundred thousand views! Arre, I am famous!', 'My mother saw it. She is calling me tonight.'] },
+        { title: 'The call', lines: ['My mother wants me to come home and get married.', 'I told her I am marrying banh mi, the sandwich. She did not laugh.', 'Then she booked a flight. She lands on Saturday. She has never left Pune!'] },
+        { title: 'Mom in Saigon', lines: ['Mom is here! She had pho for breakfast, lunch and dinner.', 'She says Saigon traffic is organised chaos, like home.', 'She wants to meet my driver. That is you. Be nice.'] },
       ],
       wait: ['Hello! Hello! Driver bhaiya, over here!', 'You zoomed past me! Come back!'],
     },
@@ -304,7 +340,8 @@ export const PERSONAS: Persona[] = [
     trait: 'Carrying a full pot of broth. Do not crash!',
     look: { skin: 0xc68a5e, shirt: 0xf4f1e8, pants: 0x2b2b38, hair: 0x1d1a18, hat: 'cap', hatColor: 0xf4f1e8, glasses: false },
     bio: 'Simmers his father\'s pho broth, the beef noodle soup, for eight hours every night. Carries the pot himself because nobody else is trusted with it.',
-    stages: ['Stranger', 'Regular', 'Taste tester', 'Family'],
+    stages: ['Stranger', 'Regular', 'Taste tester', 'Family', 'Sous chef', 'Heir to the pot'],
+    perk: { name: 'Pho for the road', text: '+10% ride time on every ride.', effect: { time: 1.1 } },
     temper: 'angry',
     patience: 0.9,
     tip: 1.5,
@@ -336,9 +373,11 @@ export const PERSONAS: Persona[] = [
       ],
       late: ['The lunch rush is over. Thanks a lot.'],
       stories: [
-        ['The secret is star anise.', 'And charred onion.', 'And patience. Do not tell anyone.'],
-        ['My father cooked pho on this corner for thirty years.', 'Same pot. I fixed the handle twice.', 'Some things you do not replace.'],
-        ['A food critic came last week.', 'He asked for less salt.', 'I gave him more broth instead. He came back twice.'],
+        { title: 'The secret', lines: ['The secret is star anise.', 'And charred onion. And patience. Do not tell anyone.', 'A food critic comes to the stall this week. The big one, from the newspaper.'] },
+        { title: 'The critic', lines: ['The critic came. He asked for less salt.', 'I gave him more broth instead. He came back twice.', 'His review prints on Sunday. I have not slept.'] },
+        { title: 'The review', lines: ['Four stars out of five!', 'He said the broth tastes like somebody\'s father.', 'Now a restaurant chain wants to buy my recipe.'] },
+        { title: 'The offer', lines: ['The chain offered enough money for a real shop. With walls.', 'But my father cooked pho on this corner for thirty years.', 'I give them my answer tomorrow.'] },
+        { title: 'The pot', lines: ['I said no. Some things you do not replace.', 'Same pot. Same corner. I fixed the handle twice.', 'But I bought a second stool. It is for you.'] },
       ],
       wait: ['Hey! The soup is getting cold!', 'You passed me! The pot is heavy!'],
     },

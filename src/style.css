@@ -166,6 +166,7 @@ button {
 
 .navpin.on { opacity: 1; }
 .navpin.drop { --c: var(--mint); }
+.navpin.call { --c: #ff5fa2; }
 
 .navpin-arrow {
   position: absolute;
@@ -685,6 +686,24 @@ body.touch .keys-only { display: none; }
 ul.credits { list-style: none; padding: 0; display: grid; gap: 8px; text-align: left; font-size: 14px; line-height: 1.45; }
 .credits li { display: block; padding: 10px 14px; }
 .people .face { width: 46px; height: 46px; }
+
+.contact-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 10px; text-align: left; font-size: 13px; }
+.contact { background: rgba(255, 246, 228, 0.05); border: 1px solid var(--hair); border-radius: 16px; padding: 10px 12px; animation: rise 0.45s calc(var(--i) * 0.05s) var(--spring) both; }
+.contact-top { display: flex; gap: 10px; align-items: center; }
+.contact-top .face { width: 46px; height: 46px; }
+.contact .stage { color: var(--gold); font-weight: 800; }
+.stagebar { height: 6px; margin: 8px 0 6px; border-radius: 999px; background: rgba(255, 246, 228, 0.1); overflow: hidden; }
+.stagebar i { display: block; height: 100%; background: linear-gradient(90deg, #ffc546, #ff9f1a); border-radius: inherit; }
+.contact-facts { display: flex; flex-wrap: wrap; gap: 4px 14px; color: #e9d8a1; font-size: 12px; }
+.perk { margin-top: 8px; padding: 6px 10px; border-radius: 10px; border: 1px dashed var(--hair-strong); opacity: 0.6; }
+.perk.on { opacity: 1; border-style: solid; border-color: var(--mint); background: rgba(53, 224, 160, 0.1); }
+.perk b { color: var(--mint); }
+.perk small, .chap small { display: block; font-size: 11px; opacity: 0.75; }
+.chaps { display: grid; gap: 4px; margin-top: 8px; }
+.chap { padding: 5px 10px; border-radius: 10px; background: rgba(255, 246, 228, 0.06); }
+.chap summary { cursor: pointer; font-weight: 700; }
+.card .chap p { margin: 6px 0 2px; font-size: 13px; max-width: none; }
+.chap.locked { opacity: 0.5; font-style: italic; }
 
 .facts {
   display: flex;

@@ -1,7 +1,8 @@
 import { vnd } from './fares';
 import { CELL, GRID, ORIGIN } from './city';
 import { LEVELS, type Progress } from './levels';
-import { PERSONAS, type Persona } from './personas';
+import { PERSONAS, STAGE_RIDES, type Persona } from './personas';
+import type { Regulars } from './regulars';
 import { Counter } from './ui/counter';
 import { toastIcon, toastKind } from './ui/toast';
 import { bindGooey, gooeyNav } from './ui/gooey';
@@ -200,6 +201,7 @@ export class Hud {
       <div class="buttons">
         <button class="btn primary" data-action="level" data-arg="${next}">${progress.unlocked > 0 ? `Continue: Level ${next + 1}` : 'Start your shift'}</button>
         <button class="btn" data-action="levels">Levels <span class="chip">${total}/${LEVELS.length * 3} ★</span></button>
+        <button class="btn" data-action="contacts">Contacts</button>
         <button class="btn" data-action="howto">How to play</button>
         <div class="row">
           <button class="btn ghost" data-action="mute">${muted ? ICON.mute : ICON.sound}${muted ? 'Sound off' : 'Sound on'}</button>
@@ -248,6 +250,35 @@ export class Hud {
       <div class="buttons"><button class="btn primary" data-action="back">Got it</button></div>`,
     );
     bindGooey(this.el.card, 'ctl', (i) => this.el.card.querySelectorAll<HTMLElement>('.cpanel').forEach((p) => (p.hidden = Number(p.dataset.panel) !== i)));
+  }
+
+  contacts(book: Regulars) {
+    const people = PERSONAS.map((p, i) => {
+      const m = book.get(p.id);
+      const stage = book.stage(p.id);
+      const next = book.nextAt(p.id);
+      const prev = STAGE_RIDES[stage];
+      const fill = next === null ? 1 : (m.rides - prev) / (next - prev);
+      const chapters = p.lines.stories.map((c, n) =>
+        n < m.chapters
+          ? `<details class="chap"><summary>${n + 1}. ${c.title}</summary><p>${c.lines.join(' ')}</p></details>`
+          : `<div class="chap locked">${n + 1}. ${n === m.chapters ? `${c.title}<small>Ride with ${p.name} to hear it</small>` : 'Locked'}</div>`,
+      ).join('');
+      return `<li class="contact" style="--i:${i}">
+        <div class="contact-top">${portrait(p.id, initialsOf(p.name), p.look.shirt)}<div><b>${p.name}</b> <span class="dim">${p.title}</span><br/><span class="stage">${p.stages[stage]}</span></div></div>
+        <div class="stagebar"><i style="width:${(fill * 100).toFixed(0)}%"></i></div>
+        <div class="contact-facts"><span>${m.rides} ride${m.rides === 1 ? '' : 's'}</span><span>Best tip ${m.bestTip ? vnd(m.bestTip) : '--'}</span><span>${next === null ? 'Top stage' : `${next - m.rides} to ${p.stages[stage + 1]}`}</span></div>
+        <div class="perk${book.maxed(p.id) ? ' on' : ''}"><b>${p.perk.name}</b> ${p.perk.text}${book.maxed(p.id) ? '' : `<small>Unlocks at ${p.stages[p.stages.length - 1]}</small>`}</div>
+        <div class="chaps">${chapters}</div>
+      </li>`;
+    }).join('');
+    this.screen(
+      'contacts',
+      `<div class="kicker">Your regulars</div><h2>Contacts</h2>
+      <p>Every ride with a regular tells the next part of their story. Friends sometimes call you for a ride and tip extra.</p>
+      <ul class="contact-list">${people}</ul>
+      <div class="buttons"><button class="btn primary" data-action="back">Back</button></div>`,
+    );
   }
 
   credits() {
@@ -336,7 +367,7 @@ export class Hud {
     this.set('levelname', name);
   }
 
-  nav(m: NavMark | null, dist: number, riding: boolean) {
+  nav(m: NavMark | null, dist: number, riding: boolean, caller = '') {
     const pin = this.el.navpin;
     if (!m) {
       pin.classList.remove('on');
@@ -345,9 +376,10 @@ export class Hud {
     pin.classList.add('on');
     pin.classList.toggle('edge', !m.onScreen);
     pin.classList.toggle('drop', riding);
+    pin.classList.toggle('call', !riding && caller !== '');
     pin.style.transform = `translate(${m.x.toFixed(1)}px, ${m.y.toFixed(1)}px)`;
     this.el.navarrow.style.transform = `rotate(${m.angle.toFixed(3)}rad)`;
-    const label = riding ? 'Drop off' : 'Pick up';
+    const label = riding ? 'Drop off' : caller ? `${caller} called` : 'Pick up';
     if (this.el.navlabel.textContent !== label) {
       this.el.navlabel.textContent = label;
       this.el.navicon.innerHTML = riding ? ICON.pin : ICON.person;
