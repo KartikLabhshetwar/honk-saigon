@@ -261,6 +261,7 @@ function weather(dt: number) {
     raining = want;
     sfx.setRain(raining && state !== 'intro');
     if (state === 'play') fares.say(raining ? 'Monsoon downpour! The road is slick' : 'The rain is clearing up', 2.4);
+    if (state === 'play') fares.onWeather(raining);
   }
   if (state !== 'pause') wet += ((raining ? 1 : 0) - wet) * Math.min(1, dt * 0.7);
   sky.lerpColors(dry, wetSky, wet);
