@@ -7,8 +7,8 @@ import { toastIcon, toastKind } from './ui/toast';
 import { bindGooey, gooeyNav } from './ui/gooey';
 import type { NavMark } from './nav';
 
-const portrait = (id: string, initials: string, color: number) =>
-  `<span class="face" style="--c:#${color.toString(16).padStart(6, '0')}"><i>${initials}</i><img src="/portraits/${id}.png" alt="" onerror="this.remove()"/></span>`;
+const portrait = (id: string, initials: string, color: number, src = `/portraits/${id}.png`) =>
+  `<span class="face" style="--c:#${color.toString(16).padStart(6, '0')}"><i>${initials}</i><img src="${src}" alt="" data-fallback="/portraits/${id}.png" onerror="if(this.dataset.fallback&&!this.src.endsWith(this.dataset.fallback)){this.src=this.dataset.fallback}else{this.remove()}"/></span>`;
 
 const initialsOf = (name: string) => name.replace('.', '').split(' ').map((w) => w[0]).join('').slice(0, 2);
 
@@ -128,6 +128,9 @@ export interface HudState {
   persona: Persona;
   riding: boolean;
   speech: string;
+  portrait: string;
+  stage: string;
+  mood: string;
 }
 
 const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
@@ -376,12 +379,14 @@ export class Hud {
       }
       this.el.toast.classList.toggle('on', s.toast !== '');
     }
-    const key = `${s.persona.id}:${s.riding}`;
+    const key = `${s.persona.id}:${s.riding}:${s.portrait}:${s.stage}`;
     if (key !== this.lastPersona) {
       this.lastPersona = key;
-      this.el.face.innerHTML = portrait(s.persona.id, initialsOf(s.persona.name), s.persona.look.shirt);
+      const id = s.portrait.split('/').pop()!.replace(/(_\w+)?\.png$/, '');
+      this.el.face.innerHTML = portrait(id, initialsOf(s.persona.name), s.persona.look.shirt, s.portrait);
+      this.el.face.dataset.mood = s.mood;
       this.set('who', s.riding ? s.persona.name : `Next: ${s.persona.name}`);
-      this.set('role', s.persona.title);
+      this.set('role', `${s.persona.title} · ${s.stage}`);
       this.set('trait', s.persona.trait);
     }
     this.set('bubble', s.speech);
