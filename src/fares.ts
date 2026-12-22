@@ -2,13 +2,23 @@ import * as THREE from 'three/webgpu';
 import { randomSpot, type Spot } from './city';
 import type { Bike } from './bike';
 import type { Assets } from './assets';
-import { PERSONAS, type Persona, type PersonaId } from './personas';
+import { Figure, turn } from './anim';
+import { Regulars } from './regulars';
+import { DRIVER, PERSONAS, type Mood, type Persona, type PersonaId } from './personas';
 
 const PLACES = ['Ben Thanh Market', 'the Opera House', 'Bui Vien Street', 'the Flower Market', 'the River Ferry', 'the Old Post Office', 'the Jade Pagoda', 'the Night Market', 'the Bus Station', 'the Fabric Market', 'the Riverside Park', 'Chinatown'];
 const BASE_FARE = 12000;
 const PER_METER = 150;
 const MAX_TIP = 25000;
 const STOP_SPEED = 3.5;
+const BOARD_T = 0.8;
+const WALK_PART = 0.6;
+const LEAVE_T = 1.6;
+const MOOD_T = 2.6;
+const REACT_GAP = 5;
+const THOUGHT_GAP = 14;
+const FAST = 14;
+const DAWDLE = 4;
 
 export type FareEvent = 'pickup' | 'drop' | 'fail' | 'slow';
 
@@ -25,32 +35,67 @@ export class Fares {
   rideLeft = 0;
   rideLimit = 0;
   persona: Persona = PERSONAS[0];
+  speaker: Persona = PERSONAS[0];
   place = '';
   toast = '';
   toastTime = 0;
   speech = '';
   speechTime = 0;
+  talkCount = 0;
+  thought = '';
+  thoughtTime = 0;
+  mood: Mood = 'neutral';
+  agitation = 0;
+  promoted = false;
   patience = 1;
   thrill = 0;
   lastPay = { fare: 0, tip: 0 };
-  private chatterIn = 0;
+  readonly driver = DRIVER;
+  readonly regulars = new Regulars();
   pickup!: Spot;
   dest!: Spot;
   private customer = new THREE.Group();
-  private models = new Map<PersonaId, THREE.Object3D>();
-  private arm!: THREE.Object3D;
+  private figure: Figure;
+  private leaver: Figure;
   private marker: THREE.Mesh;
   private ring: THREE.Mesh;
   private beacon: THREE.Mesh;
+  private bike: Bike | null = null;
   private clock = 0;
   private hintCooldown = 0;
+  private moodHeld: Mood = 'neutral';
+  private moodTime = 0;
+  private queue: string[] = [];
+  private queueGap = 0;
+  private lastLine = '';
+  private reactIn = 0;
+  private storyIn = 0;
+  private story = 0;
+  private fastTime = 0;
+  private slowTime = 0;
+  private honkHeat = 0;
+  private hurried = false;
+  private waitTime = 0;
+  private passHeat = 0;
+  private passCool = 0;
+  private wave = 0;
+  private thoughtIn = 0;
+  private pendingThought = '';
+  private board = 0;
+  private leave = 0;
+  private leaveWave = false;
+  private walkFrom = new THREE.Vector3();
+  private leaveFrom = new THREE.Vector3();
+  private leaveSide = new THREE.Vector3();
+  private leaveTo = new THREE.Vector3();
+  private v1 = new THREE.Vector3();
+  private v2 = new THREE.Vector3();
 
   constructor(scene: THREE.Scene, assets: Assets) {
-    for (const p of PERSONAS) {
-      const model = assets.standing[p.id].clone();
-      this.models.set(p.id, model);
-      this.customer.add(model);
-    }
+    this.figure = new Figure(assets);
+    this.leaver = new Figure(assets);
+    this.leaver.group.visible = false;
+    this.customer.add(this.figure.group);
     this.showCustomer(this.persona.id);
 
     const glow = (color: number, opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false });
@@ -60,21 +105,44 @@ export class Fares {
     this.ring = new THREE.Mesh(new THREE.RingGeometry(4.2, 5, 40).rotateX(-Math.PI / 2), glow(0xffb020, 0.75));
     this.beacon = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 40, 32, 1, true).translate(0, 20, 0), glow(0x35e0a0, 0.22));
     this.ring.position.y = 0.05;
-    scene.add(this.customer, this.ring, this.beacon);
+    scene.add(this.customer, this.leaver.group, this.ring, this.beacon);
   }
 
   get name() {
     return this.persona.name;
   }
 
+  /** Relationship stage of the current customer: 0 stranger, 1 regular, 2 friend, 3 family. */
+  get stage() {
+    return this.regulars.stage(this.persona.id);
+  }
+
+  get stageLabel() {
+    return this.persona.stages[this.stage];
+  }
+
+  get memory() {
+    return this.regulars.get(this.persona.id);
+  }
+
+  /** Portrait URL for whoever is talking (or the current customer), matching their mood. */
+  get portrait() {
+    const who = this.speechTime > 0 ? this.speaker : this.persona;
+    return `${import.meta.env.BASE_URL}portraits/${who.id}${this.mood === 'neutral' ? '' : `_${this.mood}`}.png`;
+  }
+
   reset(from: THREE.Vector3, patience: number) {
-    Object.assign(this, { cash: 0, rides: 0, combo: 0, crashes: 0, meter: 0, toast: '', toastTime: 0, speech: '', speechTime: 0, patience });
+    Object.assign(this, { cash: 0, rides: 0, combo: 0, crashes: 0, meter: 0, toast: '', toastTime: 0, speech: '', speechTime: 0, patience, thought: '', thoughtTime: 0, promoted: false });
+    this.queue.length = 0;
+    this.board = this.leave = this.moodTime = this.thoughtIn = 0;
+    this.pendingThought = '';
+    this.leaver.group.visible = false;
     this.spawnCustomer(from);
+    this.think(DRIVER.thoughts.start, true);
   }
 
   showCustomer(id: PersonaId) {
-    for (const [k, model] of this.models) model.visible = k === id;
-    this.arm = this.models.get(id)!.getObjectByName('ArmR')!;
+    this.figure.show(id);
   }
 
   say(text: string, time = 2.6) {
@@ -83,23 +151,72 @@ export class Fares {
   }
 
   talk(lines: string[], time = 3.2) {
-    this.speech = pick(lines);
-    this.speechTime = time;
+    let line = pick(lines);
+    if (line === this.lastLine && lines.length > 1) line = lines[(lines.indexOf(line) + 1) % lines.length];
+    this.line(line, time);
+  }
+
+  /** Shows an inner-monologue line from the driver, rate limited unless forced. */
+  think(lines: string[], force = false, name = '') {
+    if (!force && this.thoughtIn > 0) return;
+    this.thoughtIn = THOUGHT_GAP;
+    this.thought = pick(lines).replace('{name}', name);
+    this.thoughtTime = 3.2;
+    this.pendingThought = this.thought;
+  }
+
+  setMood(mood: Mood, time = MOOD_T) {
+    this.moodHeld = mood;
+    this.moodTime = time;
+    this.mood = mood;
   }
 
   onNearMiss() {
-    if (this.phase !== 'riding') return;
-    if (this.persona.speedLover) {
+    if (this.phase !== 'riding' || this.board > 0) {
+      this.think(DRIVER.thoughts.nearMiss);
+      return;
+    }
+    const p = this.persona;
+    if (p.speedLover) {
       this.thrill = Math.min(0.6, this.thrill + 0.12);
-      if (this.speechTime <= 0) this.talk(['Woohoo! Again!', 'That was so close! Love it!', 'Faster!'], 1.8);
+      this.bike?.react('cheer');
+      this.react(p.lines.nearMiss, 'happy');
     } else {
       this.thrill = Math.max(-0.3, this.thrill - 0.06);
-      if (this.speechTime <= 0) this.talk(['Too close!', 'Please, not so fast!', 'My heart!'], 1.8);
+      this.bike?.react('flinch');
+      this.react(p.lines.nearMiss, 'scared');
     }
   }
 
   onHonk() {
-    if (this.phase === 'riding' && this.persona.id === 'tourist') this.thrill = Math.min(0.6, this.thrill + 0.03);
+    if (this.phase !== 'riding' || this.board > 0) return;
+    const p = this.persona;
+    if (p.id === 'tourist') this.thrill = Math.min(0.6, this.thrill + 0.03);
+    this.honkHeat += 1;
+    if (this.honkHeat >= 2.5) {
+      this.honkHeat = 0;
+      if (p.id === 'tourist') this.bike?.react('cheer');
+      this.react(p.lines.honk, p.id === 'tourist' ? 'happy' : p.id === 'business' ? 'angry' : 'neutral');
+    }
+  }
+
+  onWeather(raining: boolean) {
+    this.think(raining ? DRIVER.thoughts.rain : DRIVER.thoughts.dry, true);
+  }
+
+  private line(text: string, time: number) {
+    this.speech = text;
+    this.speechTime = time;
+    this.speaker = this.persona;
+    this.lastLine = text;
+    this.talkCount++;
+  }
+
+  private react(lines: string[], mood: Mood, force = false) {
+    this.setMood(mood);
+    if (!force && (this.reactIn > 0 || this.speechTime > 1)) return;
+    this.reactIn = REACT_GAP;
+    this.talk(lines, 2.4);
   }
 
   private spawnCustomer(from: THREE.Vector3) {
@@ -110,9 +227,12 @@ export class Fares {
     const index = (prev + 1 + Math.floor(Math.random() * (PERSONAS.length - 1))) % PERSONAS.length;
     this.persona = PERSONAS[index];
     this.showCustomer(this.persona.id);
+    this.board = 0;
+    this.waitTime = this.passHeat = this.agitation = this.wave = 0;
     this.customer.position.copy(this.pickup.pos);
     this.customer.rotation.y = this.pickup.facing;
     this.customer.visible = true;
+    this.marker.visible = true;
     this.ring.visible = true;
     this.ring.position.set(this.pickup.curb.x, 0.05, this.pickup.curb.z);
     (this.ring.material as THREE.MeshBasicMaterial).color.setHex(0xffb020);
@@ -120,7 +240,8 @@ export class Fares {
   }
 
   hideMarkers() {
-    this.customer.visible = this.ring.visible = this.beacon.visible = false;
+    this.customer.visible = this.ring.visible = this.beacon.visible = this.leaver.group.visible = false;
+    this.board = this.leave = 0;
   }
 
   target() {
@@ -130,45 +251,218 @@ export class Fares {
   onCrash() {
     if (this.phase === 'riding') {
       this.crashes++;
-      this.talk(this.persona.lines.crash, 2.4);
+      const p = this.persona;
+      this.react(this.crashes > 1 ? p.lines.crashAgain : p.lines.crash, p.temper, true);
+      if (!p.speedLover) this.bike?.react('flinch');
       this.say(this.crashes === 1 ? 'Crash! Tip cut' : 'Another crash! Tip shrinking', 1.8);
     }
+    this.think(DRIVER.thoughts.crash);
     this.combo = 0;
   }
 
+  private startLeaving(bike: Bike, toward: THREE.Vector3 | null, happy: boolean) {
+    this.leaver.show(this.persona.id);
+    this.leaver.group.visible = true;
+    this.leave = LEAVE_T;
+    this.leaveWave = happy;
+    bike.seatPos(this.leaveFrom);
+    if (toward) this.v1.subVectors(toward, this.leaveFrom);
+    else this.v1.set(-Math.cos(bike.yaw), 0, Math.sin(bike.yaw));
+    this.v1.y = 0;
+    if (this.v1.lengthSq() < 0.01) this.v1.set(1, 0, 0);
+    this.v1.normalize();
+    this.leaveSide.copy(this.leaveFrom).addScaledVector(this.v1, 0.8).setY(0);
+    this.leaveTo.copy(this.leaveSide).addScaledVector(this.v1, 2.6);
+    this.leaver.group.position.copy(this.leaveFrom);
+    this.leaver.group.rotation.y = bike.yaw;
+  }
+
+  private animate(dt: number, bike: Bike) {
+    const t = this.clock;
+    if (this.leave > 0) {
+      this.leave = Math.max(0, this.leave - dt);
+      const k = 1 - this.leave / LEAVE_T;
+      const g = this.leaver.group;
+      if (k < 0.2) {
+        const h = k / 0.2;
+        g.position.lerpVectors(this.leaveFrom, this.leaveSide, h);
+        g.position.y = (1 - h) * 0.3 + Math.sin(h * Math.PI) * 0.25;
+        this.leaver.pose(t, 0, 0, 0, Math.sin(h * Math.PI));
+      } else {
+        const w = (k - 0.2) / 0.8;
+        g.position.lerpVectors(this.leaveSide, this.leaveTo, w);
+        turn(g, Math.atan2(this.leaveTo.x - this.leaveSide.x, this.leaveTo.z - this.leaveSide.z), dt * 10);
+        this.leaver.pose(t, this.leaveWave ? 1 : 0, 1, this.leaveWave ? 0 : 0.6);
+      }
+      if (this.leave === 0) g.visible = false;
+    }
+
+    if (!this.customer.visible) return;
+    const c = this.customer.position;
+    if (this.board > 0) {
+      this.board = Math.max(0, this.board - dt);
+      const k = 1 - this.board / BOARD_T;
+      bike.seatPos(this.v1);
+      this.v2.subVectors(this.walkFrom, this.v1).setY(0);
+      if (this.v2.lengthSq() < 0.01) this.v2.set(1, 0, 0);
+      this.v2.setLength(0.75).add(this.v1);
+      if (k < WALK_PART) {
+        c.lerpVectors(this.walkFrom, this.v2, k / WALK_PART);
+        turn(this.customer, Math.atan2(this.v2.x - this.walkFrom.x, this.v2.z - this.walkFrom.z), dt * 12);
+        this.figure.pose(t, 0, 1, 0);
+      } else {
+        const h = (k - WALK_PART) / (1 - WALK_PART);
+        c.lerpVectors(this.v2, this.v1, h);
+        c.y = Math.sin(h * Math.PI) * 0.35 + h * 0.3;
+        turn(this.customer, bike.yaw, dt * 14);
+        this.figure.pose(t, 0, 0, 0, Math.sin(h * Math.PI));
+      }
+      if (this.board === 0 || Math.abs(bike.speed) > 7) {
+        this.board = 0;
+        this.customer.visible = false;
+        bike.setPassenger(this.persona.id);
+      }
+      return;
+    }
+
+    this.marker.rotation.y += dt * 2.5;
+    this.marker.position.y = 3 + Math.sin(t * 3) * 0.25;
+    const dx = bike.pos.x - c.x;
+    const dz = bike.pos.z - c.z;
+    const near = dx * dx + dz * dz < 45 * 45;
+    const waving = near && (this.agitation < 0.5 || Math.sin(t * 1.1) > -0.2);
+    this.wave += ((waving ? 1 : 0) - this.wave) * Math.min(1, dt * 5);
+    turn(this.customer, near ? Math.atan2(dx, dz) : this.pickup.facing, dt * 4);
+    this.figure.pose(t, this.wave, 0, this.agitation);
+  }
+
+  private startRide() {
+    const p = this.persona;
+    const m = this.memory;
+    const stage = this.stage;
+    this.phase = 'riding';
+    this.board = BOARD_T;
+    this.walkFrom.copy(this.customer.position);
+    this.marker.visible = false;
+    this.promoted = false;
+    do this.dest = randomSpot();
+    while (this.dest.curb.distanceTo(this.pickup.curb) < 110 || this.dest.curb.distanceTo(this.pickup.curb) > 280);
+    this.place = pick(PLACES);
+    const manhattan = Math.abs(this.dest.curb.x - this.pickup.curb.x) + Math.abs(this.dest.curb.z - this.pickup.curb.z);
+    this.rideLimit = Math.round((manhattan / 8.5 + 12) * p.patience * this.patience);
+    this.rideLeft = this.rideLimit;
+    this.meter = BASE_FARE;
+    this.crashes = 0;
+    this.thrill = 0;
+    this.fastTime = this.slowTime = this.honkHeat = 0;
+    this.hurried = false;
+    this.reactIn = 4;
+    this.storyIn = 9 + Math.random() * 3;
+    this.story = m.rides + Math.floor(Math.random() * p.lines.stories.length);
+    this.ring.position.set(this.dest.curb.x, 0.05, this.dest.curb.z);
+    (this.ring.material as THREE.MeshBasicMaterial).color.setHex(0x35e0a0);
+    this.beacon.position.set(this.dest.curb.x, 0, this.dest.curb.z);
+    this.beacon.visible = true;
+    this.queue.length = 0;
+    this.talk(p.lines.greet[stage].map((l) => l.replace('{place}', this.place).replace(/^./, (ch) => ch.toUpperCase())), 3.6);
+    if (m.lastCrashed) this.queue.push(p.lines.memoryCrash);
+    else if (m.lastLate) this.queue.push(p.lines.memoryLate);
+    else if (m.rides > 0) this.queue.push(p.lines.memorySmooth);
+    this.queueGap = 0.4;
+    if (stage > 0 || this.agitation < 0.5) this.setMood(stage > 0 ? 'happy' : 'neutral');
+    else this.setMood('angry');
+    this.say(`Ride to ${this.place}`, 2.2);
+  }
+
+  private ridingTalk(dt: number, bike: Bike) {
+    const p = this.persona;
+    const sp = Math.abs(bike.speed);
+    this.fastTime = sp > FAST ? this.fastTime + dt : Math.min(0, this.fastTime + dt);
+    if (this.fastTime > 3) {
+      this.fastTime = -10;
+      if (p.speedLover) this.thrill = Math.min(0.6, this.thrill + 0.05);
+      this.react(p.lines.fast, p.speedLover ? 'happy' : p.temper);
+    }
+    const far = bike.pos.distanceTo(this.dest.curb) > 25;
+    this.slowTime = sp < DAWDLE && far ? this.slowTime + dt : Math.min(0, this.slowTime + dt);
+    if (this.slowTime > 6) {
+      this.slowTime = -12;
+      this.react(p.lines.slow, p.speedLover ? 'angry' : 'neutral');
+    }
+    if (!this.hurried && this.rideLeft < this.rideLimit * 0.3) {
+      this.hurried = true;
+      this.react(p.lines.hurry, p.temper === 'angry' ? 'angry' : 'scared', true);
+    }
+    this.storyIn -= dt;
+    if (this.storyIn <= 0 && this.speechTime <= 0 && this.queue.length === 0) {
+      this.storyIn = 16 + Math.random() * 6;
+      this.queue.push(...p.lines.stories[this.story++ % p.lines.stories.length]);
+      this.queueGap = 0;
+    }
+  }
+
+  private finishRide(bike: Bike, delivered: boolean) {
+    const p = this.persona;
+    const before = this.stage;
+    this.regulars.record(p.id, delivered, this.crashes, this.lastPay.tip);
+    this.promoted = delivered && this.stage > before;
+    this.queue.length = 0;
+    bike.setPassenger(null);
+    this.startLeaving(bike, delivered ? this.dest.pos : null, delivered && this.crashes < 2);
+    if (!delivered) {
+      this.talk(p.lines.late, 3);
+      this.setMood('angry', 3);
+      this.think(DRIVER.thoughts.fail);
+      return;
+    }
+    const early = this.rideLeft > this.rideLimit * 0.5;
+    if (this.crashes > 1) this.talk(p.lines.crashAgain, 3.2);
+    else this.talk(early ? p.lines.early : p.lines.happy[this.stage], 3.2);
+    if (early && this.crashes <= 1) this.queue.push(pick(p.lines.happy[this.stage]));
+    this.setMood(this.crashes > 1 ? p.temper : 'happy', 3.2);
+    if (this.promoted) this.think(DRIVER.thoughts.promoted, true, p.name);
+    else if (this.combo >= 2) this.think(DRIVER.thoughts.combo);
+  }
+
   update(dt: number, bike: Bike): FareEvent | null {
+    this.bike = bike;
     this.clock += dt;
     this.toastTime = Math.max(0, this.toastTime - dt);
     this.speechTime = Math.max(0, this.speechTime - dt);
+    this.thoughtTime = Math.max(0, this.thoughtTime - dt);
     this.hintCooldown = Math.max(0, this.hintCooldown - dt);
-    this.marker.rotation.y += dt * 2.5;
-    this.marker.position.y = 3 + Math.sin(this.clock * 3) * 0.25;
-    this.arm.rotation.z = -2.5 + Math.sin(this.clock * 9) * 0.35;
+    this.reactIn = Math.max(0, this.reactIn - dt);
+    this.thoughtIn = Math.max(0, this.thoughtIn - dt);
+    this.honkHeat = Math.max(0, this.honkHeat - dt * 0.4);
+    this.moodTime = Math.max(0, this.moodTime - dt);
+    const angryWait = this.phase === 'waiting' && this.agitation > 0.75;
+    this.mood = this.moodTime > 0 ? this.moodHeld : angryWait ? 'angry' : 'neutral';
+    if (this.pendingThought && this.toastTime <= 0 && dt > 0) {
+      this.say(`${DRIVER.name}: ${this.pendingThought}`, 3);
+      this.pendingThought = '';
+    }
+    if (this.queue.length > 0 && this.speechTime <= 0 && (this.queueGap -= dt) <= 0) {
+      this.line(this.queue.shift()!, 3.4);
+      this.queueGap = 0.5;
+    }
     this.ring.scale.setScalar(1 + Math.sin(this.clock * 4) * 0.04);
+    this.animate(dt, bike);
     const slow = Math.abs(bike.speed) < STOP_SPEED;
 
     if (this.phase === 'waiting') {
       const d = bike.pos.distanceTo(this.pickup.curb);
+      this.waitTime += dt;
+      this.passCool = Math.max(0, this.passCool - dt);
+      this.passHeat = Math.max(0, this.passHeat - dt * 0.02);
+      if (d < 16 && Math.abs(bike.speed) > 10 && this.passCool === 0) {
+        this.passCool = 4;
+        this.passHeat = Math.min(0.6, this.passHeat + 0.3);
+        this.setMood('angry');
+        if (this.speechTime <= 0) this.talk(this.persona.lines.wait, 2.2);
+      }
+      this.agitation = Math.min(1, this.waitTime / (40 * this.persona.patience) + this.passHeat);
       if (d < 5.5 && slow) {
-        this.phase = 'riding';
-        bike.setPassenger(this.persona.id);
-        this.customer.visible = false;
-        do this.dest = randomSpot();
-        while (this.dest.curb.distanceTo(this.pickup.curb) < 110 || this.dest.curb.distanceTo(this.pickup.curb) > 280);
-        this.place = pick(PLACES);
-        const manhattan = Math.abs(this.dest.curb.x - this.pickup.curb.x) + Math.abs(this.dest.curb.z - this.pickup.curb.z);
-        this.rideLimit = Math.round((manhattan / 8.5 + 12) * this.persona.patience * this.patience);
-        this.rideLeft = this.rideLimit;
-        this.meter = BASE_FARE;
-        this.crashes = 0;
-        this.thrill = 0;
-        this.chatterIn = 9 + Math.random() * 4;
-        this.ring.position.set(this.dest.curb.x, 0.05, this.dest.curb.z);
-        (this.ring.material as THREE.MeshBasicMaterial).color.setHex(0x35e0a0);
-        this.beacon.position.set(this.dest.curb.x, 0, this.dest.curb.z);
-        this.beacon.visible = true;
-        this.talk(this.persona.lines.pickup.map((l) => l.replace('{place}', this.place).replace(/^./, (c) => c.toUpperCase())), 3.6);
-        this.say(`Ride to ${this.place}`, 2.2);
+        this.startRide();
         return 'pickup';
       }
       if (d < 10 && !slow && this.hintCooldown === 0) {
@@ -181,20 +475,20 @@ export class Fares {
 
     this.meter += bike.vel.length() * dt * PER_METER;
     this.rideLeft -= dt;
-    this.chatterIn -= dt;
-    if (this.chatterIn <= 0 && this.speechTime <= 0) {
-      this.chatterIn = 10 + Math.random() * 6;
-      this.talk(this.persona.lines.chatter, 3.4);
-    }
+    if (dt > 0) this.ridingTalk(dt, bike);
     if (this.rideLeft <= 0) {
       this.combo = 0;
-      bike.setPassenger(null);
-      this.talk(this.persona.lines.late, 3);
+      if (this.board > 0) {
+        this.board = 0;
+        this.customer.visible = false;
+      }
+      this.lastPay = { fare: 0, tip: 0 };
+      this.finishRide(bike, false);
       this.say(`Too slow! ${this.name} walked off. No fare`);
       this.spawnCustomer(bike.pos);
       return 'fail';
     }
-    if (bike.pos.distanceTo(this.dest.curb) < 5.5 && slow) {
+    if (bike.pos.distanceTo(this.dest.curb) < 5.5 && slow && this.board === 0) {
       const fare = Math.round(this.meter / 500) * 500;
       if (this.crashes === 0) this.combo++;
       const p = this.persona;
@@ -203,9 +497,8 @@ export class Fares {
       this.cash += fare + tip;
       this.rides++;
       this.lastPay = { fare, tip };
-      bike.setPassenger(null);
-      this.talk(this.crashes > 1 ? p.lines.crash : p.lines.happy, 3.2);
-      this.say(`+${vnd(fare)} fare  +${vnd(tip)} tip${this.combo > 1 ? `  combo x${this.combo}` : ''}`, 3.2);
+      this.finishRide(bike, true);
+      this.say(`+${vnd(fare)} fare  +${vnd(tip)} tip${this.combo > 1 ? `  combo x${this.combo}` : ''}${this.promoted ? `  ${p.name}: ${p.stages[this.stage]}!` : ''}`, 3.2);
       this.spawnCustomer(bike.pos);
       return 'drop';
     }

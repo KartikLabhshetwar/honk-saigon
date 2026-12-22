@@ -81,6 +81,7 @@ let wet = 0;
 let raining = false;
 let orbit = 0;
 let progress = loadProgress();
+let lastMood = 'neutral' as typeof fares.mood;
 
 function applyLevel(i: number) {
   levelIndex = THREE.MathUtils.clamp(i, 0, LEVELS.length - 1);
@@ -113,6 +114,7 @@ function showMenu() {
   setTouch(false);
   sfx.setEngine(0, false);
   sfx.setRain(false);
+  sfx.setAmbience(false, false);
   sfx.playMusic('menu');
   hud.countdown('');
   hud.menu(progress, sfx.muted);
@@ -143,6 +145,7 @@ function ride() {
   hud.legend(true);
   setTouch(true);
   sfx.playMusic(level.track);
+  sfx.setAmbience(true, level.night);
 }
 
 function pause() {
@@ -167,6 +170,7 @@ function finish() {
   hud.showHud(false);
   sfx.setEngine(0, false);
   sfx.setRain(false);
+  sfx.setAmbience(false, false);
   const earned = starsFor(fares.cash, level.goal);
   const prevBest = progress.best[levelIndex] ?? 0;
   const record = fares.cash > prevBest;
@@ -251,6 +255,9 @@ function hudState() {
     persona: fares.persona,
     riding,
     speech: fares.speechTime > 0 ? fares.speech : '',
+    portrait: fares.portrait,
+    stage: fares.stageLabel,
+    mood: fares.mood,
   };
 }
 
@@ -261,6 +268,7 @@ function weather(dt: number) {
     raining = want;
     sfx.setRain(raining && state !== 'intro');
     if (state === 'play') fares.say(raining ? 'Monsoon downpour! The road is slick' : 'The rain is clearing up', 2.4);
+    if (state === 'play') fares.onWeather(raining);
   }
   if (state !== 'pause') wet += ((raining ? 1 : 0) - wet) * Math.min(1, dt * 0.7);
   sky.lerpColors(dry, wetSky, wet);
@@ -317,6 +325,10 @@ function play(dt: number) {
   if (ev === 'drop') sfx.coin();
   if (ev === 'fail') sfx.chime(false);
   sfx.setEngine(bike.speed, true);
+  if (fares.mood !== lastMood) {
+    lastMood = fares.mood;
+    if (lastMood !== 'neutral' && fares.phase === 'riding') sfx.bark(fares.persona.id, lastMood);
+  }
   clock -= dt;
   elapsed += dt;
   if (clock <= 0) {
