@@ -32,3 +32,12 @@ Every audio file in `public/audio/` is derived from a Freesound recording releas
 | `public/audio/voice/voice-male.mp3` | 817526 | Man going crazy. gibberish talk | Lancemartin | CC0 1.0 | https://freesound.org/people/Lancemartin/sounds/817526/ |
 
 Music for each mood: `menu`, `morning`, `noon` and `monsoon` use guzheng pieces by neolein, `night` uses a string loop by CVLTIV8R, and `festival` uses a lion dance drum recording by ivolipa.
+
+## UI components
+
+The rolling money counter (`src/ui/counter.ts`), the toast status icons (`src/ui/toast.ts`) and the gooey Keyboard/Touch switch (`src/ui/gooey.ts`) are vanilla TypeScript ports of the AnimatedCounter, Toast and GooeyNav components from [Rare UI](https://rareui.com) by Swami Malode, used under the MIT + Commons Clause + Attribution license. The license and copyright notice are kept in `src/ui/LICENSE-rareui.txt`.
+
+## Engine and tools
+
+- [three.js](https://threejs.org) (MIT) for rendering.
+- Characters, bikes and portraits are built by our own script in [Blender](https://www.blender.org).
