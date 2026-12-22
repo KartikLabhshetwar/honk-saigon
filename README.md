@@ -49,6 +49,8 @@ npm run build
 
 `npm run build` type-checks with `tsc` and writes a static bundle to `dist/`. `npm run check` runs a headless traffic self-check: it boxes the bike in with riders and asserts it can drive out.
 
+The logo mark is `public/favicon.svg`. `tools/brand/build.sh` renders the share image (`og.png`), the logo lockup (`logo.png`), the Apple touch icon and `favicon.ico` from it with headless Chrome, `rsvg-convert` and Pillow.
+
 ## Deploy to Cloudflare
 
 The game is a static site, so it runs on Cloudflare Workers static assets:
