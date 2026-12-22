@@ -425,6 +425,9 @@ body.touch .keys-only { display: none; }
 
 .toast.on { opacity: 1; transform: translateX(-50%); }
 
+.share-toast { display: none; align-items: center; gap: 10px; width: fit-content; margin: 12px auto 0; padding: 7px 14px 7px 7px; border-radius: 14px; background: rgba(255, 249, 238, 0.97); color: var(--ink); font-weight: 800; font-size: 14px; }
+.share-toast.on { display: flex; }
+
 .ticon {
   flex: none;
   width: 30px;

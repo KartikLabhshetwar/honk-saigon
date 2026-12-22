@@ -23,7 +23,7 @@ const DAWDLE = 4;
 export type FareEvent = 'pickup' | 'drop' | 'fail' | 'slow';
 
 export const vnd = (n: number) => `${Math.round(n).toLocaleString('en-US')} VND`;
-const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+const pick = <T,>(a: T[], rand = Math.random) => a[Math.floor(rand() * a.length)];
 
 export class Fares {
   phase: 'waiting' | 'riding' = 'waiting';
@@ -90,6 +90,7 @@ export class Fares {
   private leaveTo = new THREE.Vector3();
   private v1 = new THREE.Vector3();
   private v2 = new THREE.Vector3();
+  private rand = Math.random;
 
   constructor(scene: THREE.Scene, assets: Assets) {
     this.figure = new Figure(assets);
@@ -131,7 +132,10 @@ export class Fares {
     return `${import.meta.env.BASE_URL}portraits/${who.id}${this.mood === 'neutral' ? '' : `_${this.mood}`}.png`;
   }
 
-  reset(from: THREE.Vector3, patience: number) {
+  /** Starts a shift; a seeded rand makes every pickup, customer and destination repeatable. */
+  reset(from: THREE.Vector3, patience: number, rand = Math.random) {
+    this.rand = rand;
+    if (rand !== Math.random) this.persona = PERSONAS[0];
     Object.assign(this, { cash: 0, rides: 0, combo: 0, crashes: 0, meter: 0, toast: '', toastTime: 0, speech: '', speechTime: 0, patience, thought: '', thoughtTime: 0, promoted: false });
     this.queue.length = 0;
     this.board = this.leave = this.moodTime = this.thoughtIn = 0;
@@ -220,11 +224,11 @@ export class Fares {
   }
 
   private spawnCustomer(from: THREE.Vector3) {
-    do this.pickup = randomSpot();
+    do this.pickup = randomSpot(this.rand);
     while (this.pickup.pos.distanceTo(from) < 50 || this.pickup.pos.distanceTo(from) > 170);
     this.phase = 'waiting';
     const prev = PERSONAS.indexOf(this.persona);
-    const index = (prev + 1 + Math.floor(Math.random() * (PERSONAS.length - 1))) % PERSONAS.length;
+    const index = (prev + 1 + Math.floor(this.rand() * (PERSONAS.length - 1))) % PERSONAS.length;
     this.persona = PERSONAS[index];
     this.showCustomer(this.persona.id);
     this.queue.length = 0;
@@ -347,9 +351,9 @@ export class Fares {
     this.walkFrom.copy(this.customer.position);
     this.marker.visible = false;
     this.promoted = false;
-    do this.dest = randomSpot();
+    do this.dest = randomSpot(this.rand);
     while (this.dest.curb.distanceTo(this.pickup.curb) < 110 || this.dest.curb.distanceTo(this.pickup.curb) > 280);
-    this.place = pick(PLACES);
+    this.place = pick(PLACES, this.rand);
     const manhattan = Math.abs(this.dest.curb.x - this.pickup.curb.x) + Math.abs(this.dest.curb.z - this.pickup.curb.z);
     this.rideLimit = Math.round((manhattan / 8.5 + 12) * p.patience * this.patience);
     this.rideLeft = this.rideLimit;
@@ -489,7 +493,7 @@ export class Fares {
       this.lastPay = { fare: 0, tip: 0 };
       this.finishRide(bike, false);
       this.say(`Too slow! ${this.name} walked off. No fare`);
-      this.spawnCustomer(bike.pos);
+      this.spawnCustomer(this.rand === Math.random ? bike.pos : this.dest.curb);
       return 'fail';
     }
     if (bike.pos.distanceTo(this.dest.curb) < 5.5 && slow && this.board === 0) {
@@ -503,7 +507,7 @@ export class Fares {
       this.lastPay = { fare, tip };
       this.finishRide(bike, true);
       this.say(`+${vnd(fare)} fare  +${vnd(tip)} tip${this.combo > 1 ? `  combo x${this.combo}` : ''}${this.promoted ? `  ${p.name}: ${p.stages[this.stage]}!` : ''}`, 3.2);
-      this.spawnCustomer(bike.pos);
+      this.spawnCustomer(this.rand === Math.random ? bike.pos : this.dest.curb);
       return 'drop';
     }
     return null;

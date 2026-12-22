@@ -1,6 +1,7 @@
 import { vnd } from './fares';
 import { CELL, GRID, ORIGIN } from './city';
-import { LEVELS, type Progress } from './levels';
+import { LEVELS, starsFor, type Level, type Progress } from './levels';
+import { dayNumber, liveStreak, loadDaily, type DailyRecord } from './daily';
 import { PERSONAS, type Persona } from './personas';
 import { Counter } from './ui/counter';
 import { toastIcon, toastKind } from './ui/toast';
@@ -133,6 +134,10 @@ export interface HudState {
   mood: string;
 }
 
+const dailyChip = () => {
+  const d = loadDaily();
+  return `🏮 ${liveStreak(d)}${d.last === dayNumber() ? ' ✓' : ''}`;
+};
 const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
 const clockText = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const isTouch = () => document.body.classList.contains('touch');
@@ -199,6 +204,7 @@ export class Hud {
       <p>Pick up quirky customers, weave through the scooter swarm and get them there before their patience runs out.</p>
       <div class="buttons">
         <button class="btn primary" data-action="level" data-arg="${next}">${progress.unlocked > 0 ? `Continue: Level ${next + 1}` : 'Start your shift'}</button>
+        <button class="btn" data-action="daily">Daily Shift #${dayNumber()} <span class="chip">${dailyChip()}</span></button>
         <button class="btn" data-action="levels">Levels <span class="chip">${total}/${LEVELS.length * 3} ★</span></button>
         <button class="btn" data-action="howto">How to play</button>
         <div class="row">
@@ -275,6 +281,49 @@ export class Hud {
       <p class="tip">Tip: ${l.tip}</p>
       <div class="buttons"><button class="btn primary" data-action="ride">Ride!</button><button class="btn ghost" data-action="levels">Levels</button></div>`,
     );
+  }
+
+  dailyIntro(day: number, l: Level, d: DailyRecord) {
+    const played = d.last === day;
+    this.screen(
+      'intro',
+      `<div class="kicker">Daily Shift · same city for every rider today</div>
+      <h2>${l.name}</h2>
+      <p>${l.blurb}</p>
+      <div class="facts"><div><small>Goal</small><b>${vnd(l.goal)}</b></div><div><small>Shift</small><b>${clockText(l.time)}</b></div><div><small>${played ? 'Today' : 'Best'}</small><b>${played ? vnd(d.score) : d.best ? vnd(d.best) : '--'}</b></div></div>
+      <p class="tip">${played ? 'You already rode today. This run is practice and will not change your score.' : 'Your first run today counts. Retries are practice.'} Streak: ${liveStreak(d, day)} 🔥</p>
+      <div class="buttons"><button class="btn primary" data-action="ride">${played ? 'Practice' : 'Ride!'}</button><button class="btn ghost" data-action="menu">Menu</button></div>`,
+    );
+  }
+
+  dailyResult(day: number, l: Level, cash: number, rides: number, practice: boolean, d: DailyRecord) {
+    const earned = starsFor(cash, l.goal);
+    this.screen(
+      `result ${earned > 0 ? 'win' : 'lose'}`,
+      `<div class="kicker">${l.name}${practice ? ' · practice' : ''}</div>
+      <h2>${practice ? 'Practice over' : earned > 0 ? 'Daily cleared!' : 'Daily done'}</h2>
+      <div class="bigstars">${[0, 1, 2].map((i) => `<span class="${i < earned ? 'on' : ''}" style="--d:${0.5 + i * 0.25}s">★<i></i></span>`).join('')}</div>
+      <div class="total" data-k="total"></div>
+      <p>${rides} ride${rides === 1 ? '' : 's'} done. ${practice ? `Today's score: ${vnd(d.score)}.` : `Best daily: ${vnd(d.best)}.`} Streak: ${liveStreak(d, day)} 🔥</p>
+      <div class="buttons">
+        <button class="btn primary" data-action="share">Share</button>
+        <button class="btn" data-action="retry">Practice again</button>
+        <button class="btn ghost" data-action="menu">Menu</button>
+      </div>
+      <div class="share-toast" data-k="sharetoast"></div>`,
+    );
+    const total = new Counter(' VND', 'total-counter');
+    total.set(0, true);
+    this.el.card.querySelector('.total')!.append(total.el);
+    setTimeout(() => total.set(cash), 250);
+  }
+
+  shareToast(text: string) {
+    const t = this.el.card.querySelector<HTMLElement>('.share-toast');
+    if (!t) return;
+    t.innerHTML = `${toastIcon('success')}<span></span>`;
+    t.lastElementChild!.textContent = text;
+    t.classList.add('on');
   }
 
   pause(muted: boolean) {

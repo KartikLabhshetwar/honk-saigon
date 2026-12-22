@@ -9,6 +9,7 @@ import { Sfx } from './audio';
 import { LEVELS, loadProgress, saveProgress, starsFor } from './levels';
 import { loadAssets } from './assets';
 import { NavArrow } from './nav';
+import { dailyLevel, dailyRng, dayNumber, finishDaily, loadDaily, shareText, startDaily } from './daily';
 
 type State = 'menu' | 'intro' | 'countdown' | 'play' | 'pause' | 'result';
 
@@ -82,10 +83,11 @@ let raining = false;
 let orbit = 0;
 let progress = loadProgress();
 let lastMood = 'neutral' as typeof fares.mood;
+let daily: { day: number; scored: boolean } | null = null;
 
 function applyLevel(i: number) {
   levelIndex = THREE.MathUtils.clamp(i, 0, LEVELS.length - 1);
-  level = LEVELS[levelIndex];
+  level = daily ? dailyLevel(daily.day) : LEVELS[levelIndex];
   dry.setHex(level.sky);
   wetSky.setHex(level.wetSky);
   sun.color.setHex(level.sun);
@@ -96,7 +98,7 @@ function applyLevel(i: number) {
   bike.setHeadlight(level.night);
   city.setNight(level.night);
   traffic.setDensity(level.traffic, level.cyclos, bike);
-  hud.setLevelName(`Level ${levelIndex + 1}`);
+  hud.setLevelName(daily ? `Daily #${daily.day}` : `Level ${levelIndex + 1}`);
   wet = level.rain && level.rain[0] < 1 ? 1 : 0;
 }
 
@@ -121,6 +123,7 @@ function showMenu() {
 }
 
 function showIntro(i: number) {
+  daily = null;
   applyLevel(i);
   state = 'intro';
   hud.showHud(false);
@@ -129,10 +132,21 @@ function showIntro(i: number) {
   hud.intro(levelIndex, progress.best[levelIndex] ?? 0);
 }
 
+function showDaily() {
+  daily = { day: dayNumber(), scored: false };
+  applyLevel(levelIndex);
+  state = 'intro';
+  hud.showHud(false);
+  setTouch(false);
+  sfx.setEngine(0, false);
+  hud.dailyIntro(daily.day, level, loadDaily());
+}
+
 function ride() {
   applyLevel(levelIndex);
   bike.updateCamera(camera, 0, true);
-  fares.reset(bike.pos, level.patience);
+  if (daily) daily.scored = startDaily(daily.day);
+  fares.reset(bike.pos, level.patience, daily ? dailyRng(daily.day) : undefined);
   clock = level.time;
   elapsed = 0;
   countT = 3;
@@ -172,14 +186,18 @@ function finish() {
   sfx.setRain(false);
   sfx.setAmbience(false, false);
   const earned = starsFor(fares.cash, level.goal);
+  if (earned > 0) sfx.levelComplete();
+  else sfx.levelFail();
+  if (daily) {
+    hud.dailyResult(daily.day, level, fares.cash, fares.rides, !daily.scored, daily.scored ? finishDaily(fares.cash) : loadDaily());
+    return;
+  }
   const prevBest = progress.best[levelIndex] ?? 0;
   const record = fares.cash > prevBest;
   progress.best[levelIndex] = Math.max(prevBest, fares.cash);
   progress.stars[levelIndex] = Math.max(progress.stars[levelIndex] ?? 0, earned);
   if (earned > 0) progress.unlocked = Math.min(LEVELS.length - 1, Math.max(progress.unlocked, levelIndex + 1));
   saveProgress(progress);
-  if (earned > 0) sfx.levelComplete();
-  else sfx.levelFail();
   hud.result(levelIndex, fares.cash, fares.rides, earned, progress.best[levelIndex], record && earned > 0);
 }
 
@@ -187,6 +205,8 @@ function onAction(action: string, arg?: string) {
   sfx.start();
   sfx.uiClick();
   if (action === 'level') showIntro(Number(arg));
+  else if (action === 'daily') showDaily();
+  else if (action === 'share') share();
   else if (action === 'levels') {
     state = 'menu';
     hud.levels(progress);
@@ -201,6 +221,25 @@ function onAction(action: string, arg?: string) {
     sfx.setMuted(!sfx.muted);
     if (state === 'pause') hud.pause(sfx.muted);
     else hud.menu(progress, sfx.muted);
+  }
+}
+
+async function share() {
+  if (!daily) return;
+  const text = shareText(daily.day, loadDaily());
+  if (navigator.share) {
+    try {
+      await navigator.share({ text });
+      return;
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    hud.shareToast('Copied to clipboard');
+  } catch {
+    hud.shareToast(text);
   }
 }
 
