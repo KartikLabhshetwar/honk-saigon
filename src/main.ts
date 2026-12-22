@@ -5,6 +5,7 @@ import { Bike, Input } from './bike';
 import { Traffic } from './traffic';
 import { Fares } from './fares';
 import { Hud } from './hud';
+import { Sfx } from './audio';
 
 const SHIFT = 180;
 const BEST_KEY = 'honk-saigon-best';
@@ -22,7 +23,8 @@ scene.background = new THREE.Color(SKY);
 scene.fog = new THREE.Fog(SKY, 50, 210);
 
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 400);
-scene.add(new THREE.HemisphereLight(0xfff0d8, 0x5a5560, 1.7));
+const hemi = new THREE.HemisphereLight(0xfff0d8, 0x5a5560, 1.7);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffd6a0, 2.4);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
@@ -35,6 +37,47 @@ const bike = new Bike(scene);
 const traffic = new Traffic(scene, 72, 8);
 const fares = new Fares(scene);
 const hud = new Hud(root);
+const sfx = new Sfx();
+
+const DROPS = 700;
+const drops = Array.from({ length: DROPS }, () => new THREE.Vector3((Math.random() - 0.5) * 70, Math.random() * 26, (Math.random() - 0.5) * 70));
+const rain = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 1.2, 0.03), new THREE.MeshBasicMaterial({ color: 0xc8dcf0, transparent: true, opacity: 0.5 }), DROPS);
+rain.frustumCulled = false;
+rain.visible = false;
+scene.add(rain);
+const DRY = new THREE.Color(SKY);
+const WET = new THREE.Color(0x5d6976);
+const fog = scene.fog as THREE.Fog;
+const sky = scene.background as THREE.Color;
+const dropMatrix = new THREE.Matrix4();
+let wet = 0;
+let raining = false;
+
+function weather(dt: number) {
+  const elapsed = SHIFT - clock;
+  const want = state === 'play' && elapsed > 65 && elapsed < 125;
+  if (want !== raining) {
+    raining = want;
+    sfx.setRain(raining);
+    if (state === 'play') fares.say(raining ? 'Mưa rồi! Rain: the road is slick' : 'Rain is clearing up', 2.4);
+  }
+  wet += ((raining ? 1 : 0) - wet) * Math.min(1, dt * 0.7);
+  sky.lerpColors(DRY, WET, wet);
+  fog.color.copy(sky);
+  fog.near = 50 - 25 * wet;
+  fog.far = 210 - 90 * wet;
+  hemi.intensity = 1.7 - 0.7 * wet;
+  sun.intensity = 2.4 * (1 - 0.7 * wet);
+  rain.visible = wet > 0.05;
+  if (!rain.visible) return;
+  drops.forEach((d, i) => {
+    d.y -= 30 * dt;
+    if (d.y < 0) d.y += 26;
+    dropMatrix.makeTranslation(camera.position.x + d.x, d.y, camera.position.z + d.z);
+    rain.setMatrixAt(i, dropMatrix);
+  });
+  rain.instanceMatrix.needsUpdate = true;
+}
 
 const SPAWN = nodePos(4, 4).add(new THREE.Vector3(-3, 0, 10));
 let state: 'title' | 'play' | 'over' = 'title';
@@ -52,12 +95,14 @@ function start() {
   fares.reset(bike.pos);
   clock = SHIFT;
   state = 'play';
+  sfx.start();
   document.body.classList.add('playing');
   hud.play();
 }
 
 function end() {
   state = 'over';
+  sfx.setEngine(0, false);
   document.body.classList.remove('playing');
   const record = fares.cash > best;
   best = Math.max(best, fares.cash);
@@ -103,18 +148,27 @@ renderer.setAnimationLoop((time) => {
   const dt = Math.min(timer.getDelta(), 0.05);
 
   if (state === 'play') {
-    let crashed = bike.update(dt, input, 9);
+    let crashed = bike.update(dt, input, 9 - 6.5 * wet);
     traffic.update(dt, bike);
     crashed = traffic.collide(bike) || crashed;
     if (crashed) {
       fares.onCrash();
       hud.crash();
+      sfx.crash();
     }
-    if (input.takeHonk()) traffic.honk(bike);
-    fares.update(dt, bike);
+    if (input.takeHonk()) {
+      traffic.honk(bike);
+      sfx.honk();
+    }
+    const ev = fares.update(dt, bike);
+    if (ev === 'pickup' || ev === 'drop') sfx.chime(true);
+    if (ev === 'fail') sfx.chime(false);
+    sfx.setEngine(bike.speed, true);
     clock -= dt;
     bike.updateCamera(camera, dt);
     hud.update(hudState());
+    const t = fares.target();
+    hud.minimap(bike.pos.x, bike.pos.z, bike.yaw, t.x, t.z, fares.phase === 'riding');
     if (clock <= 0) end();
   } else {
     traffic.update(dt, bike);
@@ -126,6 +180,7 @@ renderer.setAnimationLoop((time) => {
     } else bike.updateCamera(camera, dt);
   }
 
+  weather(dt);
   sun.target.position.copy(bike.pos);
   sun.position.set(bike.pos.x + 45, 110, bike.pos.z + 30);
   renderer.render(scene, camera);
@@ -137,4 +192,4 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-if (import.meta.env.DEV) Object.assign(window, { game: { bike, traffic, fares, camera, renderer, setClock: (s: number) => (clock = s), get state() { return state; } } });
+if (import.meta.env.DEV) Object.assign(window, { game: { bike, traffic, fares, camera, renderer, setClock: (s: number) => (clock = s), get wet() { return wet; }, get state() { return state; } } });

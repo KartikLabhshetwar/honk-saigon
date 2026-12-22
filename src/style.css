@@ -131,6 +131,16 @@ canvas {
 
 .bar i.low { background: #ff6a4d; }
 
+.map {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  width: 150px;
+  height: 150px;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 214, 150, 0.35);
+}
+
 .toast {
   position: absolute;
   bottom: 120px;
@@ -254,6 +264,7 @@ kbd {
 
 @media (pointer: coarse) {
   body.playing #touch { display: flex; }
+  .map { bottom: auto; top: 100px; width: 110px; height: 110px; }
   .meter { bottom: 96px; transform: scale(0.8); transform-origin: left bottom; }
   .keys { display: none; }
 }

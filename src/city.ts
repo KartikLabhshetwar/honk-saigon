@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Boxes } from './mesh';
+import { Boxes, pedestrian } from './mesh';
 
 export const CELL = 48;
 export const ROAD = 12;
@@ -167,9 +167,90 @@ export function buildCity(scene: THREE.Scene) {
     }
   }
 
+  decorate(scene, rng);
   walks.build(scene);
   houses.build(scene, true);
   trim.build(scene);
   paint.build(scene, false, new THREE.MeshStandardMaterial({ roughness: 0.9 }));
   return rng;
+}
+
+const STALL_COLORS = [0xd8433b, 0x1d5fa8, 0x2a9d58, 0xf2c230];
+const SHIRTS = [0xffffff, 0xf2a9b8, 0x9cc3e6, 0xf4d47c, 0xb9dfa6, 0xe9b7d8, 0xd0d0d0];
+
+function decorate(scene: THREE.Scene, rng: () => number) {
+  const poles = new Boxes();
+  const wires = new Boxes();
+  const lanterns = new Boxes();
+  const stalls = new Boxes();
+  const peds: Boxes[] = [new Boxes(), new Boxes()];
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const sag = (from: THREE.Vector3, to: THREE.Vector3, drop: number) => {
+    const p0 = new THREE.Vector3();
+    const p1 = new THREE.Vector3();
+    for (let k = 0; k < 4; k++) {
+      p0.lerpVectors(from, to, k / 4).y -= drop * 4 * (k / 4) * (1 - k / 4);
+      p1.lerpVectors(from, to, (k + 1) / 4).y -= drop * 4 * ((k + 1) / 4) * (1 - (k + 1) / 4);
+      wires.segment(p0, p1, 0.045, 0x181818);
+    }
+  };
+  const edge = HALF_BLOCK - 0.7;
+
+  for (let bi = 0; bi < GRID; bi++) {
+    for (let bj = 0; bj < GRID; bj++) {
+      const c = blockCenter(bi, bj);
+      for (const [nx, nz] of SIDES) {
+        const tx = -nz;
+        const tz = nx;
+        const at = (n: number, t: number, y: number, out: THREE.Vector3) => out.set(c.x + nx * n + tx * t, y, c.z + nz * n + tz * t);
+        for (const t of [-edge, 0]) {
+          at(edge, t, 0, a);
+          poles.add(a.x, 0, a.z, 0.28, 7.6, 0.28, 0x8c8a84);
+          poles.add(a.x, 6.2, a.z, 0.7, 0.7, 0.7, 0x55524c);
+          const strands = 3 + Math.floor(rng() * 3);
+          for (let w = 0; w < strands; w++) {
+            at(edge, t, 6.4 + rng() * 1.1, a);
+            at(edge, t + edge, 6.4 + rng() * 1.1, b);
+            sag(a, b, 0.5 + rng() * 1.2);
+          }
+          if (rng() < 0.45) {
+            at(edge, t, 7, a);
+            at(edge + ROAD + 1.4, t + (rng() - 0.5) * 6, 6.6, b);
+            sag(a, b, 0.8 + rng());
+          }
+        }
+        for (let t = -LOT + 2; t < LOT - 2; t += 3 + rng() * 4) {
+          if (rng() < 0.35) {
+            at(LOT + 1.3, t, 3.6, a);
+            lanterns.add(a.x, a.y, a.z, 0.55, 0.7, 0.55, 0xe0281e);
+          }
+        }
+        if (rng() < 0.3) {
+          const t = (rng() - 0.5) * (LOT * 1.4);
+          at(LOT + 1.6, t, 0, a);
+          const col = STALL_COLORS[Math.floor(rng() * STALL_COLORS.length)];
+          stalls.add(a.x, 0.2, a.z, 1.5, 0.95, 1.5, 0xb8b2a6, Math.atan2(nx, nz));
+          stalls.add(a.x, 2.3, a.z, 2.6, 0.12, 2.6, col, Math.atan2(nx, nz));
+          stalls.add(a.x, 0.2, a.z, 0.08, 2.1, 0.08, 0x666666);
+          for (let k = 0; k < 5; k++) {
+            at(LOT + 1.2 + rng() * 1.4, t + 1.6 + k * 0.7 - 1.5 * (k % 2) * 2.2, 0.2, b);
+            stalls.add(b.x, 0.2, b.z, 0.38, 0.4, 0.38, rng() < 0.5 ? 0xd8433b : 0x2c6fb0);
+          }
+          addSolid(a.x, a.z, 1.3);
+        }
+        for (let k = 0; k < 2; k++) {
+          at(LOT + 0.6 + rng() * 2, (rng() - 0.5) * LOT * 1.8, 0.2, a);
+          peds[rng() < 0.4 ? 1 : 0].add(a.x, a.y, a.z, 1, 1, 1, SHIRTS[Math.floor(rng() * SHIRTS.length)], rng() * Math.PI * 2);
+        }
+      }
+    }
+  }
+  poles.build(scene, true);
+  wires.build(scene, false, new THREE.MeshBasicMaterial({ color: 0x1a1a1a }));
+  lanterns.build(scene, false, new THREE.MeshStandardMaterial({ emissive: 0x9a140c, roughness: 0.5 }), new THREE.SphereGeometry(0.5, 10, 8).translate(0, 0.5, 0));
+  stalls.build(scene, true);
+  const pedMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+  peds[0].build(scene, true, pedMat, pedestrian(0xffffff, false));
+  peds[1].build(scene, true, pedMat, pedestrian(0xffffff, true));
 }

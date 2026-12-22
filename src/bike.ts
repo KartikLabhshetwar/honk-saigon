@@ -153,6 +153,7 @@ export class Bike {
     const f = this.forward();
     const back = 7 + Math.max(0, this.speed) * 0.12;
     this.camPos.set(this.pos.x - f.x * back, 3.6 + Math.max(0, this.speed) * 0.05, this.pos.z - f.z * back);
+    collideCity(this.camPos, 0.4);
     const k = snap ? 1 : 1 - Math.exp(-dt * 6);
     camera.position.lerp(this.camPos, k);
     this.look.set(this.pos.x + f.x * 5, 1.3, this.pos.z + f.z * 5);

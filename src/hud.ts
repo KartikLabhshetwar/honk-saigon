@@ -1,4 +1,5 @@
 import { vnd } from './fares';
+import { CELL, GRID, ORIGIN } from './city';
 
 const html = `
 <div id="hud" data-k="hud" hidden>
@@ -14,6 +15,7 @@ const html = `
     <div class="bar"><i data-k="bar"></i></div>
     <div class="meter-foot" data-k="ride">Waiting for a fare</div>
   </div>
+  <canvas class="map" data-k="map" width="150" height="150"></canvas>
   <div class="toast" data-k="toast"></div>
   <div class="flash" data-k="flash"></div>
 </div>
@@ -88,6 +90,44 @@ export class Hud {
   play() {
     this.overlay.hidden = true;
     this.el.hud.hidden = false;
+  }
+
+  minimap(px: number, pz: number, yaw: number, tx: number, tz: number, riding: boolean) {
+    const cv = this.el.map as HTMLCanvasElement;
+    const g = cv.getContext('2d')!;
+    const span = CELL * GRID;
+    const pad = 8;
+    const k = (cv.width - pad * 2) / span;
+    const sx = (x: number) => pad + (x - ORIGIN) * k;
+    g.clearRect(0, 0, cv.width, cv.height);
+    g.fillStyle = 'rgba(32, 20, 14, 0.72)';
+    g.fillRect(0, 0, cv.width, cv.height);
+    g.strokeStyle = 'rgba(255, 236, 205, 0.35)';
+    g.lineWidth = 3;
+    g.beginPath();
+    for (let i = 0; i <= GRID; i++) {
+      const v = sx(ORIGIN + i * CELL);
+      g.moveTo(v, pad);
+      g.lineTo(v, cv.height - pad);
+      g.moveTo(pad, v);
+      g.lineTo(cv.width - pad, v);
+    }
+    g.stroke();
+    g.fillStyle = riding ? '#35e0a0' : '#ffb020';
+    g.beginPath();
+    g.arc(sx(tx), sx(tz), 5, 0, Math.PI * 2);
+    g.fill();
+    g.save();
+    g.translate(sx(px), sx(pz));
+    g.rotate(-yaw);
+    g.fillStyle = '#fff6e4';
+    g.beginPath();
+    g.moveTo(0, 7);
+    g.lineTo(4.5, -5);
+    g.lineTo(-4.5, -5);
+    g.closePath();
+    g.fill();
+    g.restore();
   }
 
   crash() {

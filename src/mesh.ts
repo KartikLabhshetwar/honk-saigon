@@ -29,8 +29,8 @@ export class Boxes {
     this.cols.push(new THREE.Color(color));
   }
 
-  build(scene: THREE.Scene, shadow = false, material: THREE.Material = new THREE.MeshStandardMaterial({ roughness: 0.85 })) {
-    const mesh = new THREE.InstancedMesh(unitBox, material, Math.max(1, this.mats.length));
+  build(scene: THREE.Scene, shadow = false, material: THREE.Material = new THREE.MeshStandardMaterial({ roughness: 0.85 }), geometry: THREE.BufferGeometry = unitBox) {
+    const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, this.mats.length));
     this.mats.forEach((m, i) => {
       mesh.setMatrixAt(i, m);
       mesh.setColorAt(i, this.cols[i]);

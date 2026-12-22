@@ -65,7 +65,7 @@ export class Fares {
     this.spawnCustomer(from);
   }
 
-  private say(text: string, time = 2.6) {
+  say(text: string, time = 2.6) {
     this.toast = text;
     this.toastTime = time;
   }
