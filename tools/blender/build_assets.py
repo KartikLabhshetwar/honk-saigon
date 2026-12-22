@@ -355,7 +355,7 @@ def head(m, H, look, st):
 
 
 def figure(m, look, st, pose, arm=None):
-    """Adds a person to mesh m; when arm is given the right arm goes there instead, relative to its shoulder."""
+    """Adds a person to mesh m; when arm is given the right arm goes there instead."""
     P = Vector(pose["pelvis"])
     lean = pose.get("lean", 0.0) + st.get("lean", 0.0)
     R = rot((lean, 0, 0))
@@ -401,17 +401,16 @@ def figure(m, look, st, pose, arm=None):
             hand = lerp(hip, knee, 0.62) + Vector((side * 0.03, 0.075, 0))
         elbow = ik(shoulder, hand, 0.29, 0.27, pose.get("elbow", (side * 0.6, -0.6, -0.4)))
         target = arm if (arm is not None and side < 0) else m
-        off = shoulder if target is arm else Vector((0, 0, 0))
-        target.ball(shirt, 0.06, shoulder - off, seg=8, ring=6)
-        target.tube(shirt, [shoulder - off, elbow - off], [0.054, 0.046], seg=10)
+        target.ball(shirt, 0.06, shoulder, seg=8, ring=6)
+        target.tube(shirt, [shoulder, elbow], [0.054, 0.046], seg=10)
         if sleeve_long:
-            target.tube(shirt, [elbow - off, lerp(elbow, hand, 0.85) - off], [0.046, 0.042], seg=10)
-            target.tube(skin, [lerp(elbow, hand, 0.8) - off, hand - off], 0.034, seg=8)
+            target.tube(shirt, [elbow, lerp(elbow, hand, 0.85)], [0.046, 0.042], seg=10)
+            target.tube(skin, [lerp(elbow, hand, 0.8), hand], 0.034, seg=8)
         else:
-            target.ball(skin, 0.042, elbow - off, seg=6, ring=4)
-            target.tube(skin, [elbow - off, hand - off], [0.04, 0.034], seg=8)
+            target.ball(skin, 0.042, elbow, seg=6, ring=4)
+            target.tube(skin, [elbow, hand], [0.04, 0.034], seg=8)
         direction = (hand - elbow).normalized()
-        target.ball(skin, 0.046, hand + direction * 0.04 - off, (0.75, 1.1, 0.95), seg=8, ring=5, rr=align(direction))
+        target.ball(skin, 0.046, hand + direction * 0.04, (0.75, 1.1, 0.95), seg=8, ring=5, rr=align(direction))
     accessories(m, look, st, at, th, sw, P, pose)
     return at(-(sw - 0.02), th - 0.07)
 
