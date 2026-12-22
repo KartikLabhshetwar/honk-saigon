@@ -1,6 +1,6 @@
-# Xe Ôm Rush: handoff
+# Honk Saigon (working title: Xe Ôm Rush): handoff
 
-Goal: ship a playable browser game in about one hour. Repo: https://github.com/KartikLabhshetwar/xe-om-rush (private, Apache-2.0).
+Goal: ship a playable browser game in about one hour. Repo: https://github.com/KartikLabhshetwar/honk-saigon (private, Apache-2.0).
 
 ## Ground rules (read first)
 
