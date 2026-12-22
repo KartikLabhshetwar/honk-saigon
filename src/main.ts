@@ -8,6 +8,7 @@ import { Hud } from './hud';
 import { Sfx } from './audio';
 import { LEVELS, loadProgress, saveProgress, starsFor } from './levels';
 import { loadAssets } from './assets';
+import { NavArrow } from './nav';
 
 type State = 'menu' | 'intro' | 'countdown' | 'play' | 'pause' | 'result';
 
@@ -45,6 +46,15 @@ const traffic = new Traffic(scene, Math.max(...LEVELS.map((l) => l.traffic)), Ma
 const fares = new Fares(scene, assets);
 const sfx = new Sfx();
 const hud = new Hud(root, onAction);
+const navArrow = new NavArrow(scene);
+const LEGEND_KEY = 'honk-saigon-seen-controls';
+let legendT = 0;
+let firstRide = false;
+try {
+  firstRide = localStorage.getItem(LEGEND_KEY) !== '1';
+} catch {
+  firstRide = true;
+}
 
 const DROPS = coarse ? 400 : 700;
 const drops = Array.from({ length: DROPS }, () => new THREE.Vector3((Math.random() - 0.5) * 70, Math.random() * 26, (Math.random() - 0.5) * 70));
@@ -56,7 +66,6 @@ const dry = new THREE.Color();
 const wetSky = new THREE.Color();
 const dropMatrix = new THREE.Matrix4();
 const rel = new THREE.Vector3();
-const fwd = new THREE.Vector3();
 const SPAWN = nodePos(4, 4).add(new THREE.Vector3(-3, 0, 10));
 
 let state: State = 'menu';
@@ -72,6 +81,7 @@ let wet = 0;
 let raining = false;
 let orbit = 0;
 let progress = loadProgress();
+let lastMood = 'neutral' as typeof fares.mood;
 
 function applyLevel(i: number) {
   levelIndex = THREE.MathUtils.clamp(i, 0, LEVELS.length - 1);
@@ -82,6 +92,7 @@ function applyLevel(i: number) {
   hemi.color.setHex(level.hemi);
   bike.reset(SPAWN, 0);
   fares.hideMarkers();
+  navArrow.hide();
   bike.setHeadlight(level.night);
   city.setNight(level.night);
   traffic.setDensity(level.traffic, level.cyclos, bike);
@@ -97,11 +108,13 @@ function setTouch(on: boolean) {
 function showMenu() {
   state = 'menu';
   fares.hideMarkers();
+  navArrow.hide();
   bike.setPassenger(null);
   hud.showHud(false);
   setTouch(false);
   sfx.setEngine(0, false);
   sfx.setRain(false);
+  sfx.setAmbience(false, false);
   sfx.playMusic('menu');
   hud.countdown('');
   hud.menu(progress, sfx.muted);
@@ -128,8 +141,11 @@ function ride() {
   hud.hideOverlay();
   hud.showHud(true);
   hud.update(hudState());
+  legendT = firstRide ? 60 : 7;
+  hud.legend(true);
   setTouch(true);
   sfx.playMusic(level.track);
+  sfx.setAmbience(true, level.night);
 }
 
 function pause() {
@@ -154,6 +170,7 @@ function finish() {
   hud.showHud(false);
   sfx.setEngine(0, false);
   sfx.setRain(false);
+  sfx.setAmbience(false, false);
   const earned = starsFor(fares.cash, level.goal);
   const prevBest = progress.best[levelIndex] ?? 0;
   const record = fares.cash > prevBest;
@@ -174,6 +191,7 @@ function onAction(action: string, arg?: string) {
     state = 'menu';
     hud.levels(progress);
   } else if (action === 'howto') hud.howto();
+  else if (action === 'credits') hud.credits();
   else if (action === 'back' || action === 'menu') showMenu();
   else if (action === 'ride' || action === 'retry' || action === 'restart') ride();
   else if (action === 'next') showIntro(levelIndex + 1);
@@ -222,14 +240,12 @@ hud.touchPad.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
 function hudState() {
   const target = fares.target();
   rel.subVectors(target, bike.pos);
-  const f = bike.forward(fwd);
   const riding = fares.phase === 'riding';
   return {
     cash: fares.cash,
     goalCash: level.goal,
     clock,
     goal: riding ? `Take ${fares.name} to ${fares.place}` : `Pick up ${fares.name}`,
-    arrow: Math.atan2(-rel.x * f.z + rel.z * f.x, rel.x * f.x + rel.z * f.z),
     dist: rel.length(),
     fare: riding ? Math.round(fares.meter / 500) * 500 : null,
     rideFrac: riding ? fares.rideLeft / fares.rideLimit : 0,
@@ -239,6 +255,9 @@ function hudState() {
     persona: fares.persona,
     riding,
     speech: fares.speechTime > 0 ? fares.speech : '',
+    portrait: fares.portrait,
+    stage: fares.stageLabel,
+    mood: fares.mood,
   };
 }
 
@@ -291,10 +310,25 @@ function play(dt: number) {
     sfx.honk();
   }
   const ev = fares.update(dt, bike);
-  if (ev === 'pickup') sfx.chime(true);
+  if (ev === 'pickup') {
+    sfx.chime(true);
+    if (firstRide) {
+      firstRide = false;
+      legendT = Math.min(legendT, 2);
+      try {
+        localStorage.setItem(LEGEND_KEY, '1');
+      } catch {
+        legendT = Math.min(legendT, 2);
+      }
+    }
+  }
   if (ev === 'drop') sfx.coin();
   if (ev === 'fail') sfx.chime(false);
   sfx.setEngine(bike.speed, true);
+  if (fares.mood !== lastMood) {
+    lastMood = fares.mood;
+    if (lastMood !== 'neutral' && fares.phase === 'riding') sfx.bark(fares.persona.id, lastMood);
+  }
   clock -= dt;
   elapsed += dt;
   if (clock <= 0) {
@@ -340,8 +374,16 @@ renderer.setAnimationLoop((time) => {
   if (state === 'play' || state === 'countdown') {
     hud.update(hudState());
     const t = fares.target();
-    hud.minimap(bike.pos.x, bike.pos.z, bike.yaw, t.x, t.z, fares.phase === 'riding');
-  }
+    const riding = fares.phase === 'riding';
+    hud.minimap(bike.pos.x, bike.pos.z, bike.yaw, t.x, t.z, riding);
+    navArrow.update(dt, bike, t, riding);
+    const touch = document.body.classList.contains('touch');
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const mark = navArrow.mark(t, camera, w, h, { top: w < 720 ? 150 : 110, bottom: touch ? Math.min(220, h * 0.3) : 70, side: touch ? 80 : 90 });
+    hud.nav(rel.subVectors(t, bike.pos).length() < 6 ? null : mark, rel.length(), riding);
+    if (state === 'play' && legendT > 0 && (legendT -= dt) <= 0) hud.legend(false);
+  } else hud.nav(null, 0, false);
 
   weather(dt);
   sun.target.position.copy(bike.pos);

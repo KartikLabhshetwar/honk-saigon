@@ -1,7 +1,60 @@
-import { Music, type TrackName } from './music';
+import type { Track } from './levels';
+import type { PersonaId } from './personas';
+
+export type BarkMood = 'happy' | 'scared' | 'angry' | 'neutral';
 
 const MUTE_KEY = 'honk-saigon-muted';
-const MUSIC_GAIN = 0.22;
+const MUSIC_GAIN = 0.55;
+const MUSIC_FADE = 1.6;
+const BASE = `${import.meta.env.BASE_URL}audio/`;
+
+const SFX = {
+  horn: 'sfx/horn.mp3',
+  engine: 'sfx/engine.mp3',
+  crashMetal1: 'sfx/crash-metal-1.mp3',
+  crashMetal2: 'sfx/crash-metal-2.mp3',
+  crashPlastic1: 'sfx/crash-plastic-1.mp3',
+  crashPlastic2: 'sfx/crash-plastic-2.mp3',
+  coins: 'sfx/coins.mp3',
+  register: 'sfx/register.mp3',
+  whoosh: 'sfx/whoosh.mp3',
+  click: 'sfx/click.mp3',
+  ambDay: 'sfx/ambience-day.mp3',
+  ambNight: 'sfx/ambience-night.mp3',
+  rain: 'sfx/rain.mp3',
+  beep: 'sfx/beep.mp3',
+  pickup: 'sfx/pickup.mp3',
+  drop: 'sfx/fail-chime.mp3',
+  win: 'sfx/level-complete.mp3',
+  lose: 'sfx/level-fail.mp3',
+  voiceF: 'voice/voice-female.mp3',
+  voiceM: 'voice/voice-male.mp3',
+} as const;
+
+type SfxName = keyof typeof SFX;
+
+interface Voice {
+  file: SfxName;
+  rate: number;
+  syllables: number;
+  gap: number;
+}
+
+const VOICES: Record<PersonaId, Voice> = {
+  aunty: { file: 'voiceF', rate: 1.08, syllables: 4, gap: 0.13 },
+  student: { file: 'voiceM', rate: 1.18, syllables: 3, gap: 0.15 },
+  business: { file: 'voiceM', rate: 0.86, syllables: 2, gap: 0.2 },
+  grandma: { file: 'voiceF', rate: 0.84, syllables: 2, gap: 0.24 },
+  tourist: { file: 'voiceF', rate: 1.3, syllables: 3, gap: 0.14 },
+  chef: { file: 'voiceM', rate: 0.97, syllables: 3, gap: 0.16 },
+};
+
+const MOODS: Record<BarkMood, { rate: number; vol: number; tempo: number }> = {
+  happy: { rate: 1.12, vol: 0.8, tempo: 1 },
+  scared: { rate: 1.32, vol: 0.9, tempo: 0.7 },
+  angry: { rate: 0.88, vol: 1, tempo: 0.85 },
+  neutral: { rate: 1, vol: 0.7, tempo: 1.1 },
+};
 
 function readMuted(): boolean {
   try {
@@ -19,28 +72,38 @@ function writeMuted(m: boolean) {
   }
 }
 
+function pick<T>(items: T[]): T {
+  return items[Math.floor(Math.random() * items.length)];
+}
+
+interface MusicVoice {
+  track: Track;
+  gain: GainNode;
+  src?: AudioBufferSourceNode;
+}
+
 export class Sfx {
   private ctx?: AudioContext;
   private master?: GainNode;
   private bus?: GainNode;
   private musicBus?: GainNode;
   private duckGain?: GainNode;
-  private music?: Music;
-  private wantTrack?: TrackName;
+  private pending = new Map<string, Promise<AudioBuffer | null>>();
+  private buffers = new Map<string, AudioBuffer>();
+  private music?: MusicVoice;
+  private wantTrack?: Track;
   private isMuted = readMuted();
   private musicVolume = 1;
-  private engine?: OscillatorNode;
+  private engineSrc?: AudioBufferSourceNode;
   private engineGain?: GainNode;
   private rainGain?: GainNode;
-  private noise?: AudioBuffer;
+  private dayGain?: GainNode;
+  private nightGain?: GainNode;
+  private lastBark = 0;
 
   start() {
     if (this.ctx) return void this.ctx.resume();
     const ctx = (this.ctx = new AudioContext());
-    this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-    const data = this.noise.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-
     this.master = ctx.createGain();
     this.master.gain.value = this.isMuted ? 0 : 1;
     this.master.connect(ctx.destination);
@@ -51,29 +114,18 @@ export class Sfx {
     this.duckGain = ctx.createGain();
     const comp = ctx.createDynamicsCompressor();
     this.musicBus.connect(this.duckGain).connect(comp).connect(this.master);
-    this.music = new Music(ctx, this.musicBus, this.noise);
-    if (this.wantTrack) this.music.play(this.wantTrack);
 
-    this.engine = ctx.createOscillator();
-    this.engine.type = 'sawtooth';
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 420;
-    this.engineGain = ctx.createGain();
-    this.engineGain.gain.value = 0;
-    this.engine.connect(filter).connect(this.engineGain).connect(this.bus);
-    this.engine.start();
-
-    const rain = ctx.createBufferSource();
-    rain.buffer = this.noise;
-    rain.loop = true;
-    const hiss = ctx.createBiquadFilter();
-    hiss.type = 'highpass';
-    hiss.frequency.value = 1800;
-    this.rainGain = ctx.createGain();
-    this.rainGain.gain.value = 0;
-    rain.connect(hiss).connect(this.rainGain).connect(this.bus);
-    rain.start();
+    this.engineGain = this.loopGain();
+    this.rainGain = this.loopGain();
+    this.dayGain = this.loopGain();
+    this.nightGain = this.loopGain();
+    void this.loop('engine', this.engineGain).then((src) => (this.engineSrc = src));
+    void this.loop('rain', this.rainGain);
+    void this.loop('ambDay', this.dayGain);
+    void this.loop('ambNight', this.nightGain);
+    for (const name of Object.keys(SFX) as SfxName[]) void this.load(SFX[name]);
+    if (this.wantTrack) this.playMusic(this.wantTrack);
+    if (import.meta.env.DEV) (globalThis as { honkAudio?: Sfx }).honkAudio = this;
   }
 
   get muted(): boolean {
@@ -91,25 +143,188 @@ export class Sfx {
     if (this.ctx && this.musicBus) this.musicBus.gain.setTargetAtTime(MUSIC_GAIN * this.musicVolume, this.ctx.currentTime, 0.1);
   }
 
-  playMusic(track: TrackName) {
+  playMusic(track: Track) {
     this.wantTrack = track;
-    this.music?.play(track);
+    if (!this.ctx || !this.musicBus || this.music?.track === track) return;
+    this.fadeOutMusic();
+    const ctx = this.ctx;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    gain.connect(this.musicBus);
+    const voice: MusicVoice = { track, gain };
+    this.music = voice;
+    void this.load(`music/${track}.mp3`).then((buf) => {
+      if (!buf || this.music !== voice) return;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      src.connect(gain);
+      src.start();
+      voice.src = src;
+      gain.gain.setTargetAtTime(1, ctx.currentTime, MUSIC_FADE / 3);
+    });
   }
 
   stopMusic() {
     this.wantTrack = undefined;
-    this.music?.stop();
+    this.fadeOutMusic();
   }
 
   setEngine(speed: number, on: boolean) {
-    if (!this.ctx || !this.engine || !this.engineGain) return;
+    if (!this.ctx || !this.engineGain) return;
     const t = this.ctx.currentTime;
-    this.engine.frequency.setTargetAtTime(48 + Math.abs(speed) * 6, t, 0.08);
-    this.engineGain.gain.setTargetAtTime(on ? 0.035 + Math.abs(speed) * 0.002 : 0, t, 0.15);
+    const s = Math.min(1, Math.abs(speed) / 19);
+    this.engineSrc?.playbackRate.setTargetAtTime(0.85 + s * 0.9, t, 0.1);
+    this.engineGain.gain.setTargetAtTime(on ? 0.16 + s * 0.2 : 0, t, 0.15);
   }
 
   setRain(on: boolean) {
-    if (this.ctx && this.rainGain) this.rainGain.gain.setTargetAtTime(on ? 0.05 : 0, this.ctx.currentTime, 0.8);
+    if (this.ctx && this.rainGain) this.rainGain.gain.setTargetAtTime(on ? 0.5 : 0, this.ctx.currentTime, 0.8);
+  }
+
+  setAmbience(on: boolean, night: boolean) {
+    if (!this.ctx || !this.dayGain || !this.nightGain) return;
+    const t = this.ctx.currentTime;
+    this.dayGain.gain.setTargetAtTime(on && !night ? 0.45 : 0, t, 0.8);
+    this.nightGain.gain.setTargetAtTime(on && night ? 0.45 : 0, t, 0.8);
+  }
+
+  honk() {
+    this.duck(0.5);
+    this.play('horn', 0.9, 0.97 + Math.random() * 0.06);
+  }
+
+  chime(up: boolean) {
+    this.duck(0.5);
+    if (up) this.play('pickup', 0.6);
+    else this.play('drop', 0.6);
+  }
+
+  coin() {
+    this.play('register', 0.75);
+    this.play('coins', 0.55, 1, 0.12);
+  }
+
+  nearMiss() {
+    this.play('whoosh', 0.6, 0.9 + Math.random() * 0.25);
+  }
+
+  uiClick() {
+    this.play('click', 0.6);
+  }
+
+  levelComplete() {
+    this.duck(2.2);
+    this.play('win', 0.85);
+  }
+
+  levelFail() {
+    this.duck(2.4);
+    this.play('lose', 0.85);
+  }
+
+  countdown(final: boolean) {
+    if (final) this.play('beep', 0.7, 1.5);
+    else this.play('beep', 0.55);
+  }
+
+  crash() {
+    this.play(pick<SfxName>(['crashMetal1', 'crashMetal2']), 0.9, 0.9 + Math.random() * 0.2);
+    this.play(pick<SfxName>(['crashPlastic1', 'crashPlastic2']), 0.7, 0.9 + Math.random() * 0.25, 0.03);
+  }
+
+  bark(id: PersonaId, mood: BarkMood) {
+    if (!this.ctx || !this.bus) return;
+    const voice = VOICES[id];
+    const feel = MOODS[mood];
+    const buf = this.buffers.get(SFX[voice.file]);
+    if (!buf || this.ctx.currentTime - this.lastBark < 0.5) return;
+    this.lastBark = this.ctx.currentTime;
+    const gap = voice.gap * feel.tempo;
+    const count = Math.max(1, Math.min(voice.syllables, Math.floor(0.75 / gap)));
+    for (let i = 0; i < count; i++) {
+      const rate = voice.rate * feel.rate * (0.92 + Math.random() * 0.16) * (i === count - 1 && mood !== 'angry' ? 1.08 : 1);
+      const len = gap * 0.9 * rate;
+      const offset = Math.random() * Math.max(0, buf.duration - len);
+      this.grain(buf, i * gap, offset, len, rate, feel.vol);
+    }
+  }
+
+  private loopGain(): GainNode {
+    const g = this.ctx!.createGain();
+    g.gain.value = 0;
+    g.connect(this.bus!);
+    return g;
+  }
+
+  private async loop(name: SfxName, gain: GainNode): Promise<AudioBufferSourceNode | undefined> {
+    const buf = await this.load(SFX[name]);
+    if (!buf || !this.ctx) return undefined;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    src.connect(gain);
+    src.start(0, Math.random() * buf.duration);
+    return src;
+  }
+
+  private load(path: string): Promise<AudioBuffer | null> {
+    const cached = this.pending.get(path);
+    if (cached) return cached;
+    const ctx = this.ctx;
+    if (!ctx) return Promise.resolve(null);
+    const job = fetch(BASE + path)
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .then((data) => (data ? ctx.decodeAudioData(data) : null))
+      .then((buf) => {
+        if (buf) this.buffers.set(path, buf);
+        return buf;
+      })
+      .catch(() => null);
+    this.pending.set(path, job);
+    return job;
+  }
+
+  private play(name: SfxName, vol: number, rate = 1, at = 0) {
+    if (!this.ctx || !this.bus) return;
+    const buf = this.buffers.get(SFX[name]);
+    if (!buf) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+    const g = this.ctx.createGain();
+    g.gain.value = vol;
+    src.connect(g).connect(this.bus);
+    src.onended = () => g.disconnect();
+    src.start(this.ctx.currentTime + at);
+  }
+
+  private grain(buf: AudioBuffer, at: number, offset: number, len: number, rate: number, vol: number) {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime + at;
+    const dur = len / rate;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.015);
+    g.gain.setValueAtTime(vol, t + dur * 0.7);
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    src.connect(g).connect(this.bus!);
+    src.onended = () => g.disconnect();
+    src.start(t, offset, len);
+  }
+
+  private fadeOutMusic() {
+    const old = this.music;
+    this.music = undefined;
+    if (!old || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    old.gain.gain.cancelScheduledValues(t);
+    old.gain.gain.setTargetAtTime(0, t, MUSIC_FADE / 4);
+    old.src?.stop(t + MUSIC_FADE * 1.5);
+    setTimeout(() => old.gain.disconnect(), MUSIC_FADE * 1600);
   }
 
   private duck(hold: number) {
@@ -119,114 +334,5 @@ export class Sfx {
     g.cancelScheduledValues(t);
     g.setTargetAtTime(0.35, t, 0.03);
     g.setTargetAtTime(1, t + hold, 0.2);
-  }
-
-  private tone(freq: number, at: number, dur: number, type: OscillatorType, vol: number, glide = freq) {
-    if (!this.ctx || !this.bus) return;
-    const ctx = this.ctx;
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.type = type;
-    const t = ctx.currentTime + at;
-    o.frequency.setValueAtTime(freq, t);
-    if (glide !== freq) o.frequency.exponentialRampToValueAtTime(glide, t + dur);
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(vol, t + 0.015);
-    g.gain.setValueAtTime(vol, t + dur - 0.03);
-    g.gain.linearRampToValueAtTime(0, t + dur);
-    o.connect(g).connect(this.bus);
-    o.start(t);
-    o.stop(t + dur + 0.05);
-    o.onended = () => g.disconnect();
-  }
-
-  private whoosh(dur: number, from: number, peak: number, vol: number) {
-    if (!this.ctx || !this.bus || !this.noise) return;
-    const ctx = this.ctx;
-    const t = ctx.currentTime;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noise;
-    const f = ctx.createBiquadFilter();
-    f.type = 'bandpass';
-    f.Q.value = 1.4;
-    f.frequency.setValueAtTime(from, t);
-    f.frequency.exponentialRampToValueAtTime(peak, t + dur * 0.45);
-    f.frequency.exponentialRampToValueAtTime(from, t + dur);
-    const pan = ctx.createStereoPanner();
-    pan.pan.setValueAtTime(-0.7, t);
-    pan.pan.linearRampToValueAtTime(0.7, t + dur);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.45);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    src.connect(f).connect(pan).connect(g).connect(this.bus);
-    src.start(t, Math.random());
-    src.stop(t + dur + 0.02);
-    src.onended = () => g.disconnect();
-  }
-
-  honk() {
-    this.duck(0.4);
-    for (const at of [0, 0.2]) {
-      this.tone(415, at, 0.16, 'square', 0.07);
-      this.tone(523, at, 0.16, 'square', 0.05);
-    }
-  }
-
-  chime(up: boolean) {
-    this.duck(0.35);
-    const notes = up ? [523, 659, 784, 1047] : [440, 349, 262];
-    notes.forEach((n, i) => this.tone(n, i * 0.09, 0.18, 'triangle', 0.12));
-  }
-
-  coin() {
-    this.tone(1568, 0, 0.07, 'square', 0.05);
-    this.tone(2093, 0.06, 0.28, 'triangle', 0.11);
-    this.tone(3136, 0.06, 0.2, 'sine', 0.04);
-    this.tone(2637, 0.14, 0.3, 'triangle', 0.08);
-  }
-
-  nearMiss() {
-    this.whoosh(0.38, 350, 2600, 0.22);
-  }
-
-  uiClick() {
-    this.tone(1250, 0, 0.06, 'sine', 0.08, 900);
-  }
-
-  levelComplete() {
-    this.duck(1.1);
-    [523, 659, 784].forEach((n, i) => this.tone(n, i * 0.11, 0.13, 'square', 0.05));
-    this.tone(1047, 0.33, 0.6, 'triangle', 0.13);
-    this.tone(784, 0.33, 0.6, 'triangle', 0.08);
-    this.tone(659, 0.33, 0.6, 'square', 0.03);
-  }
-
-  levelFail() {
-    this.duck(1.3);
-    [392, 370, 349].forEach((n, i) => this.tone(n, i * 0.24, 0.22, 'triangle', 0.12));
-    this.tone(330, 0.72, 0.6, 'triangle', 0.12, 262);
-  }
-
-  countdown(final: boolean) {
-    if (final) this.tone(1760, 0, 0.35, 'square', 0.07);
-    else this.tone(880, 0, 0.12, 'square', 0.06);
-  }
-
-  crash() {
-    if (!this.ctx || !this.noise || !this.bus) return;
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.noise;
-    const g = this.ctx.createGain();
-    const t = this.ctx.currentTime;
-    g.gain.setValueAtTime(0.35, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
-    const f = this.ctx.createBiquadFilter();
-    f.type = 'lowpass';
-    f.frequency.value = 900;
-    src.connect(f).connect(g).connect(this.bus);
-    src.start(t);
-    src.stop(t + 0.4);
-    src.onended = () => g.disconnect();
   }
 }
