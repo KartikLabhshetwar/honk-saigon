@@ -149,13 +149,16 @@ export class Traffic {
       v.ghost = Math.max(0, v.ghost - dt);
       v.nearCd = Math.max(0, v.nearCd - dt);
       v.stuck = v.speed < 0.6 ? v.stuck + dt : 0;
-      if (v.stuck > 2.5) {
-        v.stuck = 0;
-        v.ghost = 1.6;
-        v.nudge = 2.6;
-      }
+      if (v.stuck > 2.5) this.giveWay(v);
     }
     this.draw();
+  }
+
+  /** Lets a rider pass through others and swerve aside for a moment. */
+  private giveWay(v: Vehicle) {
+    v.stuck = 0;
+    v.ghost = 1.6;
+    v.nudge = 2.6;
   }
 
   honk(bike: Bike) {
@@ -176,6 +179,7 @@ export class Traffic {
     let crashed = false;
     let near = 0;
     for (const v of this.list) {
+      if (v.ghost > 0) continue;
       const ox = bike.pos.x - v.p.x;
       const oz = bike.pos.z - v.p.z;
       const d = Math.hypot(ox, oz);
@@ -183,8 +187,8 @@ export class Traffic {
       if (d < min && d > 0.001) {
         bike.pos.x = v.p.x + (ox / d) * min;
         bike.pos.z = v.p.z + (oz / d) * min;
-        if (bike.hit(0.35)) crashed = true;
-        v.speed = 0;
+        if (bike.vel.x * ox + bike.vel.z * oz < 0 && bike.hit(0.35)) crashed = true;
+        this.giveWay(v);
         v.nearCd = 3;
       } else if (d < min + 1.2 && Math.abs(bike.speed) > 9 && v.nearCd === 0 && bike.crashCooldown === 0) {
         v.nearCd = 3;
