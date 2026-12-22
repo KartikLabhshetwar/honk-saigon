@@ -1,5 +1,7 @@
 export type PersonaId = 'aunty' | 'student' | 'business' | 'grandma' | 'tourist' | 'chef';
 export type Hat = 'conical' | 'cap' | 'helmet' | 'bun' | 'none';
+export type Mood = 'neutral' | 'happy' | 'scared' | 'angry';
+export const MOODS: Mood[] = ['neutral', 'happy', 'scared', 'angry'];
 
 export interface Look {
   skin: number;
@@ -11,18 +13,58 @@ export interface Look {
   glasses: boolean;
 }
 
+export interface Lines {
+  greet: string[][];
+  memoryCrash: string;
+  memorySmooth: string;
+  memoryLate: string;
+  crash: string[];
+  crashAgain: string[];
+  fast: string[];
+  slow: string[];
+  nearMiss: string[];
+  honk: string[];
+  hurry: string[];
+  early: string[];
+  happy: string[][];
+  late: string[];
+  stories: string[][];
+  wait: string[];
+}
+
 export interface Persona {
   id: PersonaId;
   name: string;
   title: string;
   trait: string;
   look: Look;
+  bio: string;
+  stages: [string, string, string, string];
+  temper: Mood;
   patience: number;
   tip: number;
   crashPenalty: number;
   speedLover: boolean;
-  lines: { pickup: string[]; crash: string[]; happy: string[]; late: string[]; chatter: string[] };
+  lines: Lines;
 }
+
+export const DRIVER = {
+  name: 'Tuan',
+  title: 'Xe om driver (motorbike taxi)',
+  bio: 'Fixed motorbikes for ten years, now rides one for a living. Saving every tip for a coffee cart by the river.',
+  thoughts: {
+    start: ['Okay Tuan. Helmet on, smile on. Let us earn that coffee cart.', 'New shift. The city is loud and so is my horn.'],
+    crash: ['Ouch. The bike forgives me. The customer, maybe not.', 'Note to self: buses do not move for anyone.', 'That is going to cost me a tip. And some pride.'],
+    combo: ['Clean rides in a row. The coffee cart is getting closer!', 'Smooth as condensed milk. Keep it going.'],
+    rain: ['Monsoon again. Poncho on, eyes open.', 'Rain makes the road slippery and the customers grumpy.'],
+    dry: ['Sun is back. Steam rising off the road like a pho pot.'],
+    fail: ['They walked off. Fair enough, I was slow.', 'Lost that one. Next fare, faster.'],
+    promoted: ['{name} likes me now. That feels better than a tip.', '{name} is basically family at this point.'],
+    nearMiss: ['Too close. My mother would faint.', 'Ha! Threaded the needle.'],
+  },
+};
+
+export const STAGE_RIDES = [0, 1, 3, 6];
 
 export const PERSONAS: Persona[] = [
   {
@@ -31,16 +73,44 @@ export const PERSONAS: Persona[] = [
     title: 'Street-food vendor',
     trait: 'Chatty. Tips well for a smooth ride.',
     look: { skin: 0xc68a5e, shirt: 0xe07a8f, pants: 0x3a3a46, hair: 0x1d1a18, hat: 'conical', hatColor: 0xe9d8a1, glasses: false },
+    bio: 'Has sold spring rolls by the market for twenty-five years. Knows everyone, feeds everyone, and has an opinion about everything.',
+    stages: ['Stranger', 'Regular', 'Favourite driver', 'Honorary child'],
+    temper: 'scared',
     patience: 1.1,
     tip: 1.2,
     crashPenalty: 0.5,
     speedLover: false,
     lines: {
-      pickup: ['To {place}, dear! My spring rolls are getting cold.', 'Finally! {place}, quick but gentle.'],
+      greet: [
+        ['To {place}, dear! My spring rolls are getting cold.', 'Finally! {place}, quick but gentle.'],
+        ['Oh, you again! {place}, and none of your fancy turns.', 'My usual driver! {place}, please.'],
+        ['There you are! I saved you a spring roll. {place}!', 'I told the whole market about you. {place}, friend!'],
+        ['My favourite child! Do not tell my daughter. {place}!', 'Eat first, then drive. Joking! {place}, sweetheart.'],
+      ],
+      memoryCrash: 'Last time you threw my rolls on the road. I wrapped them twice today.',
+      memorySmooth: 'Smooth like last time, yes? My rolls remember.',
+      memoryLate: 'Last time I waited forever. Let us not do that again.',
       crash: ['Aiyo! My rolls!', 'Careful! I have hot oil in this bag!'],
-      happy: ['Here, take extra. And a spring roll!', 'Best driver in the district!'],
+      crashAgain: ['Again?! The rolls are a salad now!', 'I am calling your mother.'],
+      fast: ['Slow down, the sauce is sloshing!', 'We are not in a race, dear!'],
+      slow: ['Is the bike tired? Because I am.', 'A snail just passed us. With a basket.'],
+      nearMiss: ['Eh! That bus nearly took my bag!', 'Too close, too close!'],
+      honk: ['Yes, yes, everyone knows we are here.', 'Honk at the fruit seller too, he owes me money.'],
+      hurry: ['The market closes soon, dear. Hurry a little!'],
+      early: ['Early! Now I have time to gossip.'],
+      happy: [
+        ['Here, take extra. And a spring roll!', 'Best driver in the district!'],
+        ['Same time tomorrow? I will save you a roll.'],
+        ['You are too thin. Take two rolls.', 'My friends are jealous of my driver.'],
+        ['Come for dinner on Sunday. That is not a question.'],
+      ],
       late: ['Too slow! I will walk next time.'],
-      chatter: ['My daughter is studying in Bangalore, you know.', 'Prices keep going up, I tell you.'],
+      stories: [
+        ['My daughter is studying engineering in Bangalore.', 'She says the dosa there beats my pancakes.', 'I said: come home and say that to my face!'],
+        ['Prices keep going up, I tell you.', 'Rice, oil, even the little plastic bags!', 'Only my smile is still free.'],
+        ['The fruit seller next to me sings all day.', 'Badly. Very badly.', 'But he gives me mangoes, so I clap.'],
+      ],
+      wait: ['Yoo-hoo! Over here!', 'Hey! You drove right past me!'],
     },
   },
   {
@@ -49,16 +119,44 @@ export const PERSONAS: Persona[] = [
     title: 'University student',
     trait: 'Late for an exam. Loves speed, small budget.',
     look: { skin: 0xd9a77a, shirt: 0xffffff, pants: 0x1f3550, hair: 0x15120f, hat: 'none', hatColor: 0x000000, glasses: true },
+    bio: 'Second-year architecture student who sleeps through every alarm. Sketches buildings on napkins and dreams of designing a bridge.',
+    stages: ['Stranger', 'Regular', 'Study buddy', 'Big sibling'],
+    temper: 'scared',
     patience: 0.8,
     tip: 0.8,
     crashPenalty: 0.75,
     speedLover: true,
     lines: {
-      pickup: ['Exam near {place} in ten minutes! Go go go!', 'Bro, {place}, faster please, I overslept!'],
+      greet: [
+        ['Exam near {place} in ten minutes! Go go go!', 'Bro, {place}, faster please, I overslept!'],
+        ['You again! Perfect. {place}, full speed!', 'My lucky driver! {place}, the exam waits for no one.'],
+        ['Study buddy! Quiz me while we ride. {place}!', 'I set three alarms and still need you. {place}!'],
+        ['Big sibling! I passed last week because of you. {place}!'],
+      ],
+      memoryCrash: 'Last time my notes flew everywhere. I laminated them.',
+      memorySmooth: 'Last ride was so fast I had time for coffee. Do that again!',
+      memoryLate: 'Last time I missed a quiz. No pressure. Lots of pressure.',
       crash: ['Whoa! That was close!', 'My notes went flying!'],
-      happy: ['Made it! You are a legend.', 'Thanks bro, wish me luck!'],
+      crashAgain: ['Okay, maybe a little less fast?', 'My calculator just flew into a noodle shop.'],
+      fast: ['Yes! This is the speed of knowledge!', 'Faster than my professor talks!'],
+      slow: ['Bro, the exam started already, probably.', 'Grandmas are overtaking us!'],
+      nearMiss: ['Woohoo! Again!', 'That was so close! Love it!'],
+      honk: ['Honk for good luck!'],
+      hurry: ['Five minutes! FIVE!', 'I can feel my grade dropping.'],
+      early: ['Early?! I can actually revise. Legend.'],
+      happy: [
+        ['Made it! You are a legend.', 'Thanks bro, wish me luck!'],
+        ['Same driver, same luck. Thank you!'],
+        ['I drew your bike in my sketchbook. It looks heroic.'],
+        ['When I build my bridge, you ride across it first.'],
+      ],
       late: ['I missed the exam... thanks for nothing.'],
-      chatter: ['Do you think calculus matters in real life?', 'This is faster than the bus, for sure.'],
+      stories: [
+        ['Do you think calculus matters in real life?', 'My professor says bridges need it.', 'Fine. For the bridge. Only for the bridge.'],
+        ['I want to design a bridge over the river.', 'With a lane just for xe om, motorbike taxis like you.', 'No traffic. Only vibes.'],
+        ['I live on instant noodles and iced coffee.', 'My mother thinks I eat vegetables.', 'Please do not tell her.'],
+      ],
+      wait: ['Hey! Bro! I am right here!', 'Come back! I have an exam!'],
     },
   },
   {
@@ -67,16 +165,44 @@ export const PERSONAS: Persona[] = [
     title: 'Office manager',
     trait: 'Hates crashes. Pays big for a clean ride.',
     look: { skin: 0xc99568, shirt: 0x4f86c6, pants: 0x222428, hair: 0x2a2420, hat: 'helmet', hatColor: 0x222428, glasses: true },
+    bio: 'Runs a logistics office with a colour-coded calendar. Strict on the outside, secretly grows bonsai trees and talks to them.',
+    stages: ['Stranger', 'Regular', 'Preferred vendor', 'Trusted partner'],
+    temper: 'angry',
     patience: 1.0,
     tip: 1.6,
     crashPenalty: 0.35,
     speedLover: false,
     lines: {
-      pickup: ['Board meeting at {place}. Do not wrinkle my suit.', '{place}, please. I have a call in a few minutes.'],
+      greet: [
+        ['Board meeting at {place}. Do not wrinkle my suit.', '{place}, please. I have a call in a few minutes.'],
+        ['Ah, the reliable one. {place}, as efficiently as last time.', 'You again. Good. {place}.'],
+        ['I put you in my calendar as "transport, excellent". {place}.', 'My preferred driver. {place}, please.'],
+        ['Partner! I told the board about you. {place}.', 'Good morning, my friend. {place}, at your pace.'],
+      ],
+      memoryCrash: 'I still have a scuff on my shoe from our last ride. I have not forgotten.',
+      memorySmooth: 'Your last ride was flawless. I wrote it down.',
+      memoryLate: 'Last time I was late to a meeting. My boss mentioned it. Twice.',
       crash: ['Unacceptable!', 'I am writing a complaint about this.'],
-      happy: ['Efficient. I respect that.', 'Keep the change. You earned it.'],
+      crashAgain: ['This is now a formal incident report.', 'My suit is filing for divorce.'],
+      fast: ['Efficient is good. Reckless is not.', 'Mind the speed. Mind the suit.'],
+      slow: ['Time is money and you are spending mine.', 'We are behind schedule.'],
+      nearMiss: ['That was not in the plan!', 'Please, I have a presentation to give.'],
+      honk: ['Is the honking strictly necessary?', 'One honk is communication. Five is a concert.'],
+      hurry: ['My meeting starts very soon.', 'I am going to be late. I am never late.'],
+      early: ['Early. Excellent. I can review my slides.'],
+      happy: [
+        ['Efficient. I respect that.', 'Keep the change. You earned it.'],
+        ['Consistent as always. Here.'],
+        ['I recommended you to the whole office.'],
+        ['You know, my bonsai trees would like you. Calm hands.'],
+      ],
       late: ['I am late. You will not see a tip from me.'],
-      chatter: ['Quarterly numbers are looking good.', 'Time is money, my friend.'],
+      stories: [
+        ['Quarterly numbers are looking good.', 'Very good, in fact.', 'Do not tell anyone I smiled.'],
+        ['I have twelve bonsai trees at home.', 'I talk to them before big meetings.', 'They are excellent listeners.'],
+        ['My son wants to be a musician.', 'I told him to get a real job.', 'Then I bought him a guitar. Do not tell him I like his songs.'],
+      ],
+      wait: ['Excuse me! I booked this ride!', 'You passed me. I noticed.'],
     },
   },
   {
@@ -85,16 +211,44 @@ export const PERSONAS: Persona[] = [
     title: 'Retired teacher',
     trait: 'Nervous rider. Crashes hurt double, tips are sweet.',
     look: { skin: 0xc28a62, shirt: 0x9b7cc6, pants: 0x3a3030, hair: 0xd8d4cc, hat: 'bun', hatColor: 0xd8d4cc, glasses: true },
+    bio: 'Taught literature for forty years and still corrects the spelling on shop signs. Visits her grandson every week with a bag of oranges.',
+    stages: ['Stranger', 'Regular', 'Star pupil', 'Grandchild'],
+    temper: 'scared',
     patience: 1.3,
     tip: 1.3,
     crashPenalty: 0.25,
     speedLover: false,
     lines: {
-      pickup: ['{place}, young man. Slowly, my heart!', 'My grandson is waiting at {place}. Drive nicely.'],
+      greet: [
+        ['{place}, young man. Slowly, my heart!', 'My grandson is waiting at {place}. Drive nicely.'],
+        ['Oh good, the careful one. {place}, please.', 'You again! I brought you an orange. {place}.'],
+        ['My star pupil! {place}, and no showing off.', 'I told my grandson about you. {place}, dear.'],
+        ['My other grandchild! {place}, take your time.', 'Come here, let me fix your collar. Now, {place}.'],
+      ],
+      memoryCrash: 'Last time my oranges rolled all over the road. I counted them twice.',
+      memorySmooth: 'Last ride you drove like a poem. Gentle again, yes?',
+      memoryLate: 'Last time took so long I finished a whole novel.',
       crash: ['Oh my heart!', 'In my day we walked!'],
-      happy: ['Such a good boy. Here, for your mother.', 'Safe and sound. Bless you.'],
+      crashAgain: ['Twice! I am writing this in my diary.', 'Please, I want to see my grandson again.'],
+      fast: ['Slowly, slowly! My hairpins are flying!', 'This is not a rocket, dear.'],
+      slow: ['Very nice and gentle. Just a tiny bit faster, perhaps.'],
+      nearMiss: ['Too close!', 'My heart!'],
+      honk: ['Gently with the horn, dear. My ears are old.'],
+      hurry: ['My grandson will worry if I am late.'],
+      early: ['Early! I can buy him some sweets first.'],
+      happy: [
+        ['Such a good boy. Here, for your mother.', 'Safe and sound. Bless you.'],
+        ['Gentle as always. Take an orange.'],
+        ['Full marks today. Gold star.'],
+        ['Come visit me on the holiday. I will cook.'],
+      ],
       late: ['Never mind, I will call my grandson.'],
-      chatter: ['I taught half this street to read.', 'This city was all rice fields once.'],
+      stories: [
+        ['I taught half this street to read.', 'The noodle seller was my worst student.', 'Now he writes poems on his menu. I cried.'],
+        ['This city was all rice fields once.', 'We walked to school barefoot.', 'Now everyone has a phone and no one looks up.'],
+        ['My grandson wants to be a pilot.', 'I want him to be a doctor.', 'We agreed he can be a flying doctor.'],
+      ],
+      wait: ['Excuse me, dear! Down here!', 'Hello? I have been waiting so long.'],
     },
   },
   {
@@ -103,16 +257,44 @@ export const PERSONAS: Persona[] = [
     title: 'Backpacker from Pune',
     trait: 'Loves honks and speed. Generous when thrilled.',
     look: { skin: 0xa8714a, shirt: 0xf2c230, pants: 0x2a6f6a, hair: 0x120e0c, hat: 'cap', hatColor: 0xd8433b, glasses: false },
+    bio: 'Software tester on a three-month career break, filming a travel vlog. Compares every street to Pune and every soup to her mother\'s dal.',
+    stages: ['Stranger', 'Regular', 'Travel buddy', 'Bestie'],
+    temper: 'scared',
     patience: 1.0,
     tip: 1.4,
     crashPenalty: 0.6,
     speedLover: true,
     lines: {
-      pickup: ['This is like Pune traffic but crazier! {place}, let us go!', 'Take me to {place}, I need photos!'],
+      greet: [
+        ['This is like Pune traffic but crazier! {place}, let us go!', 'Take me to {place}, I need photos!'],
+        ['My driver! My followers asked about you. {place}!', 'Same bike, same chaos! {place}, please!'],
+        ['Travel buddy! Vlog episode three. {place}, action!', 'I learned how to say thank you here. Cam on! Now, {place}!'],
+        ['Bestie! My mom says hi from Pune. {place}!', 'You are in so many of my videos now. {place}!'],
+      ],
+      memoryCrash: 'Last time we crashed and it got two thousand views. Not a request though!',
+      memorySmooth: 'Last ride was butter smooth. My stabiliser was jealous.',
+      memoryLate: 'Last time I missed the sunset. Today, no excuses!',
       crash: ['Arre! Okay, okay, I am fine!', 'That will be a great story at home.'],
-      happy: ['Five stars! Posting this on my reel.', 'Bahut badhiya! Here is a big tip.'],
+      crashAgain: ['Arre baba, my camera!', 'Mom is going to see this and call me.'],
+      fast: ['Yes! Faster than an auto-rickshaw!', 'This is going straight in the vlog!'],
+      slow: ['Are we sightseeing or riding?', 'Come on, even Pune traffic moves faster!'],
+      nearMiss: ['Woohoo! Did you see that?!', 'Again! I was not recording!'],
+      honk: ['Honk more! It feels like home.', 'The honk symphony! Beautiful!'],
+      hurry: ['The sunset will not wait for us!'],
+      early: ['Early! Time for an iced coffee with condensed milk.'],
+      happy: [
+        ['Five stars! Posting this on my reel.', 'Bahut badhiya, very nice! Here is a big tip.'],
+        ['My favourite driver in all of Asia. So far.'],
+        ['Tag yourself in my video, okay?'],
+        ['When you visit Pune, you stay with us. Mom insists.'],
+      ],
       late: ['I missed the sunset. Not cool.'],
-      chatter: ['Honk more! It feels like home.', 'Is it always this hot here?'],
+      stories: [
+        ['Is it always this hot here?', 'Pune is hot too, but this is soup weather.', 'And yet everyone eats soup. I respect it.'],
+        ['I quit testing software for three months.', 'Now I test street food.', 'Pass, pass, pass, extremely pass.'],
+        ['My mother wants me to come home and get married.', 'I told her I am marrying banh mi, the sandwich.', 'She did not laugh.'],
+      ],
+      wait: ['Hello! Hello! Driver bhaiya, over here!', 'You zoomed past me! Come back!'],
     },
   },
   {
@@ -121,16 +303,44 @@ export const PERSONAS: Persona[] = [
     title: 'Pho cook',
     trait: 'Carrying a full pot of broth. Do not crash!',
     look: { skin: 0xc68a5e, shirt: 0xf4f1e8, pants: 0x2b2b38, hair: 0x1d1a18, hat: 'cap', hatColor: 0xf4f1e8, glasses: false },
+    bio: 'Simmers his father\'s pho broth, the beef noodle soup, for eight hours every night. Carries the pot himself because nobody else is trusted with it.',
+    stages: ['Stranger', 'Regular', 'Taste tester', 'Family'],
+    temper: 'angry',
     patience: 0.9,
     tip: 1.5,
     crashPenalty: 0.3,
     speedLover: false,
     lines: {
-      pickup: ['Eight hours of broth in this pot. {place}, be gentle!', 'The lunch crowd at {place} is waiting. No spills!'],
+      greet: [
+        ['Eight hours of broth in this pot. {place}, be gentle!', 'The lunch crowd at {place} is waiting. No spills!'],
+        ['You again. Good hands. {place}, steady now.', 'The pot remembers you. {place}.'],
+        ['My taste tester! Smell that? {place}, carefully.', 'I added extra star anise for you. {place}!'],
+        ['Family! Your bowl is waiting at the stall. {place}.', 'My father would have liked you. {place}, son.'],
+      ],
+      memoryCrash: 'Last time half my soup ended up on the road. I brought a lid today.',
+      memorySmooth: 'Last ride, not one drop spilled. Do it again.',
+      memoryLate: 'Last time the lunch rush ended without me. Let us be quick.',
       crash: ['The broth! The broth!', 'Half my soup is on the road!'],
-      happy: ['Perfect. Come by for a free bowl.', 'Not a single drop spilled. Respect.'],
+      crashAgain: ['Now it is pho for the pigeons.', 'Eight hours! Eight hours of broth!'],
+      fast: ['Easy! Broth is not a sports drink!', 'Hot soup, fast turns, bad idea!'],
+      slow: ['The noodles are getting soft. Faster, please.', 'Customers are eating somewhere else by now.'],
+      nearMiss: ['Careful! The lid is rattling!', 'You want soup in your helmet?'],
+      honk: ['Honking does not cook faster.'],
+      hurry: ['The lunch rush is almost over!', 'Every minute, one customer leaves.'],
+      early: ['Early! The broth gets ten more minutes. Perfect.'],
+      happy: [
+        ['Perfect. Come by for a free bowl.', 'Not a single drop spilled. Respect.'],
+        ['Steady hands. Your bowl gets extra beef.'],
+        ['Taste tester, tell me: more cinnamon or less?'],
+        ['Your stool at my stall has your name on it now.'],
+      ],
       late: ['The lunch rush is over. Thanks a lot.'],
-      chatter: ['The secret is star anise. Do not tell anyone.', 'Twenty years cooking pho on this corner.'],
+      stories: [
+        ['The secret is star anise.', 'And charred onion.', 'And patience. Do not tell anyone.'],
+        ['My father cooked pho on this corner for thirty years.', 'Same pot. I fixed the handle twice.', 'Some things you do not replace.'],
+        ['A food critic came last week.', 'He asked for less salt.', 'I gave him more broth instead. He came back twice.'],
+      ],
+      wait: ['Hey! The soup is getting cold!', 'You passed me! The pot is heavy!'],
     },
   },
 ];
