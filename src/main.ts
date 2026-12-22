@@ -3,16 +3,16 @@ import './style.css';
 import { buildCity, nodePos } from './city';
 import { Bike, Input } from './bike';
 import { Traffic } from './traffic';
-import { Fares, vnd } from './fares';
+import { Fares } from './fares';
 import { Hud } from './hud';
 import { Sfx } from './audio';
 import { LEVELS, NIGHT_INDEX, NIGHT_SHIFT, loadNightBest, loadProgress, nightRamp, saveNightBest, saveProgress, starsFor, timeBonus } from './levels';
 import { loadAssets } from './assets';
 import { NavArrow } from './nav';
+import { Chain } from './chain';
 
 type State = 'menu' | 'intro' | 'countdown' | 'play' | 'pause' | 'result';
 
-const NEAR_MISS_CASH = 1000;
 const coarse = matchMedia('(pointer: coarse)').matches;
 if (coarse) document.body.classList.add('touch');
 window.addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
@@ -45,6 +45,7 @@ const input = new Input();
 const bike = new Bike(scene, assets);
 const traffic = new Traffic(scene, Math.max(...LEVELS.map((l) => l.traffic)), Math.max(...LEVELS.map((l) => l.cyclos)), assets);
 const fares = new Fares(scene, assets);
+const chain = new Chain();
 const sfx = new Sfx();
 const hud = new Hud(root, onAction);
 const navArrow = new NavArrow(scene);
@@ -141,6 +142,7 @@ function ride() {
   applyLevel(levelIndex);
   bike.updateCamera(camera, 0, true);
   fares.reset(bike.pos, level.patience);
+  chain.end();
   clock = level.time;
   elapsed = 0;
   countT = 3;
@@ -174,6 +176,7 @@ function resume() {
 
 function finish() {
   state = 'result';
+  fares.cash += chain.end();
   setTouch(false);
   hud.showHud(false);
   sfx.setEngine(0, false);
@@ -314,12 +317,20 @@ function play(dt: number) {
     fares.onCrash();
     hud.crash();
     sfx.crash();
+    if (chain.end() > 0) hud.chainEnd(0);
   }
-  if (hit.near > 0) {
-    fares.cash += NEAR_MISS_CASH * hit.near;
-    fares.say(`Near miss! +${vnd(NEAR_MISS_CASH * hit.near)}`, 1.2);
+  if (hit.near > 0 && !crashed) {
+    const comboUp = chain.hit(hit.near) && fares.phase === 'riding';
+    if (comboUp) fares.combo++;
+    fares.say(comboUp ? `Near miss chain x${chain.step}! Combo up` : `Near miss! Chain x${chain.step}`, 1.2);
     fares.onNearMiss();
-    sfx.nearMiss();
+    sfx.nearMiss(chain.step);
+  }
+  const banked = chain.tick(dt);
+  if (banked > 0) {
+    fares.cash += banked;
+    hud.chainEnd(banked);
+    sfx.chainCash();
   }
   if (input.takeHonk()) {
     traffic.honk(bike);
@@ -405,6 +416,7 @@ renderer.setAnimationLoop((time) => {
 
   if (state === 'play' || state === 'countdown') {
     hud.update(hudState());
+    hud.chain(chain.step, chain.frac, chain.pot);
     const t = fares.target();
     const riding = fares.phase === 'riding';
     hud.minimap(bike.pos.x, bike.pos.z, bike.yaw, t.x, t.z, riding);
