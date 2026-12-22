@@ -123,7 +123,12 @@ test('machine-readable files follow their formats', () => {
   assert.match(llms, /^# Honk Saigon\n\n> \S/);
   assert.match(llms, /^## Docs$/m);
   assert.match(llms, /^- \[.+\]\(https:\/\/honksaigon\.fun\/index\.md\)/m);
+  assert.equal(llms.match(/^# /gm).length, 1);
+  const lists = llms.slice(llms.indexOf('\n## '));
+  for (const line of lists.split('\n').filter((l) => l && !l.startsWith('## '))) {
+    assert.match(line, /^- \[[^\]]+\]\(https:\/\/[^)\s]+\)(: .+)?$/, `bad llms.txt list line: ${line}`);
+  }
   assert.match(indexMd, /^# Honk Saigon/);
   assert.match(read('public/robots.txt'), /^Sitemap: https:\/\/honksaigon\.fun\/sitemap\.xml$/m);
-  assert.match(read('public/sitemap.xml'), /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">\s*<url>\s*<loc>https:\/\/honksaigon\.fun\/<\/loc>/);
+  assert.match(read('public/sitemap.xml'), /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">\s*<url>\s*<loc>https:\/\/honksaigon\.fun\/<\/loc>\s*<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
 });
