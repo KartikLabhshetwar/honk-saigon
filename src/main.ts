@@ -380,7 +380,7 @@ renderer.setAnimationLoop((time) => {
     const touch = document.body.classList.contains('touch');
     const w = window.innerWidth;
     const h = window.innerHeight;
-    const mark = navArrow.mark(t, camera, w, h, { top: w < 720 ? 150 : 110, bottom: touch ? Math.min(220, h * 0.3) : 70, side: touch ? 80 : 90 });
+    const mark = navArrow.mark(t, camera, w, h, { top: w < 720 ? 150 : 110, bottom: touch ? (w <= 720 && h > w ? h * 0.38 : Math.min(220, h * 0.3)) : 220, side: touch ? 80 : 90 });
     hud.nav(rel.subVectors(t, bike.pos).length() < 6 ? null : mark, rel.length(), riding);
     if (state === 'play' && legendT > 0 && (legendT -= dt) <= 0) hud.legend(false);
   } else hud.nav(null, 0, false);

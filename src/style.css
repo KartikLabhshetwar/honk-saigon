@@ -243,8 +243,13 @@ button {
 .legend-touch b { color: var(--gold); margin-right: 4px; }
 body.touch .legend-keys { display: none; }
 body.touch .legend-touch { display: flex; }
-body.touch .legend { bottom: auto; top: calc(168px + var(--safe-t)); }
+body.touch .legend { bottom: calc(26px + var(--safe-b)); }
+body.touch .legend-touch { flex-direction: column; gap: 4px; }
 body.touch .keys-only { display: none; }
+
+@media (max-width: 1100px) {
+  body:not(.touch) .legend { bottom: calc(214px + var(--safe-b)); }
+}
 
 .key {
   display: inline-grid;
@@ -775,7 +780,6 @@ body.touch .bubble::after { top: auto; bottom: 100%; border-top-color: transpare
   .goal { top: calc(14px + var(--safe-t)); }
   body.touch .ride { top: calc(118px + var(--safe-t)); transform: scale(0.66); }
   body.touch .map { top: calc(66px + var(--safe-t)); width: 90px; height: 90px; }
-  body.touch .legend { top: calc(80px + var(--safe-t)); }
   .card h1 { font-size: 52px; }
   .card { padding: 12px 16px; }
   .buttons { flex-direction: row; flex-wrap: wrap; justify-content: center; }
@@ -788,10 +792,6 @@ body.touch .bubble::after { top: auto; bottom: 100%; border-top-color: transpare
 
 @media (max-width: 480px) {
   .goal { top: calc(104px + var(--safe-t)); width: 70vw; font-size: 14px; }
-  body.touch .ride { top: auto; bottom: calc(150px + var(--safe-b)); transform: scale(0.8); transform-origin: left bottom; }
-  body.touch .bubble { top: auto; bottom: calc(100% + 12px); }
-  body.touch .bubble::after { bottom: auto; top: 100%; border-bottom-color: transparent; border-top-color: var(--cream); }
-  body.touch .map { top: calc(200px + var(--safe-t)); width: 84px; height: 84px; }
   .toast { top: 30%; font-size: 15px; }
   #touch { padding-left: calc(8px + var(--safe-l)); padding-right: calc(8px + var(--safe-r)); }
   .pad { gap: 8px; }
@@ -800,7 +800,14 @@ body.touch .bubble::after { top: auto; bottom: 100%; border-top-color: transpare
   #touch button.small { width: 52px; height: 52px; }
   #touch button.gas { width: 82px; height: 82px; }
   .legend { font-size: 12px; }
-  .legend-touch { flex-direction: column; gap: 4px; }
+}
+
+@media (max-width: 720px) and (orientation: portrait) {
+  body.touch .ride { top: auto; bottom: calc(150px + var(--safe-b)); transform: scale(0.8); transform-origin: left bottom; }
+  body.touch .bubble { top: auto; bottom: calc(100% + 12px); }
+  body.touch .bubble::after { bottom: auto; top: 100%; border-bottom-color: transparent; border-top-color: var(--cream); }
+  body.touch .map { top: auto; bottom: calc(150px + var(--safe-b)); width: 84px; height: 84px; }
+  body.touch .legend { bottom: auto; top: calc(168px + var(--safe-t)); }
 }
 
 @keyframes pulse { 50% { opacity: 0.6; } }

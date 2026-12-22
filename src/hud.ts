@@ -28,6 +28,7 @@ const ICON = {
 
 const key = (k: string, wide = false) => `<kbd class="key${wide ? ' wide' : ''}">${k}</kbd>`;
 const KEYBOARD = [
+  [key('W') + key('A') + key('S') + key('D'), 'Drive (or arrow keys)'],
   [key('W') + key('↑'), 'Gas'],
   [key('A') + key('D') + key('←') + key('→'), 'Steer'],
   [key('S') + key('↓'), 'Brake, then reverse'],
@@ -49,8 +50,7 @@ const rows = (list: string[][]) => list.map(([k, v]) => `<div class="crow"><span
 const legendHtml = `
 <div class="legend" data-k="legend" aria-hidden="true">
   <div class="legend-keys">
-    <span>${key('W')}${key('↑')}<em>Gas</em></span>
-    <span>${key('A')}${key('D')}<em>Steer</em></span>
+    <span>${key('W')}${key('A')}${key('S')}${key('D')}<em>or arrows to drive</em></span>
     <span>${key('Space', true)}<em>Brake</em></span>
     <span>${key('H')}<em>Honk</em></span>
     <span>${key('Esc')}<em>Pause</em></span>

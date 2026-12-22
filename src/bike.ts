@@ -11,6 +11,9 @@ interface Pillion {
   faces: THREE.Object3D[];
 }
 
+const LETTER_CODES: Record<string, string> = { w: 'KeyW', a: 'KeyA', s: 'KeyS', d: 'KeyD' };
+const codesOf = (e: KeyboardEvent) => [e.code, LETTER_CODES[e.key.toLowerCase()]].filter(Boolean);
+
 export class Input {
   keys = new Set<string>();
   touch = { up: false, down: false, left: false, right: false, brake: false, steer: 0 };
@@ -20,9 +23,11 @@ export class Input {
     window.addEventListener('keydown', (e) => {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
       if (e.code === 'KeyH' && !e.repeat) this.honkQueued = true;
-      this.keys.add(e.code);
+      for (const c of codesOf(e)) this.keys.add(c);
     });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('keyup', (e) => {
+      for (const c of codesOf(e)) this.keys.delete(c);
+    });
     window.addEventListener('blur', () => this.keys.clear());
   }
 
