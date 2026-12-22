@@ -142,6 +142,7 @@ function pause() {
 }
 
 function resume() {
+  if (state !== 'pause') return;
   state = resumeTo;
   hud.hideOverlay();
   setTouch(true);

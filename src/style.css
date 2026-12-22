@@ -554,12 +554,12 @@ body.touch .bubble::after { top: auto; bottom: 100%; border-top-color: transpare
 }
 
 @media (max-width: 480px) {
-  .goal { top: calc(78px + var(--safe-t)); width: 56vw; font-size: 14px; }
+  .goal { top: calc(104px + var(--safe-t)); width: 70vw; font-size: 14px; }
   .arrow { border-left-width: 14px; border-right-width: 14px; border-bottom-width: 30px; }
   body.touch .ride { top: auto; bottom: calc(112px + var(--safe-b)); transform: scale(0.8); transform-origin: left bottom; }
   body.touch .bubble { top: auto; bottom: calc(100% + 12px); }
   body.touch .bubble::after { bottom: auto; top: 100%; border-bottom-color: transparent; border-top-color: var(--cream); }
-  body.touch .map { top: calc(190px + var(--safe-t)); width: 84px; height: 84px; }
+  body.touch .map { top: calc(200px + var(--safe-t)); width: 84px; height: 84px; }
   .toast { top: 30%; font-size: 15px; }
   #touch { padding-left: calc(8px + var(--safe-l)); padding-right: calc(8px + var(--safe-r)); }
   .pad { gap: 8px; }
