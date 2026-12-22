@@ -6,6 +6,7 @@ import { Counter } from './ui/counter';
 import { toastIcon, toastKind } from './ui/toast';
 import { bindGooey, gooeyNav } from './ui/gooey';
 import type { NavMark } from './nav';
+import { CHAIN_COMBO_AT } from './chain';
 
 const portrait = (id: string, initials: string, color: number, src = `/portraits/${id}.png`) =>
   `<span class="face" style="--c:#${color.toString(16).padStart(6, '0')}"><i>${initials}</i><img src="${src}" alt="" data-fallback="/portraits/${id}.png" onerror="if(this.dataset.fallback&&!this.src.endsWith(this.dataset.fallback)){this.src=this.dataset.fallback}else{this.remove()}"/></span>`;
@@ -94,6 +95,7 @@ const html = `
     <div class="meter-foot" data-k="ride">Waiting for a fare</div>
   </div>
   <canvas class="map" data-k="map" width="150" height="150"></canvas>
+  <div class="chain" data-k="chain"><small>Near miss</small><b data-k="chainstep"></b><div class="chainbar"><i data-k="chainbar"></i></div><small data-k="chainpot"></small></div>
   <div class="toast" data-k="toast"><span data-k="toasticon"></span><span data-k="toasttext"></span></div>
   ${legendHtml}
   <div class="count" data-k="count"></div>
@@ -142,6 +144,7 @@ export class Hud {
   private lastPersona = '';
   private lastToast = '';
   private cash = new Counter(' VND', 'cash-counter');
+  private chainPot = 0;
 
   constructor(root: HTMLElement, onAction: (action: string, arg?: string) => void) {
     root.insertAdjacentHTML('beforeend', html);
@@ -330,6 +333,26 @@ export class Hud {
     f.classList.remove('on');
     void f.offsetWidth;
     f.classList.add('on');
+  }
+
+  chain(step: number, frac: number, pot: number) {
+    this.el.chainbar.style.transform = `scaleX(${frac.toFixed(3)})`;
+    if (pot === this.chainPot) return;
+    this.chainPot = pot;
+    if (pot === 0) return;
+    this.set('chainstep', `x${step}`);
+    this.set('chainpot', `+${vnd(pot)}`);
+    const c = this.el.chain;
+    c.className = 'chain';
+    void c.offsetWidth;
+    c.className = `chain on${step >= CHAIN_COMBO_AT ? ' hot' : ''}`;
+  }
+
+  /** Plays the chain's exit: banked when it paid out, lost when a crash wiped it. */
+  chainEnd(banked: number) {
+    this.chainPot = 0;
+    this.set('chainpot', banked > 0 ? `+${vnd(banked)} banked` : 'Chain lost');
+    this.el.chain.className = `chain ${banked > 0 ? 'banked' : 'lost'}`;
   }
 
   setLevelName(name: string) {

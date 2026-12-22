@@ -205,8 +205,14 @@ export class Sfx {
     this.play('coins', 0.55, 1, 0.12);
   }
 
-  nearMiss() {
-    this.play('whoosh', 0.6, 0.9 + Math.random() * 0.25);
+  nearMiss(step = 1) {
+    const up = 2 ** ((step - 1) / 6);
+    this.play('whoosh', 0.6, (0.9 + Math.random() * 0.1) * up);
+    if (step > 1) this.play('beep', 0.35, up, 0.04);
+  }
+
+  chainCash() {
+    this.play('coins', 0.5, 1.15);
   }
 
   uiClick() {
