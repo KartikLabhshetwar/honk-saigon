@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import './style.css';
-import { buildCity } from './city';
+import { buildCity, nodePos } from './city';
+import { Bike, Input } from './bike';
 
 const renderer = new THREE.WebGPURenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -22,14 +23,19 @@ Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, n
 scene.add(sun, sun.target);
 
 buildCity(scene);
+const input = new Input();
+const bike = new Bike(scene);
+bike.reset(nodePos(4, 4).add(new THREE.Vector3(-3, 0, 10)), 0);
+bike.updateCamera(camera, 0, true);
 
-let t = 0;
-renderer.setAnimationLoop(() => {
-  t += 1 / 60;
-  camera.position.set(Math.sin(t * 0.1) * 120, 55, Math.cos(t * 0.1) * 120);
-  camera.lookAt(0, 0, 0);
-  sun.target.position.set(0, 0, 0);
-  sun.position.set(60, 110, 40);
+const timer = new THREE.Timer();
+renderer.setAnimationLoop((time) => {
+  timer.update(time);
+  const dt = Math.min(timer.getDelta(), 0.05);
+  bike.update(dt, input, 9);
+  bike.updateCamera(camera, dt);
+  sun.target.position.copy(bike.pos);
+  sun.position.set(bike.pos.x + 45, 110, bike.pos.z + 30);
   renderer.render(scene, camera);
 });
 
