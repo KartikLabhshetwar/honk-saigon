@@ -12,7 +12,7 @@ const STOP_SPEED = 3.5;
 
 export type FareEvent = 'pickup' | 'drop' | 'fail' | 'slow';
 
-export const vnd = (n: number) => `${Math.round(n).toLocaleString('en-US')}₫`;
+export const vnd = (n: number) => `${Math.round(n).toLocaleString('en-US')} VND`;
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 
 export class Fares {

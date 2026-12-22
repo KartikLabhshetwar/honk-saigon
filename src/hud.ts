@@ -2,26 +2,85 @@ import { vnd } from './fares';
 import { CELL, GRID, ORIGIN } from './city';
 import { LEVELS, type Progress } from './levels';
 import { PERSONAS, type Persona } from './personas';
+import { Counter } from './ui/counter';
+import { toastIcon, toastKind } from './ui/toast';
+import { bindGooey, gooeyNav } from './ui/gooey';
+import type { NavMark } from './nav';
 
 const portrait = (id: string, initials: string, color: number) =>
   `<span class="face" style="--c:#${color.toString(16).padStart(6, '0')}"><i>${initials}</i><img src="/portraits/${id}.png" alt="" onerror="this.remove()"/></span>`;
 
 const initialsOf = (name: string) => name.replace('.', '').split(' ').map((w) => w[0]).join('').slice(0, 2);
 
+const svg = (body: string, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" ${extra}>${body}</svg>`;
+const ICON = {
+  left: svg('<path d="M15 5l-7 7 7 7"/>'),
+  right: svg('<path d="M9 5l7 7-7 7"/>'),
+  gas: svg('<path d="M12 19V6"/><path d="M6 11l6-6 6 6"/>'),
+  brake: svg('<rect x="6" y="6" width="12" height="12" rx="2.5"/>'),
+  honk: svg('<path d="M4 10v4h4l6 4V6L8 10H4z"/><path d="M17.5 8.5a5 5 0 0 1 0 7"/><path d="M20 6a8.5 8.5 0 0 1 0 12"/>'),
+  pause: svg('<path d="M9 6v12M15 6v12"/>', 'stroke-width="3"'),
+  pin: svg('<path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4" fill="currentColor"/>'),
+  person: svg('<circle cx="12" cy="7.5" r="3.5"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/>'),
+  sound: svg('<path d="M4 10v4h4l6 4V6L8 10H4z"/><path d="M17.5 8.5a5 5 0 0 1 0 7"/>'),
+  mute: svg('<path d="M4 10v4h4l6 4V6L8 10H4z"/><path d="M17 9l5 6M22 9l-5 6"/>'),
+};
+
+const key = (k: string, wide = false) => `<kbd class="key${wide ? ' wide' : ''}">${k}</kbd>`;
+const KEYBOARD = [
+  [key('W') + key('↑'), 'Gas'],
+  [key('A') + key('D') + key('←') + key('→'), 'Steer'],
+  [key('S') + key('↓'), 'Brake, then reverse'],
+  [key('Space', true), 'Brake'],
+  [key('H'), 'Honk (scooters move aside)'],
+  [key('Esc') + key('P'), 'Pause'],
+  [key('M'), 'Mute'],
+  [key('Enter', true), 'Confirm in menus'],
+];
+const TOUCH = [
+  [`<span class="tk">${ICON.left}</span><span class="tk">${ICON.right}</span>`, 'Left thumb: steer'],
+  [`<span class="tk gas">${ICON.gas}</span>`, 'Right thumb: gas'],
+  [`<span class="tk">${ICON.brake}</span>`, 'Brake, hold to reverse'],
+  [`<span class="tk">${ICON.honk}</span>`, 'Honk (scooters move aside)'],
+  [`<span class="tk">${ICON.pause}</span>`, 'Pause (top right)'],
+];
+const rows = (list: string[][]) => list.map(([k, v]) => `<div class="crow"><span class="ckeys">${k}</span><span>${v}</span></div>`).join('');
+
+const legendHtml = `
+<div class="legend" data-k="legend" aria-hidden="true">
+  <div class="legend-keys">
+    <span>${key('W')}${key('↑')}<em>Gas</em></span>
+    <span>${key('A')}${key('D')}<em>Steer</em></span>
+    <span>${key('Space', true)}<em>Brake</em></span>
+    <span>${key('H')}<em>Honk</em></span>
+    <span>${key('Esc')}<em>Pause</em></span>
+  </div>
+  <div class="legend-touch">
+    <span><b>Left thumb</b> steer</span>
+    <span><b>Right thumb</b> gas, brake, honk</span>
+  </div>
+</div>`;
+
+const pad = (t: string, icon: string, label: string, cls = '') => `<button data-t="${t}" class="${cls}" aria-label="${label}">${icon}<span>${label}</span></button>`;
+
 const html = `
 <div id="hud" data-k="hud" hidden>
   <div class="pill cash">
-    <small>Earnings</small><b data-k="cash">0₫</b>
+    <small>Earnings</small><b data-k="cash"></b>
     <div class="goalbar"><i data-k="goalbar"></i></div>
     <small class="goaltext" data-k="goaltext"></small>
   </div>
   <div class="pill clock">
     <small data-k="levelname">Shift</small><b data-k="clock">3:00</b>
   </div>
-  <button class="pause" data-action="pause" aria-label="Pause">II</button>
+  <button class="pause" data-action="pause" aria-label="Pause">${ICON.pause}</button>
   <div class="goal">
-    <div data-k="goal"></div>
-    <div class="nav"><div class="arrow" data-k="arrow"></div><span data-k="dist"></span></div>
+    <div class="goal-text" data-k="goal"></div>
+    <div class="goal-dist" data-k="goaldist"></div>
+  </div>
+  <div class="navpin" data-k="navpin">
+    <div class="navpin-arrow" data-k="navarrow">${svg('<path d="M5 12h13"/><path d="M12 5l7 7-7 7"/>', 'stroke-width="3.2"')}</div>
+    <div class="navpin-tag"><span data-k="navicon"></span><b data-k="navlabel"></b><span data-k="navdist"></span></div>
   </div>
   <div class="ride">
     <div class="bubble" data-k="bubble"></div>
@@ -35,21 +94,22 @@ const html = `
     <div class="meter-foot" data-k="ride">Waiting for a fare</div>
   </div>
   <canvas class="map" data-k="map" width="150" height="150"></canvas>
-  <div class="toast" data-k="toast"></div>
+  <div class="toast" data-k="toast"><span data-k="toasticon"></span><span data-k="toasttext"></span></div>
+  ${legendHtml}
   <div class="count" data-k="count"></div>
   <div class="flash" data-k="flash"></div>
 </div>
+<svg class="defs" aria-hidden="true" width="0" height="0"><filter id="goo"><feGaussianBlur in="SourceGraphic" stdDeviation="6" result="b"/><feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"/></filter></svg>
 <div id="overlay" data-k="overlay">
   <div class="card" data-k="card"></div>
 </div>
 <div id="touch" data-k="touch">
   <div class="pad left">
-    <button data-t="left" aria-label="Steer left">◀</button><button data-t="right" aria-label="Steer right">▶</button>
+    ${pad('left', ICON.left, 'Left')}${pad('right', ICON.right, 'Right')}
   </div>
   <div class="pad right">
-    <button data-t="honk" class="small" aria-label="Honk">HONK</button>
-    <button data-t="brake" aria-label="Brake">BRAKE</button>
-    <button data-t="up" class="gas" aria-label="Gas">GAS</button>
+    <div class="stack">${pad('honk', ICON.honk, 'Honk', 'small')}${pad('brake', ICON.brake, 'Brake')}</div>
+    ${pad('up', ICON.gas, 'Gas', 'gas')}
   </div>
 </div>
 `;
@@ -59,7 +119,6 @@ export interface HudState {
   goalCash: number;
   clock: number;
   goal: string;
-  arrow: number;
   dist: number;
   fare: number | null;
   rideFrac: number;
@@ -73,14 +132,18 @@ export interface HudState {
 
 const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
 const clockText = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const isTouch = () => document.body.classList.contains('touch');
 
 export class Hud {
   private el: Record<string, HTMLElement> = {};
   private lastPersona = '';
+  private lastToast = '';
+  private cash = new Counter(' VND', 'cash-counter');
 
   constructor(root: HTMLElement, onAction: (action: string, arg?: string) => void) {
     root.insertAdjacentHTML('beforeend', html);
     root.querySelectorAll<HTMLElement>('[data-k]').forEach((e) => (this.el[e.dataset.k!] = e));
+    this.el.cash.append(this.cash.el);
     root.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
       if (b && !b.hasAttribute('disabled')) onAction(b.dataset.action!, b.dataset.arg);
@@ -116,6 +179,11 @@ export class Hud {
 
   showHud(on: boolean) {
     this.el.hud.hidden = !on;
+    if (on) this.cash.set(0, true);
+  }
+
+  legend(on: boolean) {
+    this.el.legend.classList.toggle('on', on);
   }
 
   menu(progress: Progress, muted: boolean) {
@@ -128,22 +196,25 @@ export class Hud {
       <p>Pick up quirky customers, weave through the scooter swarm and get them there before their patience runs out.</p>
       <div class="buttons">
         <button class="btn primary" data-action="level" data-arg="${next}">${progress.unlocked > 0 ? `Continue: Level ${next + 1}` : 'Start your shift'}</button>
-        <button class="btn" data-action="levels">Levels <span class="dim">${total}/${LEVELS.length * 3} ★</span></button>
+        <button class="btn" data-action="levels">Levels <span class="chip">${total}/${LEVELS.length * 3} ★</span></button>
         <button class="btn" data-action="howto">How to play</button>
-        <button class="btn ghost" data-action="mute">${muted ? 'Sound: Off' : 'Sound: On'}</button>
+        <div class="row">
+          <button class="btn ghost" data-action="mute">${muted ? ICON.mute : ICON.sound}${muted ? 'Sound off' : 'Sound on'}</button>
+          <button class="btn ghost" data-action="credits">Credits</button>
+        </div>
       </div>
-      <div class="hint">Enter to start · Esc to pause · M to mute</div>`,
+      <div class="hint keys-only">${key('Enter', true)} start ${key('Esc')} pause ${key('M')} mute</div>`,
     );
   }
 
   levels(progress: Progress) {
     const cards = LEVELS.map((l, i) => {
       const locked = i > progress.unlocked;
-      return `<button class="lvl${locked ? ' locked' : ''}" data-action="level" data-arg="${i}" ${locked ? 'disabled' : ''}>
+      return `<button class="lvl${locked ? ' locked' : ''}" data-action="level" data-arg="${i}" ${locked ? 'disabled' : ''} style="--i:${i}">
         <span class="num">${i + 1}</span>
         <span class="lname">${l.name}</span>
         <span class="stars">${locked ? 'Locked' : stars(progress.stars[i] ?? 0)}</span>
-        <span class="dim">Goal ${vnd(l.goal)}${progress.best[i] ? ` · Best ${vnd(progress.best[i])}` : ''}</span>
+        <span class="dim">Goal ${vnd(l.goal)}${progress.best[i] ? `<br/>Best ${vnd(progress.best[i])}` : ''}</span>
       </button>`;
     }).join('');
     this.screen('levels', `<div class="kicker">Choose your shift</div><h2>Levels</h2><div class="lvls">${cards}</div><div class="buttons"><button class="btn primary ghost" data-action="back">Back</button></div>`);
@@ -151,23 +222,42 @@ export class Hud {
 
   howto() {
     const people = PERSONAS.map((p) => `<li>${portrait(p.id, initialsOf(p.name), p.look.shirt)}<div><b>${p.name}</b> <span class="dim">${p.title}</span><br/>${p.trait}</div></li>`).join('');
+    const touchFirst = isTouch();
     this.screen(
       'howto',
       `<div class="kicker">How to play</div><h2>Rules of the road</h2>
       <ol class="rules">
-        <li>Ride to the <b class="o">orange ring</b> and stop to pick up the waving customer.</li>
-        <li>Follow the arrow and map to the <b class="g">green beacon</b>, then stop inside the ring.</li>
+        <li>Follow the <b class="o">orange arrow</b> to the waving customer and stop inside the orange ring.</li>
+        <li>The arrow turns <b class="g">green</b>. Follow it to the green beacon and stop inside the ring.</li>
         <li>The meter grows with distance. Arrive early for a bigger tip. Crashes cut the tip.</li>
         <li>Clean rides in a row build a combo. Pass close to traffic at speed for Near Miss cash.</li>
         <li>Earn the goal before the shift ends to clear the level. Double it for 3 stars.</li>
       </ol>
+      <p class="money">Money is in Vietnamese dong (VND). 1,000 VND is roughly 3 Indian rupees, so a 50,000 VND ride is about 165 rupees.</p>
+      <div class="kicker">Controls</div>
+      ${gooeyNav('ctl', ['Keyboard', 'Touch'], touchFirst ? 1 : 0)}
       <div class="controls">
-        <div><b>Keyboard</b><br/>W / ↑ gas · S / ↓ brake, reverse · A D / ← → steer<br/>Space brake · H honk · Esc pause · M mute</div>
-        <div><b>Touch</b><br/>Left thumb: ◀ ▶ steer<br/>Right thumb: GAS, BRAKE, HONK · II pause</div>
+        <div class="cpanel" data-panel="0" ${touchFirst ? 'hidden' : ''}>${rows(KEYBOARD)}</div>
+        <div class="cpanel" data-panel="1" ${touchFirst ? '' : 'hidden'}>${rows(TOUCH)}</div>
       </div>
       <div class="kicker">Your regulars</div>
       <ul class="people">${people}</ul>
       <div class="buttons"><button class="btn primary" data-action="back">Got it</button></div>`,
+    );
+    bindGooey(this.el.card, 'ctl', (i) => this.el.card.querySelectorAll<HTMLElement>('.cpanel').forEach((p) => (p.hidden = Number(p.dataset.panel) !== i)));
+  }
+
+  credits() {
+    this.screen(
+      'credits',
+      `<div class="kicker">Credits</div><h2>Thanks</h2>
+      <ul class="credits">
+        <li><b>Game, code, 3D models and portraits</b><br/>Kartik Labhshetwar. Models built in Blender by script.</li>
+        <li><b>UI components</b><br/>Animated counter, toast icons and gooey switch ported from <a href="https://rareui.com" target="_blank" rel="noopener">Rare UI</a> by Swami Malode.</li>
+        <li><b>Engine</b><br/><a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> WebGPU renderer.</li>
+        <li><b>Music and sound</b><br/>Every source and license is listed in <a href="https://github.com/KartikLabhshetwar/honk-saigon/blob/main/CREDITS.md" target="_blank" rel="noopener">CREDITS.md</a>.</li>
+      </ul>
+      <div class="buttons"><button class="btn primary" data-action="back">Back</button></div>`,
     );
   }
 
@@ -191,9 +281,10 @@ export class Hud {
       <div class="buttons">
         <button class="btn primary" data-action="resume">Resume</button>
         <button class="btn" data-action="restart">Restart level</button>
-        <button class="btn" data-action="mute">${muted ? 'Sound: Off' : 'Sound: On'}</button>
+        <button class="btn" data-action="mute">${muted ? ICON.mute : ICON.sound}${muted ? 'Sound off' : 'Sound on'}</button>
         <button class="btn ghost" data-action="menu">Quit to menu</button>
-      </div>`,
+      </div>
+      <div class="hint keys-only">${key('Esc')} resume ${key('R')} restart</div>`,
     );
   }
 
@@ -207,10 +298,10 @@ export class Hud {
       : `You needed ${vnd(l.goal - cash)} more. ${rides} ride${rides === 1 ? '' : 's'} done.`;
     this.screen(
       `result ${win ? 'win' : 'lose'}`,
-      `<div class="kicker">Level ${index + 1} · ${l.name}</div>
+      `<div class="kicker">Level ${index + 1}: ${l.name}</div>
       <h2>${title}</h2>
-      <div class="bigstars">${[0, 1, 2].map((i) => `<span class="${i < earned ? 'on' : ''}" style="--d:${0.2 + i * 0.25}s">★</span>`).join('')}</div>
-      <div class="total">${vnd(cash)}</div>
+      <div class="bigstars">${[0, 1, 2].map((i) => `<span class="${i < earned ? 'on' : ''}" style="--d:${0.5 + i * 0.25}s">★<i></i></span>`).join('')}</div>
+      <div class="total" data-k="total"></div>
       <p>${line}</p>
       <div class="buttons">
         ${win && !last ? '<button class="btn primary" data-action="next">Next level</button>' : ''}
@@ -218,6 +309,10 @@ export class Hud {
         <button class="btn ghost" data-action="menu">Menu</button>
       </div>`,
     );
+    const total = new Counter(' VND', 'total-counter');
+    total.set(0, true);
+    this.el.card.querySelector('.total')!.append(total.el);
+    setTimeout(() => total.set(cash), 250);
   }
 
   countdown(text: string) {
@@ -238,24 +333,49 @@ export class Hud {
     this.set('levelname', name);
   }
 
+  nav(m: NavMark | null, dist: number, riding: boolean) {
+    const pin = this.el.navpin;
+    if (!m) {
+      pin.classList.remove('on');
+      return;
+    }
+    pin.classList.add('on');
+    pin.classList.toggle('edge', !m.onScreen);
+    pin.classList.toggle('drop', riding);
+    pin.style.transform = `translate(${m.x.toFixed(1)}px, ${m.y.toFixed(1)}px)`;
+    this.el.navarrow.style.transform = `rotate(${m.angle.toFixed(3)}rad)`;
+    const label = riding ? 'Drop off' : 'Pick up';
+    if (this.el.navlabel.textContent !== label) {
+      this.el.navlabel.textContent = label;
+      this.el.navicon.innerHTML = riding ? ICON.pin : ICON.person;
+    }
+    this.set('navdist', `${Math.round(dist)} m`);
+  }
+
   update(s: HudState) {
     const t = Math.max(0, Math.ceil(s.clock));
-    this.set('cash', vnd(s.cash));
+    this.cash.set(s.cash);
     this.el.goalbar.style.width = `${Math.min(1, s.cash / s.goalCash) * 100}%`;
     this.el.goalbar.classList.toggle('done', s.cash >= s.goalCash);
     this.set('goaltext', s.cash >= s.goalCash ? `Goal reached! ${s.cash >= s.goalCash * 2 ? '★★★' : s.cash >= s.goalCash * 1.5 ? '★★' : '★'}` : `Goal ${vnd(s.goalCash)}`);
     this.set('clock', clockText(t));
     this.el.clock.classList.toggle('low', t <= 15);
     this.set('goal', s.goal);
-    this.el.arrow.style.transform = `rotate(${s.arrow}rad)`;
-    this.set('dist', `${Math.round(s.dist)} m`);
+    this.set('goaldist', `${Math.round(s.dist)} m`);
+    this.el.goaldist.classList.toggle('drop', s.riding);
     this.set('fare', s.fare === null ? '--' : vnd(s.fare));
     this.el.bar.style.width = `${Math.max(0, s.rideFrac) * 100}%`;
     this.el.bar.classList.toggle('low', s.rideFrac < 0.25);
     this.set('ride', s.ride);
     this.set('combo', s.combo > 0 ? `COMBO x${s.combo}` : '');
-    this.set('toast', s.toast);
-    this.el.toast.classList.toggle('on', s.toast !== '');
+    if (s.toast !== this.lastToast) {
+      this.lastToast = s.toast;
+      if (s.toast) {
+        this.el.toasticon.innerHTML = toastIcon(toastKind(s.toast));
+        this.el.toasttext.textContent = s.toast;
+      }
+      this.el.toast.classList.toggle('on', s.toast !== '');
+    }
     const key = `${s.persona.id}:${s.riding}`;
     if (key !== this.lastPersona) {
       this.lastPersona = key;
@@ -276,9 +396,9 @@ export class Hud {
     const k = (cv.width - pad * 2) / span;
     const sx = (x: number) => pad + (x - ORIGIN) * k;
     g.clearRect(0, 0, cv.width, cv.height);
-    g.fillStyle = 'rgba(32, 20, 14, 0.72)';
+    g.fillStyle = 'rgba(22, 16, 13, 0.78)';
     g.fillRect(0, 0, cv.width, cv.height);
-    g.strokeStyle = 'rgba(255, 236, 205, 0.35)';
+    g.strokeStyle = 'rgba(255, 236, 205, 0.3)';
     g.lineWidth = 3;
     g.beginPath();
     for (let i = 0; i <= GRID; i++) {
@@ -289,6 +409,14 @@ export class Hud {
       g.lineTo(cv.width - pad, v);
     }
     g.stroke();
+    g.strokeStyle = riding ? 'rgba(53, 224, 160, 0.55)' : 'rgba(255, 176, 32, 0.55)';
+    g.lineWidth = 2;
+    g.setLineDash([4, 4]);
+    g.beginPath();
+    g.moveTo(sx(px), sx(pz));
+    g.lineTo(sx(tx), sx(tz));
+    g.stroke();
+    g.setLineDash([]);
     g.fillStyle = riding ? '#35e0a0' : '#ffb020';
     g.beginPath();
     g.arc(sx(tx), sx(tz), 6, 0, Math.PI * 2);
