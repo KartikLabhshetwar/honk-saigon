@@ -36,7 +36,7 @@ sun.shadow.mapSize.setScalar(coarse ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 260 });
 scene.add(hemi, sun, sun.target);
 
-buildCity(scene);
+const city = buildCity(scene);
 const input = new Input();
 const bike = new Bike(scene);
 const traffic = new Traffic(scene, Math.max(...LEVELS.map((l) => l.traffic)), Math.max(...LEVELS.map((l) => l.cyclos)));
@@ -79,7 +79,9 @@ function applyLevel(i: number) {
   sun.color.setHex(level.sun);
   hemi.color.setHex(level.hemi);
   bike.reset(SPAWN, 0);
+  fares.hideMarkers();
   bike.setHeadlight(level.night);
+  city.setNight(level.night);
   traffic.setDensity(level.traffic, level.cyclos, bike);
   hud.setLevelName(`Level ${levelIndex + 1}`);
   wet = level.rain && level.rain[0] < 1 ? 1 : 0;
@@ -92,6 +94,8 @@ function setTouch(on: boolean) {
 
 function showMenu() {
   state = 'menu';
+  fares.hideMarkers();
+  bike.setPassenger(null);
   hud.showHud(false);
   setTouch(false);
   sfx.setEngine(0, false);
@@ -356,6 +360,7 @@ if (import.meta.env.DEV) {
       bike,
       traffic,
       fares,
+      sfx,
       camera,
       renderer,
       setClock: (s: number) => (clock = s),

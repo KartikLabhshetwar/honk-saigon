@@ -36,7 +36,7 @@ export const PERSONAS: Persona[] = [
     crashPenalty: 0.5,
     speedLover: false,
     lines: {
-      pickup: ['To the market, dear! My spring rolls are getting cold.', 'Finally! Take me to my stall, quick but gentle.'],
+      pickup: ['To {place}, dear! My spring rolls are getting cold.', 'Finally! {place}, quick but gentle.'],
       crash: ['Aiyo! My rolls!', 'Careful! I have hot oil in this bag!'],
       happy: ['Here, take extra. And a spring roll!', 'Best driver in the district!'],
       late: ['Too slow! I will walk next time.'],
@@ -54,7 +54,7 @@ export const PERSONAS: Persona[] = [
     crashPenalty: 0.75,
     speedLover: true,
     lines: {
-      pickup: ['Exam in ten minutes! Go go go!', 'Bro, faster please, I overslept!'],
+      pickup: ['Exam near {place} in ten minutes! Go go go!', 'Bro, {place}, faster please, I overslept!'],
       crash: ['Whoa! That was close!', 'My notes went flying!'],
       happy: ['Made it! You are a legend.', 'Thanks bro, wish me luck!'],
       late: ['I missed the exam... thanks for nothing.'],
@@ -72,7 +72,7 @@ export const PERSONAS: Persona[] = [
     crashPenalty: 0.35,
     speedLover: false,
     lines: {
-      pickup: ['Board meeting downtown. Do not wrinkle my suit.', 'I have a call in a few minutes. Smoothly, please.'],
+      pickup: ['Board meeting at {place}. Do not wrinkle my suit.', '{place}, please. I have a call in a few minutes.'],
       crash: ['Unacceptable!', 'I am writing a complaint about this.'],
       happy: ['Efficient. I respect that.', 'Keep the change. You earned it.'],
       late: ['I am late. You will not see a tip from me.'],
@@ -90,7 +90,7 @@ export const PERSONAS: Persona[] = [
     crashPenalty: 0.25,
     speedLover: false,
     lines: {
-      pickup: ['To the temple, young man. Slowly, my heart!', 'My grandson is waiting. Drive nicely.'],
+      pickup: ['{place}, young man. Slowly, my heart!', 'My grandson is waiting at {place}. Drive nicely.'],
       crash: ['Oh my heart!', 'In my day we walked!'],
       happy: ['Such a good boy. Here, for your mother.', 'Safe and sound. Bless you.'],
       late: ['Never mind, I will call my grandson.'],
@@ -108,7 +108,7 @@ export const PERSONAS: Persona[] = [
     crashPenalty: 0.6,
     speedLover: true,
     lines: {
-      pickup: ['This is like Pune traffic but crazier! Let us go!', 'Take me to the night market, I need photos!'],
+      pickup: ['This is like Pune traffic but crazier! {place}, let us go!', 'Take me to {place}, I need photos!'],
       crash: ['Arre! Okay, okay, I am fine!', 'That will be a great story at home.'],
       happy: ['Five stars! Posting this on my reel.', 'Bahut badhiya! Here is a big tip.'],
       late: ['I missed the sunset. Not cool.'],
@@ -126,7 +126,7 @@ export const PERSONAS: Persona[] = [
     crashPenalty: 0.3,
     speedLover: false,
     lines: {
-      pickup: ['Eight hours of broth in this pot. Be gentle!', 'The lunch crowd is waiting, hurry but no spills!'],
+      pickup: ['Eight hours of broth in this pot. {place}, be gentle!', 'The lunch crowd at {place} is waiting. No spills!'],
       crash: ['The broth! The broth!', 'Half my soup is on the road!'],
       happy: ['Perfect. Come by for a free bowl.', 'Not a single drop spilled. Respect.'],
       late: ['The lunch rush is over. Thanks a lot.'],

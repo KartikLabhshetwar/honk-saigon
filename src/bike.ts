@@ -172,14 +172,15 @@ export class Bike {
 
   updateCamera(camera: THREE.PerspectiveCamera, dt: number, snap = false) {
     const f = this.forward();
-    const back = 7 + Math.max(0, this.speed) * 0.12;
-    this.camPos.set(this.pos.x - f.x * back, 3.6 + Math.max(0, this.speed) * 0.05, this.pos.z - f.z * back);
+    const tall = Math.max(0, 1 - camera.aspect);
+    const back = (7 + Math.max(0, this.speed) * 0.12) * (1 + tall * 0.8);
+    this.camPos.set(this.pos.x - f.x * back, 3.6 + tall * 2 + Math.max(0, this.speed) * 0.05, this.pos.z - f.z * back);
     collideCity(this.camPos, 0.4);
     const k = snap ? 1 : 1 - Math.exp(-dt * 6);
     camera.position.lerp(this.camPos, k);
     this.look.set(this.pos.x + f.x * 5, 1.3, this.pos.z + f.z * 5);
     camera.lookAt(this.look);
-    camera.fov = THREE.MathUtils.lerp(camera.fov, 62 + Math.max(0, this.speed) * 0.7, k);
+    camera.fov = THREE.MathUtils.lerp(camera.fov, 62 + tall * 16 + Math.max(0, this.speed) * 0.7, k);
     camera.updateProjectionMatrix();
   }
 }

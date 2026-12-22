@@ -94,6 +94,7 @@ export function buildCity(scene: THREE.Scene) {
   const houses = new Boxes();
   const trim = new Boxes();
   const paint = new Boxes();
+  const lit = new Boxes();
   const tint = new THREE.Color();
 
   for (let i = 0; i <= GRID; i++) {
@@ -156,7 +157,7 @@ export function buildCity(scene: THREE.Scene) {
           trim.add(gx, 3.45, gz, gsx, 0.8, gsz, pick([0xc0262d, 0xf2c230, 0x1d5fa8, 0xffffff, 0x2a9d58]));
           for (let y = 5; y < h - 1.8; y += 3.2) {
             const [wsx, wsz] = size(0.12, w * 0.5);
-            trim.add(fx, y, fz, wsx, 1.6, wsz, 0x31474f);
+            (rng() < 0.4 ? lit : trim).add(fx, y, fz, wsx, 1.6, wsz, 0x31474f);
             const [bsx, bsz] = size(0.7, w * 0.62);
             const [rx, rz] = along(LOT + 0.35);
             trim.add(rx, y - 0.25, rz, bsx, 0.12, bsz, 0xe6e0d4);
@@ -171,8 +172,10 @@ export function buildCity(scene: THREE.Scene) {
   walks.build(scene);
   houses.build(scene, true);
   trim.build(scene);
+  const glow = new THREE.MeshStandardMaterial({ roughness: 0.6, emissive: 0xffc070, emissiveIntensity: 0 });
+  lit.build(scene, false, glow);
   paint.build(scene, false, new THREE.MeshStandardMaterial({ roughness: 0.9 }));
-  return rng;
+  return { setNight: (on: boolean) => (glow.emissiveIntensity = on ? 0.9 : 0) };
 }
 
 const STALL_COLORS = [0xd8433b, 0x1d5fa8, 0x2a9d58, 0xf2c230];

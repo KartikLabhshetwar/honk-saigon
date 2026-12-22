@@ -114,9 +114,14 @@ export class Fares {
     this.customer.position.copy(this.pickup.pos);
     this.customer.rotation.y = this.pickup.facing;
     this.customer.visible = true;
+    this.ring.visible = true;
     this.ring.position.set(this.pickup.curb.x, 0.05, this.pickup.curb.z);
     (this.ring.material as THREE.MeshBasicMaterial).color.setHex(0xffb020);
     this.beacon.visible = false;
+  }
+
+  hideMarkers() {
+    this.customer.visible = this.ring.visible = this.beacon.visible = false;
   }
 
   target() {
@@ -163,7 +168,7 @@ export class Fares {
         (this.ring.material as THREE.MeshBasicMaterial).color.setHex(0x35e0a0);
         this.beacon.position.set(this.dest.curb.x, 0, this.dest.curb.z);
         this.beacon.visible = true;
-        this.talk(this.persona.lines.pickup, 3.6);
+        this.talk(this.persona.lines.pickup.map((l) => l.replace('{place}', this.place).replace(/^./, (c) => c.toUpperCase())), 3.6);
         this.say(`Ride to ${this.place}`, 2.2);
         return 'pickup';
       }
