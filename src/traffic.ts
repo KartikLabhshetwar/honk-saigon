@@ -18,12 +18,17 @@ interface Vehicle {
   nudge: number;
   cyclo: boolean;
   slot: number;
+  stuck: number;
+  ghost: number;
+  nearCd: number;
 }
 
 const wheel = (z: number, r = 0.28) => cyl(r, 0.1, 0x1b1b1b, 0, r, z, 0, Math.PI / 2);
 
 export class Traffic {
   list: Vehicle[] = [];
+  private all: Vehicle[] = [];
+  private fwd = new THREE.Vector3();
   private scooterBody: THREE.InstancedMesh;
   private scooterRider: THREE.InstancedMesh;
   private cycloMesh: THREE.InstancedMesh;
@@ -70,19 +75,34 @@ export class Traffic {
     }
     for (let i = 0; i < scooters + cyclos; i++) {
       const cyclo = i >= scooters;
-      this.list.push(this.spawn({ cyclo, slot: cyclo ? i - scooters : i } as Vehicle));
+      this.all.push(this.spawn({ cyclo, slot: cyclo ? i - scooters : i, stuck: 0, ghost: 0, nearCd: 0 } as Vehicle));
     }
+    this.list = this.all;
   }
 
-  private spawn(v: Vehicle, near?: THREE.Vector3) {
+  setDensity(scooters: number, cyclos: number, bike: Bike) {
+    this.list = this.all.filter((v) => v.slot < (v.cyclo ? cyclos : scooters));
+    this.scooterBody.count = this.scooterRider.count = Math.min(scooters, this.scooterBody.instanceMatrix.count);
+    this.cycloMesh.count = Math.min(cyclos, this.cycloMesh.instanceMatrix.count);
+    bike.forward(this.fwd);
+    for (const v of this.list) this.spawn(v, bike.pos, this.fwd, 12);
+    this.draw();
+  }
+
+  private spawn(v: Vehicle, near?: THREE.Vector3, fwd?: THREE.Vector3, minDist = 60) {
     let i = 0;
     let j = 0;
-    for (let tries = 0; tries < 30; tries++) {
+    for (let tries = 0; tries < 40; tries++) {
       i = Math.floor(Math.random() * (GRID + 1));
       j = Math.floor(Math.random() * (GRID + 1));
-      const d = near ? nodePos(i, j, this.tmp).distanceTo(near) : 50;
-      if (d > 40 && d < 120) break;
+      if (!near || !fwd) break;
+      const n = nodePos(i, j, this.tmp).sub(near);
+      const d = n.length();
+      const ahead = n.x * fwd.x + n.z * fwd.z;
+      if (d > minDist && d < 130 && (minDist < 60 || ahead < 0 || d > 100)) break;
     }
+    v.stuck = 0;
+    v.ghost = 0;
     const options = DIRS.map((_, k) => k).filter((k) => this.valid(i, j, k));
     v.dir = options[Math.floor(Math.random() * options.length)];
     v.ti = i + DIRS[v.dir][0];
@@ -112,8 +132,9 @@ export class Traffic {
   }
 
   update(dt: number, bike: Bike) {
+    bike.forward(this.fwd);
     for (const v of this.list) {
-      if (v.p.distanceTo(bike.pos) > 150) this.spawn(v, bike.pos);
+      if (v.p.distanceTo(bike.pos) > 150) this.spawn(v, bike.pos, this.fwd);
       let wp = this.waypoint(v);
       if (Math.hypot(wp.x - v.p.x, wp.z - v.p.z) < 2.2) {
         const options = DIRS.map((_, k) => k).filter((k) => k !== (v.dir + 2) % 4 && this.valid(v.ti, v.tj, k));
@@ -136,16 +157,26 @@ export class Traffic {
         const ahead = ox * fx + oz * fz;
         return ahead > 0 && ahead < reach && Math.abs(ox * fz - oz * fx) < width;
       };
-      if (blocked(bike.pos.x, bike.pos.z, 6, 1.6)) target = 0;
-      for (const o of this.list) {
-        if (o === v) continue;
-        const same = Math.cos(o.yaw - v.yaw) > 0.5;
-        if (blocked(o.p.x, o.p.z, same ? 3.5 : 1.8, 1.1)) target = Math.min(target, same ? o.speed * 0.8 : 0.5);
+      if (v.ghost <= 0) {
+        if (blocked(bike.pos.x, bike.pos.z, 6, 1.6)) target = 0;
+        for (const o of this.list) {
+          if (o === v) continue;
+          const same = Math.cos(o.yaw - v.yaw) > 0.5;
+          if (blocked(o.p.x, o.p.z, same ? 3.5 : 1.8, 1.1)) target = Math.min(target, same ? o.speed * 0.8 : 0.5);
+        }
       }
       v.speed += THREE.MathUtils.clamp(target - v.speed, -14 * dt, 5 * dt);
       v.p.x += fx * v.speed * dt;
       v.p.z += fz * v.speed * dt;
       v.nudge = Math.max(0, v.nudge - dt * 0.5);
+      v.ghost = Math.max(0, v.ghost - dt);
+      v.nearCd = Math.max(0, v.nearCd - dt);
+      v.stuck = v.speed < 0.6 ? v.stuck + dt : 0;
+      if (v.stuck > 2.5) {
+        v.stuck = 0;
+        v.ghost = 1.6;
+        v.nudge = 2.6;
+      }
     }
     this.draw();
   }
@@ -166,6 +197,7 @@ export class Traffic {
 
   collide(bike: Bike) {
     let crashed = false;
+    let near = 0;
     for (const v of this.list) {
       const ox = bike.pos.x - v.p.x;
       const oz = bike.pos.z - v.p.z;
@@ -176,9 +208,13 @@ export class Traffic {
         bike.pos.z = v.p.z + (oz / d) * min;
         if (bike.hit(0.35)) crashed = true;
         v.speed = 0;
+        v.nearCd = 3;
+      } else if (d < min + 1.2 && Math.abs(bike.speed) > 9 && v.nearCd === 0 && bike.crashCooldown === 0) {
+        v.nearCd = 3;
+        near++;
       }
     }
-    return crashed;
+    return { crashed, near };
   }
 
   private draw() {

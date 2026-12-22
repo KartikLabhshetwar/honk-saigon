@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { collideCity } from './city';
 import { bx, cyl, model, sph, cone, vertexMat } from './mesh';
+import { PERSONAS, type PersonaId } from './personas';
 
 export class Input {
   keys = new Set<string>();
-  touch = { up: false, down: false, left: false, right: false, brake: false };
+  touch = { up: false, down: false, left: false, right: false, brake: false, steer: 0 };
   honkQueued = false;
 
   constructor() {
@@ -26,7 +27,8 @@ export class Input {
   }
 
   get steer() {
-    return (this.any('KeyA', 'ArrowLeft') || this.touch.left ? 1 : 0) - (this.any('KeyD', 'ArrowRight') || this.touch.right ? 1 : 0);
+    const keys = (this.any('KeyA', 'ArrowLeft') || this.touch.left ? 1 : 0) - (this.any('KeyD', 'ArrowRight') || this.touch.right ? 1 : 0);
+    return keys !== 0 ? keys : this.touch.steer;
   }
 
   get brake() {
@@ -47,7 +49,8 @@ const RADIUS = 0.7;
 export class Bike {
   group = new THREE.Group();
   lean = new THREE.Group();
-  passenger: THREE.Mesh;
+  private passengers = new Map<PersonaId, THREE.Mesh>();
+  private headlight: THREE.SpotLight;
   pos = this.group.position;
   vel = new THREE.Vector3();
   yaw = 0;
@@ -84,18 +87,28 @@ export class Bike {
       mat,
     );
     bike.castShadow = true;
-    this.passenger = new THREE.Mesh(
-      model([
-        bx(0.42, 0.22, 0.5, 0x3a3a46, 0, 1.08, -0.62),
-        bx(0.46, 0.6, 0.28, 0xe07a8f, 0, 1.42, -0.66),
-        sph(0.15, 0xc98f62, 0, 1.85, -0.66),
-        cone(0.42, 0.26, 0xe9d8a1, 0, 2.06, -0.66),
-      ]),
-      mat,
-    );
-    this.passenger.castShadow = true;
-    this.passenger.visible = false;
-    this.lean.add(bike, this.passenger);
+    this.lean.add(bike);
+    for (const p of PERSONAS) {
+      const l = p.look;
+      const hat = l.hat === 'conical' ? cone(0.42, 0.26, l.hatColor, 0, 2.06, -0.66) : l.hat === 'none' ? sph(0.16, l.hair, 0, 1.9, -0.68) : sph(0.18, l.hat === 'bun' ? l.hair : l.hatColor, 0, 1.92, -0.68);
+      const mesh = new THREE.Mesh(
+        model([
+          bx(0.42, 0.22, 0.5, l.pants, 0, 1.08, -0.62),
+          bx(0.46, 0.6, 0.28, l.shirt, 0, 1.42, -0.66),
+          sph(0.15, l.skin, 0, 1.85, -0.66),
+          hat,
+        ]),
+        mat,
+      );
+      mesh.castShadow = true;
+      mesh.visible = false;
+      this.passengers.set(p.id, mesh);
+      this.lean.add(mesh);
+    }
+    this.headlight = new THREE.SpotLight(0xfff1c8, 0, 45, 0.55, 0.6, 1.2);
+    this.headlight.position.set(0, 1.2, 0.7);
+    this.headlight.target.position.set(0, 0, 12);
+    this.group.add(this.headlight, this.headlight.target);
     this.group.add(this.lean);
     scene.add(this.group);
   }
@@ -107,7 +120,15 @@ export class Bike {
     this.steer = 0;
     this.vel.set(0, 0, 0);
     this.crashCooldown = 0;
-    this.passenger.visible = false;
+    this.setPassenger(null);
+  }
+
+  setPassenger(id: PersonaId | null) {
+    this.passengers.forEach((m, k) => (m.visible = k === id));
+  }
+
+  setHeadlight(on: boolean) {
+    this.headlight.intensity = on ? 60 : 0;
   }
 
   forward(out = this.fwd) {

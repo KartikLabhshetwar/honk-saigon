@@ -3,75 +3,257 @@ import './style.css';
 import { buildCity, nodePos } from './city';
 import { Bike, Input } from './bike';
 import { Traffic } from './traffic';
-import { Fares } from './fares';
+import { Fares, vnd } from './fares';
 import { Hud } from './hud';
 import { Sfx } from './audio';
+import { LEVELS, loadProgress, saveProgress, starsFor } from './levels';
 
-const SHIFT = 180;
-const BEST_KEY = 'honk-saigon-best';
+type State = 'menu' | 'intro' | 'countdown' | 'play' | 'pause' | 'result';
+
+const NEAR_MISS_CASH = 1000;
+const coarse = matchMedia('(pointer: coarse)').matches;
+if (coarse) document.body.classList.add('touch');
+window.addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
 
 const root = document.querySelector<HTMLElement>('#app')!;
-const renderer = new THREE.WebGPURenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const renderer = new THREE.WebGPURenderer({ antialias: !coarse });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, coarse ? 1.5 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 root.appendChild(renderer.domElement);
 
-const SKY = 0xf0b98d;
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(SKY);
-scene.fog = new THREE.Fog(SKY, 50, 210);
+const sky = new THREE.Color(LEVELS[0].sky);
+scene.background = sky;
+const fog = new THREE.Fog(sky.getHex(), 50, 210);
+scene.fog = fog;
 
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 400);
 const hemi = new THREE.HemisphereLight(0xfff0d8, 0x5a5560, 1.7);
-scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffd6a0, 2.4);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.setScalar(coarse ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 260 });
-scene.add(sun, sun.target);
+scene.add(hemi, sun, sun.target);
 
 buildCity(scene);
 const input = new Input();
 const bike = new Bike(scene);
-const traffic = new Traffic(scene, 72, 8);
+const traffic = new Traffic(scene, Math.max(...LEVELS.map((l) => l.traffic)), Math.max(...LEVELS.map((l) => l.cyclos)));
 const fares = new Fares(scene);
-const hud = new Hud(root);
 const sfx = new Sfx();
+const hud = new Hud(root, onAction);
 
-const DROPS = 700;
+const DROPS = coarse ? 400 : 700;
 const drops = Array.from({ length: DROPS }, () => new THREE.Vector3((Math.random() - 0.5) * 70, Math.random() * 26, (Math.random() - 0.5) * 70));
 const rain = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 1.2, 0.03), new THREE.MeshBasicMaterial({ color: 0xc8dcf0, transparent: true, opacity: 0.5 }), DROPS);
 rain.frustumCulled = false;
 rain.visible = false;
 scene.add(rain);
-const DRY = new THREE.Color(SKY);
-const WET = new THREE.Color(0x5d6976);
-const fog = scene.fog as THREE.Fog;
-const sky = scene.background as THREE.Color;
+const dry = new THREE.Color();
+const wetSky = new THREE.Color();
 const dropMatrix = new THREE.Matrix4();
+const rel = new THREE.Vector3();
+const fwd = new THREE.Vector3();
+const SPAWN = nodePos(4, 4).add(new THREE.Vector3(-3, 0, 10));
+
+let state: State = 'menu';
+let resumeTo: State = 'play';
+let levelIndex = 0;
+let level = LEVELS[0];
+let clock = level.time;
+let elapsed = 0;
+let countT = 0;
+let countShown = '';
+let goT = 0;
 let wet = 0;
 let raining = false;
+let orbit = 0;
+let progress = loadProgress();
+
+function applyLevel(i: number) {
+  levelIndex = THREE.MathUtils.clamp(i, 0, LEVELS.length - 1);
+  level = LEVELS[levelIndex];
+  dry.setHex(level.sky);
+  wetSky.setHex(level.wetSky);
+  sun.color.setHex(level.sun);
+  hemi.color.setHex(level.hemi);
+  bike.reset(SPAWN, 0);
+  bike.setHeadlight(level.night);
+  traffic.setDensity(level.traffic, level.cyclos, bike);
+  hud.setLevelName(`Level ${levelIndex + 1}`);
+  wet = level.rain && level.rain[0] < 1 ? 1 : 0;
+}
+
+function setTouch(on: boolean) {
+  document.body.classList.toggle('playing', on);
+  if (!on) Object.assign(input.touch, { up: false, down: false, left: false, right: false, brake: false, steer: 0 });
+}
+
+function showMenu() {
+  state = 'menu';
+  hud.showHud(false);
+  setTouch(false);
+  sfx.setEngine(0, false);
+  sfx.setRain(false);
+  sfx.playMusic('menu');
+  hud.countdown('');
+  hud.menu(progress, sfx.muted);
+}
+
+function showIntro(i: number) {
+  applyLevel(i);
+  state = 'intro';
+  hud.showHud(false);
+  setTouch(false);
+  sfx.setEngine(0, false);
+  hud.intro(levelIndex, progress.best[levelIndex] ?? 0);
+}
+
+function ride() {
+  applyLevel(levelIndex);
+  bike.updateCamera(camera, 0, true);
+  fares.reset(bike.pos, level.patience);
+  clock = level.time;
+  elapsed = 0;
+  countT = 3;
+  countShown = '';
+  state = 'countdown';
+  hud.hideOverlay();
+  hud.showHud(true);
+  hud.update(hudState());
+  setTouch(true);
+  sfx.playMusic(level.track);
+}
+
+function pause() {
+  if (state !== 'play' && state !== 'countdown') return;
+  resumeTo = state;
+  state = 'pause';
+  setTouch(false);
+  sfx.setEngine(0, false);
+  hud.pause(sfx.muted);
+}
+
+function resume() {
+  state = resumeTo;
+  hud.hideOverlay();
+  setTouch(true);
+}
+
+function finish() {
+  state = 'result';
+  setTouch(false);
+  hud.showHud(false);
+  sfx.setEngine(0, false);
+  sfx.setRain(false);
+  const earned = starsFor(fares.cash, level.goal);
+  const prevBest = progress.best[levelIndex] ?? 0;
+  const record = fares.cash > prevBest;
+  progress.best[levelIndex] = Math.max(prevBest, fares.cash);
+  progress.stars[levelIndex] = Math.max(progress.stars[levelIndex] ?? 0, earned);
+  if (earned > 0) progress.unlocked = Math.min(LEVELS.length - 1, Math.max(progress.unlocked, levelIndex + 1));
+  saveProgress(progress);
+  if (earned > 0) sfx.levelComplete();
+  else sfx.levelFail();
+  hud.result(levelIndex, fares.cash, fares.rides, earned, progress.best[levelIndex], record && earned > 0);
+}
+
+function onAction(action: string, arg?: string) {
+  sfx.start();
+  sfx.uiClick();
+  if (action === 'level') showIntro(Number(arg));
+  else if (action === 'levels') {
+    state = 'menu';
+    hud.levels(progress);
+  } else if (action === 'howto') hud.howto();
+  else if (action === 'back' || action === 'menu') showMenu();
+  else if (action === 'ride' || action === 'retry' || action === 'restart') ride();
+  else if (action === 'next') showIntro(levelIndex + 1);
+  else if (action === 'pause') pause();
+  else if (action === 'resume') resume();
+  else if (action === 'mute') {
+    sfx.setMuted(!sfx.muted);
+    if (state === 'pause') hud.pause(sfx.muted);
+    else hud.menu(progress, sfx.muted);
+  }
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  if (e.code === 'Enter' && hud.overlayOpen) {
+    e.preventDefault();
+    hud.primary();
+  } else if (e.code === 'Escape' || e.code === 'KeyP') {
+    if (state === 'play' || state === 'countdown') pause();
+    else if (state === 'pause') resume();
+    else if (state === 'menu' || state === 'intro') showMenu();
+  } else if (e.code === 'KeyM') {
+    sfx.setMuted(!sfx.muted);
+    fares.say(sfx.muted ? 'Sound off' : 'Sound on', 1.2);
+  } else if (e.code === 'KeyR' && (state === 'pause' || state === 'result')) ride();
+});
+document.addEventListener('visibilitychange', () => document.hidden && pause());
+
+hud.touchPad.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
+  const key = b.dataset.t as 'up' | 'brake' | 'left' | 'right' | 'honk';
+  const set = (on: boolean) => {
+    b.classList.toggle('held', on);
+    if (key === 'honk') {
+      if (on) input.honkQueued = true;
+    } else input.touch[key] = on;
+  };
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    b.setPointerCapture(e.pointerId);
+    set(true);
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => set(false));
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+});
+
+function hudState() {
+  const target = fares.target();
+  rel.subVectors(target, bike.pos);
+  const f = bike.forward(fwd);
+  const riding = fares.phase === 'riding';
+  return {
+    cash: fares.cash,
+    goalCash: level.goal,
+    clock,
+    goal: riding ? `Take ${fares.name} to ${fares.place}` : `Pick up ${fares.name}`,
+    arrow: Math.atan2(-rel.x * f.z + rel.z * f.x, rel.x * f.x + rel.z * f.z),
+    dist: rel.length(),
+    fare: riding ? Math.round(fares.meter / 500) * 500 : null,
+    rideFrac: riding ? fares.rideLeft / fares.rideLimit : 0,
+    ride: riding ? `${Math.ceil(fares.rideLeft)}s left · stop in the green ring` : 'Stop in the orange ring to pick up',
+    combo: fares.combo,
+    toast: fares.toastTime > 0 ? fares.toast : '',
+    persona: fares.persona,
+    riding,
+    speech: fares.speechTime > 0 ? fares.speech : '',
+  };
+}
 
 function weather(dt: number) {
-  const elapsed = SHIFT - clock;
-  const want = state === 'play' && elapsed > 65 && elapsed < 125;
+  const active = state === 'play' || state === 'countdown' || state === 'pause' || state === 'intro';
+  const want = active && level.rain !== null && elapsed >= level.rain[0] && elapsed < level.rain[1];
   if (want !== raining) {
     raining = want;
-    sfx.setRain(raining);
-    if (state === 'play') fares.say(raining ? 'Mưa rồi! Rain: the road is slick' : 'Rain is clearing up', 2.4);
+    sfx.setRain(raining && state !== 'intro');
+    if (state === 'play') fares.say(raining ? 'Monsoon downpour! The road is slick' : 'The rain is clearing up', 2.4);
   }
-  wet += ((raining ? 1 : 0) - wet) * Math.min(1, dt * 0.7);
-  sky.lerpColors(DRY, WET, wet);
+  if (state !== 'pause') wet += ((raining ? 1 : 0) - wet) * Math.min(1, dt * 0.7);
+  sky.lerpColors(dry, wetSky, wet);
   fog.color.copy(sky);
-  fog.near = 50 - 25 * wet;
-  fog.far = 210 - 90 * wet;
-  hemi.intensity = 1.7 - 0.7 * wet;
-  sun.intensity = 2.4 * (1 - 0.7 * wet);
+  fog.near = level.night ? 35 - 10 * wet : 50 - 25 * wet;
+  fog.far = (level.night ? 170 : 210) - 80 * wet;
+  hemi.intensity = level.hemiIntensity * (1 - 0.4 * wet);
+  sun.intensity = level.sunIntensity * (1 - 0.7 * wet);
   rain.visible = wet > 0.05;
   if (!rain.visible) return;
   drops.forEach((d, i) => {
-    d.y -= 30 * dt;
+    if (state !== 'pause') d.y -= 30 * dt;
     if (d.y < 0) d.y += 26;
     dropMatrix.makeTranslation(camera.position.x + d.x, d.y, camera.position.z + d.z);
     rain.setMatrixAt(i, dropMatrix);
@@ -79,67 +261,38 @@ function weather(dt: number) {
   rain.instanceMatrix.needsUpdate = true;
 }
 
-const SPAWN = nodePos(4, 4).add(new THREE.Vector3(-3, 0, 10));
-let state: 'title' | 'play' | 'over' = 'title';
-let clock = SHIFT;
-let best = Number(localStorage.getItem(BEST_KEY) ?? 0);
-let orbit = 0;
-const rel = new THREE.Vector3();
-
-bike.reset(SPAWN, 0);
-hud.showTitle(best);
-
-function start() {
-  bike.reset(SPAWN, 0);
-  bike.updateCamera(camera, 0, true);
-  fares.reset(bike.pos);
-  clock = SHIFT;
-  state = 'play';
-  sfx.start();
-  document.body.classList.add('playing');
-  hud.play();
-}
-
-function end() {
-  state = 'over';
-  sfx.setEngine(0, false);
-  document.body.classList.remove('playing');
-  const record = fares.cash > best;
-  best = Math.max(best, fares.cash);
-  localStorage.setItem(BEST_KEY, String(best));
-  hud.showOver(fares.cash, fares.rides, best, record);
-}
-
-window.addEventListener('keydown', (e) => {
-  if (e.code === 'Enter' && state !== 'play') start();
-});
-hud.overlay.addEventListener('pointerdown', () => state !== 'play' && start());
-hud.touchPad.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
-  const key = b.dataset.t as keyof Input['touch'] | 'honk';
-  const set = (on: boolean) => (key === 'honk' ? on && (input.honkQueued = true) : (input.touch[key] = on));
-  b.addEventListener('pointerdown', (e) => (e.preventDefault(), set(true)));
-  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => set(false));
-});
-
-function hudState() {
-  const target = fares.target();
-  rel.subVectors(target, bike.pos);
-  const f = bike.forward(new THREE.Vector3());
-  const ahead = rel.x * f.x + rel.z * f.z;
-  const right = -rel.x * f.z + rel.z * f.x;
-  const riding = fares.phase === 'riding';
-  return {
-    cash: fares.cash,
-    clock,
-    goal: riding ? `Take ${fares.name} to ${fares.place}` : `${fares.name} is waving for a ride`,
-    arrow: Math.atan2(right, ahead),
-    dist: rel.length(),
-    fare: riding ? Math.round(fares.meter / 500) * 500 : null,
-    rideFrac: riding ? fares.rideLeft / fares.rideLimit : 0,
-    ride: riding ? `${Math.ceil(fares.rideLeft)}s left · stop in the green zone` : 'Stop at the orange ring to pick up',
-    combo: fares.combo,
-    toast: fares.toastTime > 0 ? fares.toast : '',
-  };
+function play(dt: number) {
+  let crashed = bike.update(dt, input, 9 - 6.5 * wet);
+  traffic.update(dt, bike);
+  const hit = traffic.collide(bike);
+  crashed = hit.crashed || crashed;
+  if (crashed) {
+    fares.onCrash();
+    hud.crash();
+    sfx.crash();
+  }
+  if (hit.near > 0) {
+    fares.cash += NEAR_MISS_CASH * hit.near;
+    fares.say(`Near miss! +${vnd(NEAR_MISS_CASH * hit.near)}`, 1.2);
+    fares.onNearMiss();
+    sfx.nearMiss();
+  }
+  if (input.takeHonk()) {
+    traffic.honk(bike);
+    fares.onHonk();
+    sfx.honk();
+  }
+  const ev = fares.update(dt, bike);
+  if (ev === 'pickup') sfx.chime(true);
+  if (ev === 'drop') sfx.coin();
+  if (ev === 'fail') sfx.chime(false);
+  sfx.setEngine(bike.speed, true);
+  clock -= dt;
+  elapsed += dt;
+  if (clock <= 0) {
+    clock = 0;
+    finish();
+  }
 }
 
 const timer = new THREE.Timer();
@@ -147,37 +300,39 @@ renderer.setAnimationLoop((time) => {
   timer.update(time);
   const dt = Math.min(timer.getDelta(), 0.05);
 
-  if (state === 'play') {
-    let crashed = bike.update(dt, input, 9 - 6.5 * wet);
+  if (state === 'play') play(dt);
+  else if (state === 'countdown') {
+    countT -= dt;
     traffic.update(dt, bike);
-    crashed = traffic.collide(bike) || crashed;
-    if (crashed) {
-      fares.onCrash();
-      hud.crash();
-      sfx.crash();
+    fares.update(0, bike);
+    input.takeHonk();
+    const label = countT > 0 ? String(Math.ceil(countT)) : 'GO!';
+    if (label !== countShown) {
+      countShown = label;
+      hud.countdown(label);
+      sfx.countdown(countT <= 0);
     }
-    if (input.takeHonk()) {
-      traffic.honk(bike);
-      sfx.honk();
+    if (countT <= 0) {
+      state = 'play';
+      goT = 0.8;
     }
-    const ev = fares.update(dt, bike);
-    if (ev === 'pickup' || ev === 'drop') sfx.chime(true);
-    if (ev === 'fail') sfx.chime(false);
-    sfx.setEngine(bike.speed, true);
-    clock -= dt;
-    bike.updateCamera(camera, dt);
+  } else if (state !== 'pause') {
+    traffic.update(dt, bike);
+    input.takeHonk();
+  }
+
+  if (goT > 0 && (goT -= dt) <= 0) hud.countdown('');
+
+  if (state === 'menu' || state === 'intro') {
+    orbit += dt * 0.06;
+    camera.position.set(bike.pos.x + Math.sin(orbit) * 70, 38, bike.pos.z + Math.cos(orbit) * 70);
+    camera.lookAt(bike.pos.x, 0, bike.pos.z);
+  } else if (state !== 'pause') bike.updateCamera(camera, dt);
+
+  if (state === 'play' || state === 'countdown') {
     hud.update(hudState());
     const t = fares.target();
     hud.minimap(bike.pos.x, bike.pos.z, bike.yaw, t.x, t.z, fares.phase === 'riding');
-    if (clock <= 0) end();
-  } else {
-    traffic.update(dt, bike);
-    input.takeHonk();
-    if (state === 'title') {
-      orbit += dt * 0.06;
-      camera.position.set(bike.pos.x + Math.sin(orbit) * 70, 38, bike.pos.z + Math.cos(orbit) * 70);
-      camera.lookAt(bike.pos.x, 0, bike.pos.z);
-    } else bike.updateCamera(camera, dt);
   }
 
   weather(dt);
@@ -192,4 +347,31 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-if (import.meta.env.DEV) Object.assign(window, { game: { bike, traffic, fares, camera, renderer, setClock: (s: number) => (clock = s), get wet() { return wet; }, get state() { return state; } } });
+applyLevel(Math.min(progress.unlocked, LEVELS.length - 1));
+showMenu();
+
+if (import.meta.env.DEV) {
+  Object.assign(window, {
+    game: {
+      bike,
+      traffic,
+      fares,
+      camera,
+      renderer,
+      setClock: (s: number) => (clock = s),
+      resetProgress: () => {
+        progress = { unlocked: 0, stars: [], best: [] };
+        saveProgress(progress);
+      },
+      get state() {
+        return state;
+      },
+      get level() {
+        return levelIndex;
+      },
+      get wet() {
+        return wet;
+      },
+    },
+  });
+}

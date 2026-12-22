@@ -1,4 +1,48 @@
+import type { Track } from './levels';
+
 export class Sfx {
+  private isMuted = localStorage.getItem('honk-saigon-muted') === '1';
+
+  get muted() {
+    return this.isMuted;
+  }
+
+  setMuted(m: boolean) {
+    this.isMuted = m;
+    localStorage.setItem('honk-saigon-muted', m ? '1' : '0');
+    if (this.ctx) void (m ? this.ctx.suspend() : this.ctx.resume());
+  }
+
+  playMusic(track: Track) {
+    void track;
+  }
+
+  stopMusic() {}
+
+  coin() {
+    this.chime(true);
+  }
+
+  nearMiss() {
+    this.tone(880, 0, 0.12, 'triangle', 0.08);
+  }
+
+  uiClick() {
+    this.tone(660, 0, 0.06, 'triangle', 0.06);
+  }
+
+  levelComplete() {
+    [523, 659, 784, 1047, 1319].forEach((n, i) => this.tone(n, i * 0.12, 0.25, 'triangle', 0.12));
+  }
+
+  levelFail() {
+    this.chime(false);
+  }
+
+  countdown(final: boolean) {
+    this.tone(final ? 988 : 659, 0, final ? 0.35 : 0.15, 'square', 0.06);
+  }
+
   private ctx?: AudioContext;
   private engine?: OscillatorNode;
   private engineGain?: GainNode;
@@ -6,8 +50,9 @@ export class Sfx {
   private noise?: AudioBuffer;
 
   start() {
-    if (this.ctx) return void this.ctx.resume();
+    if (this.ctx) return void (this.isMuted || this.ctx.resume());
     const ctx = (this.ctx = new AudioContext());
+    if (this.isMuted) void ctx.suspend();
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
