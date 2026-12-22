@@ -32,10 +32,10 @@ export interface Spot {
   facing: number;
 }
 
-export function randomSpot(): Spot {
-  const c = blockCenter(Math.floor(Math.random() * GRID), Math.floor(Math.random() * GRID));
-  const [nx, nz] = SIDES[Math.floor(Math.random() * 4)];
-  const t = (Math.random() * 2 - 1) * (LOT - 4);
+export function randomSpot(rand = Math.random): Spot {
+  const c = blockCenter(Math.floor(rand() * GRID), Math.floor(rand() * GRID));
+  const [nx, nz] = SIDES[Math.floor(rand() * 4)];
+  const t = (rand() * 2 - 1) * (LOT - 4);
   const at = (d: number) => new THREE.Vector3(c.x + nx * d - nz * t, 0, c.z + nz * d + nx * t);
   return { pos: at(LOT + 1.6), curb: at(HALF_BLOCK + 2.5), facing: Math.atan2(nx, nz) };
 }
