@@ -1,4 +1,4 @@
-export type Track = 'menu' | 'morning' | 'noon' | 'monsoon' | 'night';
+export type Track = 'menu' | 'morning' | 'noon' | 'monsoon' | 'night' | 'festival';
 
 export interface Level {
   name: string;
@@ -113,7 +113,7 @@ export const LEVELS: Level[] = [
     hemi: 0x9c86c9,
     hemiIntensity: 1.15,
     night: true,
-    track: 'night',
+    track: 'festival',
     patience: 0.95,
   },
 ];
