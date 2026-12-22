@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import './style.css';
 import { buildCity, nodePos } from './city';
 import { Bike, Input } from './bike';
+import { Traffic } from './traffic';
 
 const renderer = new THREE.WebGPURenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -25,6 +26,7 @@ scene.add(sun, sun.target);
 buildCity(scene);
 const input = new Input();
 const bike = new Bike(scene);
+const traffic = new Traffic(scene, 72, 8);
 bike.reset(nodePos(4, 4).add(new THREE.Vector3(-3, 0, 10)), 0);
 bike.updateCamera(camera, 0, true);
 
@@ -33,6 +35,9 @@ renderer.setAnimationLoop((time) => {
   timer.update(time);
   const dt = Math.min(timer.getDelta(), 0.05);
   bike.update(dt, input, 9);
+  traffic.update(dt, bike);
+  traffic.collide(bike);
+  if (input.takeHonk()) traffic.honk(bike);
   bike.updateCamera(camera, dt);
   sun.target.position.copy(bike.pos);
   sun.position.set(bike.pos.x + 45, 110, bike.pos.z + 30);
@@ -44,3 +49,5 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
+
+if (import.meta.env.DEV) Object.assign(window, { game: { bike, traffic, camera, renderer } });
