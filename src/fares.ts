@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { randomSpot, type Spot } from './city';
-import { bx, model, pedestrian, vertexMat } from './mesh';
 import type { Bike } from './bike';
-import { PERSONAS, type Persona } from './personas';
+import type { Assets } from './assets';
+import { PERSONAS, type Persona, type PersonaId } from './personas';
 
 const PLACES = ['Ben Thanh Market', 'the Opera House', 'Bui Vien Street', 'the Flower Market', 'the River Ferry', 'the Old Post Office', 'the Jade Pagoda', 'the Night Market', 'the Bus Station', 'the Fabric Market', 'the Riverside Park', 'Chinatown'];
 const BASE_FARE = 12000;
@@ -37,23 +37,21 @@ export class Fares {
   pickup!: Spot;
   dest!: Spot;
   private customer = new THREE.Group();
-  private arm: THREE.Mesh;
-  private looks: THREE.BufferGeometry[];
-  private body: THREE.Mesh;
+  private models = new Map<PersonaId, THREE.Object3D>();
+  private arm!: THREE.Object3D;
   private marker: THREE.Mesh;
   private ring: THREE.Mesh;
   private beacon: THREE.Mesh;
   private clock = 0;
   private hintCooldown = 0;
 
-  constructor(scene: THREE.Scene) {
-    const mat = vertexMat();
-    this.looks = PERSONAS.map((p) => pedestrian(p.look.shirt, p.look.hat === 'conical'));
-    this.body = new THREE.Mesh(this.looks[0], mat);
-    this.arm = new THREE.Mesh(model([bx(0.1, 0.6, 0.1, 0xc98f62, 0, 0.3, 0)]), mat);
-    this.arm.position.set(0.26, 1.3, 0);
-    this.body.castShadow = true;
-    this.customer.add(this.body, this.arm);
+  constructor(scene: THREE.Scene, assets: Assets) {
+    for (const p of PERSONAS) {
+      const model = assets.standing[p.id].clone();
+      this.models.set(p.id, model);
+      this.customer.add(model);
+    }
+    this.showCustomer(this.persona.id);
 
     const glow = (color: number, opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false });
     this.marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.55), new THREE.MeshBasicMaterial({ color: 0xffb020, fog: false }));
@@ -74,6 +72,11 @@ export class Fares {
     this.spawnCustomer(from);
   }
 
+  showCustomer(id: PersonaId) {
+    for (const [k, model] of this.models) model.visible = k === id;
+    this.arm = this.models.get(id)!.getObjectByName('ArmR')!;
+  }
+
   say(text: string, time = 2.6) {
     this.toast = text;
     this.toastTime = time;
@@ -82,10 +85,6 @@ export class Fares {
   talk(lines: string[], time = 3.2) {
     this.speech = pick(lines);
     this.speechTime = time;
-  }
-
-  private showCustomer(index: number) {
-    this.body.geometry = this.looks[index];
   }
 
   onNearMiss() {
@@ -110,7 +109,7 @@ export class Fares {
     const prev = PERSONAS.indexOf(this.persona);
     const index = (prev + 1 + Math.floor(Math.random() * (PERSONAS.length - 1))) % PERSONAS.length;
     this.persona = PERSONAS[index];
-    this.showCustomer(index);
+    this.showCustomer(this.persona.id);
     this.customer.position.copy(this.pickup.pos);
     this.customer.rotation.y = this.pickup.facing;
     this.customer.visible = true;
@@ -144,7 +143,7 @@ export class Fares {
     this.hintCooldown = Math.max(0, this.hintCooldown - dt);
     this.marker.rotation.y += dt * 2.5;
     this.marker.position.y = 3 + Math.sin(this.clock * 3) * 0.25;
-    this.arm.rotation.z = -0.45 + Math.sin(this.clock * 9) * 0.4;
+    this.arm.rotation.z = -2.5 + Math.sin(this.clock * 9) * 0.35;
     this.ring.scale.setScalar(1 + Math.sin(this.clock * 4) * 0.04);
     const slow = Math.abs(bike.speed) < STOP_SPEED;
 

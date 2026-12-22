@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { Boxes, pedestrian } from './mesh';
+import { Boxes } from './mesh';
+import type { Assets } from './assets';
 
 export const CELL = 48;
 export const ROAD = 12;
@@ -81,7 +82,7 @@ export function addSolid(x: number, z: number, r: number) {
   if (bi >= 0 && bj >= 0 && bi < GRID && bj < GRID) solids[bi * GRID + bj].push({ x, z, r });
 }
 
-export function buildCity(scene: THREE.Scene) {
+export function buildCity(scene: THREE.Scene, assets: Assets) {
   const rng = makeRng(7);
   const pick = <T,>(a: T[]) => a[Math.floor(rng() * a.length)];
 
@@ -168,7 +169,7 @@ export function buildCity(scene: THREE.Scene) {
     }
   }
 
-  decorate(scene, rng);
+  decorate(scene, rng, assets);
   walks.build(scene);
   houses.build(scene, true);
   trim.build(scene);
@@ -181,12 +182,12 @@ export function buildCity(scene: THREE.Scene) {
 const STALL_COLORS = [0xd8433b, 0x1d5fa8, 0x2a9d58, 0xf2c230];
 const SHIRTS = [0xffffff, 0xf2a9b8, 0x9cc3e6, 0xf4d47c, 0xb9dfa6, 0xe9b7d8, 0xd0d0d0];
 
-function decorate(scene: THREE.Scene, rng: () => number) {
+function decorate(scene: THREE.Scene, rng: () => number, assets: Assets) {
   const poles = new Boxes();
   const wires = new Boxes();
   const lanterns = new Boxes();
   const stalls = new Boxes();
-  const peds: Boxes[] = [new Boxes(), new Boxes()];
+  const peds = assets.pedestrians.map(() => new Boxes());
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
   const sag = (from: THREE.Vector3, to: THREE.Vector3, drop: number) => {
@@ -244,7 +245,7 @@ function decorate(scene: THREE.Scene, rng: () => number) {
         }
         for (let k = 0; k < 2; k++) {
           at(LOT + 0.6 + rng() * 2, (rng() - 0.5) * LOT * 1.8, 0.2, a);
-          peds[rng() < 0.4 ? 1 : 0].add(a.x, a.y, a.z, 1, 1, 1, SHIRTS[Math.floor(rng() * SHIRTS.length)], rng() * Math.PI * 2);
+          peds[Math.floor(rng() * peds.length)].add(a.x, a.y, a.z, 1, 1, 1, SHIRTS[Math.floor(rng() * SHIRTS.length)], rng() * Math.PI * 2);
         }
       }
     }
@@ -254,6 +255,5 @@ function decorate(scene: THREE.Scene, rng: () => number) {
   lanterns.build(scene, false, new THREE.MeshStandardMaterial({ emissive: 0x9a140c, roughness: 0.5 }), new THREE.SphereGeometry(0.5, 10, 8).translate(0, 0.5, 0));
   stalls.build(scene, true);
   const pedMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
-  peds[0].build(scene, true, pedMat, pedestrian(0xffffff, false));
-  peds[1].build(scene, true, pedMat, pedestrian(0xffffff, true));
+  peds.forEach((p, i) => p.build(scene, true, pedMat, assets.pedestrians[i]));
 }

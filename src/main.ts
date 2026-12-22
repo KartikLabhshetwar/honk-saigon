@@ -7,6 +7,7 @@ import { Fares, vnd } from './fares';
 import { Hud } from './hud';
 import { Sfx } from './audio';
 import { LEVELS, loadProgress, saveProgress, starsFor } from './levels';
+import { loadAssets } from './assets';
 
 type State = 'menu' | 'intro' | 'countdown' | 'play' | 'pause' | 'result';
 
@@ -36,11 +37,12 @@ sun.shadow.mapSize.setScalar(coarse ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 260 });
 scene.add(hemi, sun, sun.target);
 
-const city = buildCity(scene);
+const assets = await loadAssets();
+const city = buildCity(scene, assets);
 const input = new Input();
-const bike = new Bike(scene);
-const traffic = new Traffic(scene, Math.max(...LEVELS.map((l) => l.traffic)), Math.max(...LEVELS.map((l) => l.cyclos)));
-const fares = new Fares(scene);
+const bike = new Bike(scene, assets);
+const traffic = new Traffic(scene, Math.max(...LEVELS.map((l) => l.traffic)), Math.max(...LEVELS.map((l) => l.cyclos)), assets);
+const fares = new Fares(scene, assets);
 const sfx = new Sfx();
 const hud = new Hud(root, onAction);
 
