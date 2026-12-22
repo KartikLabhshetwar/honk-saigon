@@ -12,4 +12,4 @@ The whole game is one page at https://honksaigon.fun/. Request it with `Accept: 
 ## Optional
 
 - [Source code](https://github.com/KartikLabhshetwar/honk-saigon): Vite, TypeScript and Three.js source, Apache-2.0 license
-- [Credits](https://github.com/KartikLabhshetwar/honk-saigon/blob/main/CREDITS.md): authors and licenses for music, sound and UI components
+- [Credits](https://raw.githubusercontent.com/KartikLabhshetwar/honk-saigon/main/CREDITS.md): authors and licenses for music, sound and UI components
