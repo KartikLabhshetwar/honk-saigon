@@ -27,9 +27,16 @@ The game plays in landscape or portrait on phones. Touch controls with icons and
 - Reach the goal to clear a level and unlock the next one. 1.5x the goal earns 2 stars, 2x earns 3 stars. Progress and best scores are saved in `localStorage`.
 - A 3D chevron floats ahead of your bike and points at the target: orange for the next customer, green for the drop-off. When the target is off screen, a pin on the screen edge points at it with the distance. Stop inside the orange ring to pick up, then follow the green arrow, mini-map and beacon and stop inside the green ring.
 - The meter grows with distance. Arrive early for a bigger tip. Crashes cut the tip and break your combo; clean rides in a row raise the combo multiplier.
-- Pass close to traffic at speed for Near Miss cash.
+- Pass close to traffic at speed for Near Miss cash. Near misses within about 2 seconds chain up to x5 into a pot that pays out when the chain ends; a crash loses the pot.
+- Early drop-offs add 5 to 15 seconds to the shift clock.
 - Riders you crash into swerve out of your way and drive on, so even a pile-up never leaves you stuck. The crash still costs you the tip.
 - Six regular customers, each with a face, a personality and their own lines: Aunty Lan the street-food vendor, Minh the late student, Mr. Hoang the office manager, Grandma Tu, Priya the backpacker from Pune and Chef Bao with a pot of pho. Thrill seekers tip more for near misses and honks; nervous riders hate them.
+- Contacts book: each regular has a 5-chapter story told one chapter per ride, sometimes calls you for a ride with a bigger tip, and gives a perk once you reach their top stage.
+- Some rides come with a twist: Rush (half the time, double tip), Fragile (a crash ruins the tip) or Two stops. Levels also have street events: a flooded street in Monsoon Hour, a police checkpoint at Neon Night and a lion dance on Festival Eve.
+- Each level has three challenges. The result screen shows how close you were to the next star, and during play the HUD shows your pace against your best run.
+- Night Shift: an endless mode unlocked by clearing Festival Eve. Traffic and impatience keep rising; beat your best.
+- Daily Shift: one seeded shift per day, the same for every player. Your first run counts, retries are practice, and a Share button copies your result and streak.
+- Garage: every shift's earnings go into savings. Spend them on a louder horn, rain tires, a comfy seat, a tuned engine and paint colours.
 
 ## Music and sound
 
