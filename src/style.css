@@ -1,0 +1,15 @@
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #1b1410;
+  font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  color: #fff8ec;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+canvas {
+  display: block;
+}
