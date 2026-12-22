@@ -2,8 +2,6 @@
 
 **Play it now: https://honksaigon.fun**
 
-Mirror: https://honk-saigon.kartik-labhshetwar.workers.dev. `www.honksaigon.fun` redirects to `honksaigon.fun`.
-
 A browser arcade game about driving a motorbike taxi (called a "xe om" in Vietnam) through rush-hour Saigon. Pick up customers waving from the sidewalk, weave through swarms of scooters and cyclos, and drop them off before their patience runs out. Clear five shifts across a day and night in the city, earning as much Vietnamese dong (VND) as you can. Money is shown as "12,000 VND"; 1,000 VND is roughly 3 Indian rupees.
 
 The city is procedural. Characters and bikes are modelled in Blender by a script in `tools/blender/` and exported as glTF; portraits are rendered by the same script. All sound and music come from the Web Audio API.
@@ -74,4 +72,4 @@ Cloudflare Pages also works: build command `npm run build`, output directory `di
 
 ## License
 
-Apache-2.0. Copyright 2026 Kartik Labhshetwar ([X @code_kartik](https://x.com/code_kartik), [GitHub @KartikLabhshetwar](https://github.com/KartikLabhshetwar)).
+Apache-2.0. Copyright 2026 Kartik Labhshetwar ([X @code_kartik](https://x.com/code_kartik)
