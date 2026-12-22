@@ -1,0 +1,20 @@
+{
+  "name": "honk-saigon",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "deploy": "npm run build && npx wrangler deploy"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "typescript": "~7.1.2",
+    "vite": "^8.4.5"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  }
+}
