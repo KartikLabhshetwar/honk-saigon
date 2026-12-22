@@ -1,12 +1,13 @@
 import * as THREE from 'three/webgpu';
 import type { Assets } from './assets';
-import { PERSONAS, type PersonaId } from './personas';
+import { MOODS, PERSONAS, type Mood, type PersonaId } from './personas';
 
 interface Rig {
   root: THREE.Object3D;
   arm: THREE.Object3D;
   armX: number;
   armZ: number;
+  faces: THREE.Object3D[];
 }
 
 export function turn(obj: THREE.Object3D, target: number, k: number) {
@@ -18,12 +19,14 @@ export class Figure {
   group = new THREE.Group();
   private rigs = new Map<PersonaId, Rig>();
   private rig!: Rig;
+  private mood: Mood = 'neutral';
 
   constructor(assets: Assets) {
     for (const p of PERSONAS) {
       const root = assets.standing[p.id].clone();
       const arm = root.getObjectByName('ArmR')!;
-      this.rigs.set(p.id, { root, arm, armX: arm.rotation.x, armZ: arm.rotation.z });
+      const faces = MOODS.map((m) => root.getObjectByName(`Face_${m}`)!);
+      this.rigs.set(p.id, { root, arm, armX: arm.rotation.x, armZ: arm.rotation.z, faces });
       this.group.add(root);
     }
     this.show(PERSONAS[0].id);
@@ -32,6 +35,13 @@ export class Figure {
   show(id: PersonaId) {
     for (const [k, rig] of this.rigs) rig.root.visible = k === id;
     this.rig = this.rigs.get(id)!;
+    this.setMood(this.mood, true);
+  }
+
+  setMood(mood: Mood, force = false) {
+    if (mood === this.mood && !force) return;
+    this.mood = mood;
+    this.rig.faces.forEach((f, i) => (f.visible = MOODS[i] === mood));
   }
 
   /** Poses the visible figure: wave, walk and fidget blend from 0 to 1, hop raises the arm for balance. */

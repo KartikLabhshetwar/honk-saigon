@@ -262,6 +262,7 @@ export class Fares {
 
   private startLeaving(bike: Bike, toward: THREE.Vector3 | null, happy: boolean) {
     this.leaver.show(this.persona.id);
+    this.leaver.setMood(happy ? 'happy' : 'angry');
     this.leaver.group.visible = true;
     this.leave = LEAVE_T;
     this.leaveWave = happy;
@@ -437,6 +438,8 @@ export class Fares {
     this.moodTime = Math.max(0, this.moodTime - dt);
     const angryWait = this.phase === 'waiting' && this.agitation > 0.75;
     this.mood = this.moodTime > 0 ? this.moodHeld : angryWait ? 'angry' : 'neutral';
+    this.figure.setMood(this.speaker === this.persona || this.moodTime === 0 ? this.mood : angryWait ? 'angry' : 'neutral');
+    bike.setMood(this.mood);
     if (this.pendingThought && this.toastTime <= 0 && dt > 0) {
       this.say(`${DRIVER.name}: ${this.pendingThought}`, 3);
       this.pendingThought = '';

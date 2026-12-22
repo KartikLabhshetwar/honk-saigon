@@ -8,6 +8,7 @@ export interface Assets {
   bike: THREE.Object3D;
   driver: THREE.Object3D;
   seated: Record<PersonaId, THREE.Object3D>;
+  pillionClips: { cheer: THREE.AnimationClip; hug: THREE.AnimationClip };
   standing: Record<PersonaId, THREE.Object3D>;
   scooter: THREE.BufferGeometry;
   riders: THREE.BufferGeometry[];
@@ -19,7 +20,9 @@ const RIDERS = 3;
 const PEDESTRIANS = 4;
 const loader = new GLTFLoader();
 const material = vertexMat();
-const load = (name: string) => loader.loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb`).then((gltf) => gltf.scene);
+const loadGltf = (name: string) => loader.loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb`);
+const load = (name: string) => loadGltf(name).then((gltf) => gltf.scene);
+const CLIP_FPS = 24;
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
 function flatten(root: THREE.Object3D) {
@@ -64,10 +67,12 @@ export async function loadAssets(): Promise<Assets> {
     load('driver').then(template),
     load('scooter').then(flatten),
     load('cyclo').then(flatten),
-    Promise.all(PERSONAS.map((p) => load(`seated_${p.id}`).then(template))),
+    Promise.all(PERSONAS.map((p) => loadGltf(`seated_${p.id}`))),
     Promise.all(PERSONAS.map((p) => load(`person_${p.id}`).then(template))),
     Promise.all(range(RIDERS).map((i) => load(`rider_${i}`).then(flatten))),
     Promise.all(range(PEDESTRIANS).map((i) => load(`ped_${i}`).then(flatten))),
   ]);
-  return { bike, driver, scooter, cyclo, riders, pedestrians, seated: byPersona(seated), standing: byPersona(standing) };
+  const keys = seated[0].animations[0];
+  const pillionClips = { cheer: THREE.AnimationUtils.subclip(keys, 'Cheer', 0, 24, CLIP_FPS), hug: THREE.AnimationUtils.subclip(keys, 'Hug', 30, 54, CLIP_FPS) };
+  return { bike, driver, scooter, cyclo, riders, pedestrians, pillionClips, seated: byPersona(seated.map((g) => template(g.scene))), standing: byPersona(standing) };
 }
