@@ -1,5 +1,7 @@
 # Honk Saigon
 
+**Play it now: https://honk-saigon.kartik-labhshetwar.workers.dev**
+
 A browser arcade game about driving a xe ôm (Vietnamese motorbike taxi) through rush-hour Saigon. Pick up customers waving from the sidewalk, weave through swarms of scooters and cyclos, and drop them off before their patience runs out. Clear five shifts across a day and night in the city, earning as many đồng as you can.
 
 The city is procedural. Characters and bikes are modelled in Blender by a script in `tools/blender/` and exported as glTF; portraits are rendered by the same script. All sound and music come from the Web Audio API.
