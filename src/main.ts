@@ -6,7 +6,7 @@ import { Traffic } from './traffic';
 import { Fares, vnd } from './fares';
 import { Hud } from './hud';
 import { Sfx } from './audio';
-import { LEVELS, loadProgress, saveProgress, starsFor } from './levels';
+import { LEVELS, NIGHT_INDEX, NIGHT_SHIFT, loadNightBest, loadProgress, nightRamp, saveNightBest, saveProgress, starsFor, timeBonus } from './levels';
 import { loadAssets } from './assets';
 import { NavArrow } from './nav';
 
@@ -82,10 +82,14 @@ let raining = false;
 let orbit = 0;
 let progress = loadProgress();
 let lastMood = 'neutral' as typeof fares.mood;
+let endless = false;
+let nightBest = loadNightBest();
+let rampTraffic = 0;
 
 function applyLevel(i: number) {
-  levelIndex = THREE.MathUtils.clamp(i, 0, LEVELS.length - 1);
-  level = LEVELS[levelIndex];
+  endless = i === NIGHT_INDEX;
+  levelIndex = endless ? i : THREE.MathUtils.clamp(i, 0, LEVELS.length - 1);
+  level = endless ? NIGHT_SHIFT : LEVELS[levelIndex];
   dry.setHex(level.sky);
   wetSky.setHex(level.wetSky);
   sun.color.setHex(level.sun);
@@ -96,7 +100,9 @@ function applyLevel(i: number) {
   bike.setHeadlight(level.night);
   city.setNight(level.night);
   traffic.setDensity(level.traffic, level.cyclos, bike);
-  hud.setLevelName(`Level ${levelIndex + 1}`);
+  hud.setLevelName(endless ? level.name : `Level ${levelIndex + 1}`);
+  hud.setEndless(endless);
+  rampTraffic = level.traffic;
   wet = level.rain && level.rain[0] < 1 ? 1 : 0;
 }
 
@@ -126,7 +132,8 @@ function showIntro(i: number) {
   hud.showHud(false);
   setTouch(false);
   sfx.setEngine(0, false);
-  hud.intro(levelIndex, progress.best[levelIndex] ?? 0);
+  if (endless) hud.nightIntro(nightBest);
+  else hud.intro(levelIndex, progress.best[levelIndex] ?? 0);
 }
 
 function ride() {
@@ -171,6 +178,15 @@ function finish() {
   sfx.setEngine(0, false);
   sfx.setRain(false);
   sfx.setAmbience(false, false);
+  if (endless) {
+    const record = fares.cash > nightBest;
+    nightBest = Math.max(nightBest, fares.cash);
+    saveNightBest(nightBest);
+    if (record) sfx.levelComplete();
+    else sfx.levelFail();
+    hud.nightResult(fares.cash, fares.rides, nightBest, record);
+    return;
+  }
   const earned = starsFor(fares.cash, level.goal);
   const prevBest = progress.best[levelIndex] ?? 0;
   const record = fares.cash > prevBest;
@@ -243,7 +259,7 @@ function hudState() {
   const riding = fares.phase === 'riding';
   return {
     cash: fares.cash,
-    goalCash: level.goal,
+    goalCash: endless ? nightBest : level.goal,
     clock,
     goal: riding ? `Take ${fares.name} to ${fares.place}` : `Pick up ${fares.name}`,
     dist: rel.length(),
@@ -322,7 +338,14 @@ function play(dt: number) {
       }
     }
   }
-  if (ev === 'drop') sfx.coin();
+  if (ev === 'drop') {
+    sfx.coin();
+    const bonus = timeBonus(fares.rideLeft / fares.rideLimit, endless ? 2 : 1);
+    if (bonus > 0) {
+      clock += bonus;
+      hud.timeBonus(bonus);
+    }
+  }
   if (ev === 'fail') sfx.chime(false);
   sfx.setEngine(bike.speed, true);
   if (fares.mood !== lastMood) {
@@ -331,6 +354,14 @@ function play(dt: number) {
   }
   clock -= dt;
   elapsed += dt;
+  if (endless) {
+    const ramp = nightRamp(elapsed);
+    fares.patience = ramp.patience;
+    if (ramp.traffic !== rampTraffic) {
+      rampTraffic = ramp.traffic;
+      traffic.setDensity(ramp.traffic, ramp.cyclos, bike, true);
+    }
+  }
   if (clock <= 0) {
     clock = 0;
     finish();
@@ -410,6 +441,9 @@ if (import.meta.env.DEV) {
       camera,
       renderer,
       setClock: (s: number) => (clock = s),
+      get clock() {
+        return clock;
+      },
       resetProgress: () => {
         progress = { unlocked: 0, stars: [], best: [] };
         saveProgress(progress);
