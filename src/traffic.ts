@@ -161,13 +161,13 @@ export class Traffic {
     v.nudge = 2.6;
   }
 
-  honk(bike: Bike) {
+  honk(bike: Bike, radius = 18) {
     const f = bike.forward(new THREE.Vector3());
     let n = 0;
     for (const v of this.list) {
       const ox = v.p.x - bike.pos.x;
       const oz = v.p.z - bike.pos.z;
-      if (Math.hypot(ox, oz) < 18 && ox * f.x + oz * f.z > -2) {
+      if (Math.hypot(ox, oz) < radius && ox * f.x + oz * f.z > -2) {
         v.nudge = 2.6;
         n++;
       }

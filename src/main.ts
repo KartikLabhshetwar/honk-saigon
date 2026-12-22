@@ -9,6 +9,7 @@ import { Sfx } from './audio';
 import { LEVELS, loadProgress, saveProgress, starsFor } from './levels';
 import { loadAssets } from './assets';
 import { NavArrow } from './nav';
+import { bank, buyUpgrade, choosePaint, loadGarage, paintColor, perks, saveGarage, type UpgradeId } from './garage';
 
 type State = 'menu' | 'intro' | 'countdown' | 'play' | 'pause' | 'result';
 
@@ -81,6 +82,8 @@ let wet = 0;
 let raining = false;
 let orbit = 0;
 let progress = loadProgress();
+const garage = loadGarage();
+let perk = perks(garage);
 let lastMood = 'neutral' as typeof fares.mood;
 
 function applyLevel(i: number) {
@@ -91,6 +94,10 @@ function applyLevel(i: number) {
   sun.color.setHex(level.sun);
   hemi.color.setHex(level.hemi);
   bike.reset(SPAWN, 0);
+  perk = perks(garage);
+  bike.accelMul = perk.accel;
+  bike.topMul = perk.topSpeed;
+  bike.setPaint(paintColor(garage));
   fares.hideMarkers();
   navArrow.hide();
   bike.setHeadlight(level.night);
@@ -117,7 +124,7 @@ function showMenu() {
   sfx.setAmbience(false, false);
   sfx.playMusic('menu');
   hud.countdown('');
-  hud.menu(progress, sfx.muted);
+  hud.menu(progress, sfx.muted, garage.savings);
 }
 
 function showIntro(i: number) {
@@ -132,7 +139,7 @@ function showIntro(i: number) {
 function ride() {
   applyLevel(levelIndex);
   bike.updateCamera(camera, 0, true);
-  fares.reset(bike.pos, level.patience);
+  fares.reset(bike.pos, level.patience * perk.patience);
   clock = level.time;
   elapsed = 0;
   countT = 3;
@@ -178,9 +185,11 @@ function finish() {
   progress.stars[levelIndex] = Math.max(progress.stars[levelIndex] ?? 0, earned);
   if (earned > 0) progress.unlocked = Math.min(LEVELS.length - 1, Math.max(progress.unlocked, levelIndex + 1));
   saveProgress(progress);
+  const banked = bank(garage, fares.cash);
+  saveGarage(garage);
   if (earned > 0) sfx.levelComplete();
   else sfx.levelFail();
-  hud.result(levelIndex, fares.cash, fares.rides, earned, progress.best[levelIndex], record && earned > 0);
+  hud.result(levelIndex, fares.cash, fares.rides, earned, progress.best[levelIndex], record && earned > 0, banked, garage.savings);
 }
 
 function onAction(action: string, arg?: string) {
@@ -192,6 +201,16 @@ function onAction(action: string, arg?: string) {
     hud.levels(progress);
   } else if (action === 'howto') hud.howto();
   else if (action === 'credits') hud.credits();
+  else if (action === 'garage' || action === 'upgrade' || action === 'paint') {
+    const bought = action === 'upgrade' ? buyUpgrade(garage, arg as UpgradeId) : action === 'paint' ? choosePaint(garage, arg!) : false;
+    if (bought) {
+      saveGarage(garage);
+      sfx.coin();
+      bike.setPaint(paintColor(garage));
+    }
+    state = 'menu';
+    hud.garage(garage);
+  }
   else if (action === 'back' || action === 'menu') showMenu();
   else if (action === 'ride' || action === 'retry' || action === 'restart') ride();
   else if (action === 'next') showIntro(levelIndex + 1);
@@ -200,7 +219,7 @@ function onAction(action: string, arg?: string) {
   else if (action === 'mute') {
     sfx.setMuted(!sfx.muted);
     if (state === 'pause') hud.pause(sfx.muted);
-    else hud.menu(progress, sfx.muted);
+    else hud.menu(progress, sfx.muted, garage.savings);
   }
 }
 
@@ -289,7 +308,7 @@ function weather(dt: number) {
 }
 
 function play(dt: number) {
-  let crashed = bike.update(dt, input, 9 - 6.5 * wet);
+  let crashed = bike.update(dt, input, 9 - 6.5 * wet * perk.wetLoss);
   traffic.update(dt, bike);
   const hit = traffic.collide(bike);
   crashed = hit.crashed || crashed;
@@ -305,7 +324,7 @@ function play(dt: number) {
     sfx.nearMiss();
   }
   if (input.takeHonk()) {
-    traffic.honk(bike);
+    traffic.honk(bike, perk.honkRadius);
     fares.onHonk();
     sfx.honk();
   }
@@ -410,6 +429,7 @@ if (import.meta.env.DEV) {
       camera,
       renderer,
       setClock: (s: number) => (clock = s),
+      garage,
       resetProgress: () => {
         progress = { unlocked: 0, stars: [], best: [] };
         saveProgress(progress);

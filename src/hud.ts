@@ -6,6 +6,7 @@ import { Counter } from './ui/counter';
 import { toastIcon, toastKind } from './ui/toast';
 import { bindGooey, gooeyNav } from './ui/gooey';
 import type { NavMark } from './nav';
+import { MAX_TIER, PAINTS, UPGRADES, nextPrice, type Garage } from './garage';
 
 const portrait = (id: string, initials: string, color: number, src = `/portraits/${id}.png`) =>
   `<span class="face" style="--c:#${color.toString(16).padStart(6, '0')}"><i>${initials}</i><img src="${src}" alt="" data-fallback="/portraits/${id}.png" onerror="if(this.dataset.fallback&&!this.src.endsWith(this.dataset.fallback)){this.src=this.dataset.fallback}else{this.remove()}"/></span>`;
@@ -189,7 +190,7 @@ export class Hud {
     this.el.legend.classList.toggle('on', on);
   }
 
-  menu(progress: Progress, muted: boolean) {
+  menu(progress: Progress, muted: boolean, savings: number) {
     const total = progress.stars.reduce((a, b) => a + (b ?? 0), 0);
     const next = Math.min(progress.unlocked, LEVELS.length - 1);
     this.screen(
@@ -200,6 +201,7 @@ export class Hud {
       <div class="buttons">
         <button class="btn primary" data-action="level" data-arg="${next}">${progress.unlocked > 0 ? `Continue: Level ${next + 1}` : 'Start your shift'}</button>
         <button class="btn" data-action="levels">Levels <span class="chip">${total}/${LEVELS.length * 3} ★</span></button>
+        <button class="btn" data-action="garage">Garage <span class="chip">${vnd(savings)}</span></button>
         <button class="btn" data-action="howto">How to play</button>
         <div class="row">
           <button class="btn ghost" data-action="mute">${muted ? ICON.mute : ICON.sound}${muted ? 'Sound off' : 'Sound on'}</button>
@@ -250,6 +252,32 @@ export class Hud {
     bindGooey(this.el.card, 'ctl', (i) => this.el.card.querySelectorAll<HTMLElement>('.cpanel').forEach((p) => (p.hidden = Number(p.dataset.panel) !== i)));
   }
 
+  garage(g: Garage) {
+    const pips = (n: number) => Array.from({ length: MAX_TIER }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
+    const ups = UPGRADES.map((u) => {
+      const price = nextPrice(g, u.id);
+      const can = price !== null && g.savings >= price;
+      return `<div class="gitem"><div><b>${u.name}</b> <span class="pips">${pips(g.tiers[u.id])}</span><br/><span class="dim">${u.blurb}</span></div>
+        <button class="btn${can ? '' : ' off'}" data-action="upgrade" data-arg="${u.id}" ${can ? '' : 'disabled'}>${price === null ? 'Maxed' : vnd(price)}</button></div>`;
+    }).join('');
+    const paints = PAINTS.map((p) => {
+      const owned = g.paints.includes(p.id);
+      const on = g.paint === p.id;
+      const can = owned || g.savings >= p.price;
+      return `<button class="swatch${on ? ' on' : ''}" data-action="paint" data-arg="${p.id}" ${can ? '' : 'disabled'} style="--c:#${p.color.toString(16).padStart(6, '0')}">
+        <i></i><b>${p.name}</b><span class="dim">${on ? 'Equipped' : owned ? 'Owned' : vnd(p.price)}</span></button>`;
+    }).join('');
+    this.screen(
+      'garage',
+      `<div class="kicker">Spend your savings</div><h2>Garage</h2>
+      <div class="facts"><div><small>Savings</small><b>${vnd(g.savings)}</b></div></div>
+      <div class="gitems">${ups}</div>
+      <div class="kicker">Paint</div>
+      <div class="swatches">${paints}</div>
+      <div class="buttons"><button class="btn primary ghost" data-action="back">Back</button></div>`,
+    );
+  }
+
   credits() {
     this.screen(
       'credits',
@@ -291,7 +319,7 @@ export class Hud {
     );
   }
 
-  result(index: number, cash: number, rides: number, earned: number, best: number, record: boolean) {
+  result(index: number, cash: number, rides: number, earned: number, best: number, record: boolean, banked: number, savings: number) {
     const l = LEVELS[index];
     const last = index === LEVELS.length - 1;
     const win = earned > 0;
@@ -306,6 +334,7 @@ export class Hud {
       <div class="bigstars">${[0, 1, 2].map((i) => `<span class="${i < earned ? 'on' : ''}" style="--d:${0.5 + i * 0.25}s">★<i></i></span>`).join('')}</div>
       <div class="total" data-k="total"></div>
       <p>${line}</p>
+      <p class="banked">+${vnd(banked)} banked, savings ${vnd(savings)}</p>
       <div class="buttons">
         ${win && !last ? '<button class="btn primary" data-action="next">Next level</button>' : ''}
         <button class="btn ${win && !last ? '' : 'primary'}" data-action="retry">Retry</button>
