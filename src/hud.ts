@@ -255,7 +255,7 @@ export class Hud {
       'credits',
       `<div class="kicker">Credits</div><h2>Thanks</h2>
       <ul class="credits">
-        <li><b>Game, code, 3D models and portraits</b><br/>Kartik Labhshetwar. Models built in Blender by script.</li>
+        <li><b>Game, code, 3D models and portraits</b><br/>Kartik Labhshetwar. Models built in Blender by script.<br/><a href="https://x.com/code_kartik" target="_blank" rel="noopener">X @code_kartik</a> · <a href="https://github.com/KartikLabhshetwar" target="_blank" rel="noopener">GitHub @KartikLabhshetwar</a></li>
         <li><b>UI components</b><br/>Animated counter, toast icons and gooey switch ported from <a href="https://rareui.com" target="_blank" rel="noopener">Rare UI</a> by Swami Malode.</li>
         <li><b>Engine</b><br/><a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> WebGPU renderer.</li>
         <li><b>Music and sound</b><br/>Every source and license is listed in <a href="https://github.com/KartikLabhshetwar/honk-saigon/blob/main/CREDITS.md" target="_blank" rel="noopener">CREDITS.md</a>.</li>

@@ -8,7 +8,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "check": "node tools/check/pileup.mjs",
-    "deploy": "npm run build && npx wrangler deploy",
+    "deploy": "npm run build && npx wrangler deploy && npx wrangler deploy -c redirect/wrangler.jsonc",
     "assets": "${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender} -b --factory-startup --python tools/blender/build_assets.py"
   },
   "devDependencies": {
