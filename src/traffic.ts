@@ -55,14 +55,15 @@ export class Traffic {
     this.list = this.all;
   }
 
-  setDensity(scooters: number, cyclos: number, bike: Bike) {
+  setDensity(scooters: number, cyclos: number, bike: Bike, keep = false) {
+    const prev = this.list;
     this.list = this.all.filter((v) => v.slot < (v.cyclo ? cyclos : scooters));
     const active = Math.min(scooters, this.scooterBody.instanceMatrix.count);
     this.scooterBody.count = active;
     this.riders.forEach((m, k) => (m.count = Math.max(0, Math.ceil((active - k) / this.riders.length))));
     this.cycloMesh.count = Math.min(cyclos, this.cycloMesh.instanceMatrix.count);
     bike.forward(this.fwd);
-    for (const v of this.list) this.spawn(v, bike.pos, this.fwd, 12);
+    for (const v of this.list) if (!keep || !prev.includes(v)) this.spawn(v, bike.pos, this.fwd, keep ? 60 : 12);
     this.draw();
   }
 

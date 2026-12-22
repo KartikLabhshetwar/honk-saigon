@@ -1,6 +1,6 @@
 import { vnd } from './fares';
 import { CELL, GRID, ORIGIN } from './city';
-import { LEVELS, type Progress } from './levels';
+import { LEVELS, NIGHT_INDEX, NIGHT_SHIFT, loadNightBest, nightUnlocked, type Progress } from './levels';
 import { PERSONAS, type Persona } from './personas';
 import { Counter } from './ui/counter';
 import { toastIcon, toastKind } from './ui/toast';
@@ -72,6 +72,7 @@ const html = `
   </div>
   <div class="pill clock">
     <small data-k="levelname">Shift</small><b data-k="clock">3:00</b>
+    <span class="bonus" data-k="bonus"></span>
   </div>
   <button class="pause" data-action="pause" aria-label="Pause">${ICON.pause}</button>
   <div class="goal">
@@ -142,6 +143,7 @@ export class Hud {
   private lastPersona = '';
   private lastToast = '';
   private cash = new Counter(' VND', 'cash-counter');
+  private endless = false;
 
   constructor(root: HTMLElement, onAction: (action: string, arg?: string) => void) {
     root.insertAdjacentHTML('beforeend', html);
@@ -220,7 +222,15 @@ export class Hud {
         <span class="dim">Goal ${vnd(l.goal)}${progress.best[i] ? `<br/>Best ${vnd(progress.best[i])}` : ''}</span>
       </button>`;
     }).join('');
-    this.screen('levels', `<div class="kicker">Choose your shift</div><h2>Levels</h2><div class="lvls">${cards}</div><div class="buttons"><button class="btn primary ghost" data-action="back">Back</button></div>`);
+    const open = nightUnlocked(progress);
+    const best = loadNightBest();
+    const night = `<button class="lvl night${open ? '' : ' locked'}" data-action="level" data-arg="${NIGHT_INDEX}" ${open ? '' : 'disabled'} style="--i:${NIGHT_INDEX}">
+        <span class="num">∞</span>
+        <span class="lname">${NIGHT_SHIFT.name}</span>
+        <span class="stars">${open ? 'Endless' : 'Locked'}</span>
+        <span class="dim">${open ? (best ? `Best ${vnd(best)}` : 'No goal. Beat your best.') : `Clear ${LEVELS[LEVELS.length - 1].name} to unlock`}</span>
+      </button>`;
+    this.screen('levels', `<div class="kicker">Choose your shift</div><h2>Levels</h2><div class="lvls">${cards}${night}</div><div class="buttons"><button class="btn primary ghost" data-action="back">Back</button></div>`);
   }
 
   howto() {
@@ -232,7 +242,7 @@ export class Hud {
       <ol class="rules">
         <li>Follow the <b class="o">orange arrow</b> to the waving customer and stop inside the orange ring.</li>
         <li>The arrow turns <b class="g">green</b>. Follow it to the green beacon and stop inside the ring.</li>
-        <li>The meter grows with distance. Arrive early for a bigger tip. Crashes cut the tip.</li>
+        <li>The meter grows with distance. Arrive early for a bigger tip and extra shift time. Crashes cut the tip.</li>
         <li>Clean rides in a row build a combo. Pass close to traffic at speed for Near Miss cash.</li>
         <li>Earn the goal before the shift ends to clear the level. Double it for 3 stars.</li>
       </ol>
@@ -272,6 +282,19 @@ export class Hud {
       <h2>${l.name}</h2>
       <p>${l.blurb}</p>
       <div class="facts"><div><small>Goal</small><b>${vnd(l.goal)}</b></div><div><small>Shift</small><b>${clockText(l.time)}</b></div><div><small>Best</small><b>${best ? vnd(best) : '--'}</b></div></div>
+      <p class="tip">Tip: ${l.tip}</p>
+      <div class="buttons"><button class="btn primary" data-action="ride">Ride!</button><button class="btn ghost" data-action="levels">Levels</button></div>`,
+    );
+  }
+
+  nightIntro(best: number) {
+    const l = NIGHT_SHIFT;
+    this.screen(
+      'intro',
+      `<div class="kicker">Endless mode</div>
+      <h2>${l.name}</h2>
+      <p>${l.blurb}</p>
+      <div class="facts"><div><small>Goal</small><b>None</b></div><div><small>Start</small><b>${clockText(l.time)}</b></div><div><small>Best</small><b>${best ? vnd(best) : '--'}</b></div></div>
       <p class="tip">Tip: ${l.tip}</p>
       <div class="buttons"><button class="btn primary" data-action="ride">Ride!</button><button class="btn ghost" data-action="levels">Levels</button></div>`,
     );
@@ -318,6 +341,39 @@ export class Hud {
     setTimeout(() => total.set(cash), 250);
   }
 
+  nightResult(cash: number, rides: number, best: number, record: boolean) {
+    this.screen(
+      `result ${record ? 'win' : 'lose'}`,
+      `<div class="kicker">${NIGHT_SHIFT.name}</div>
+      <h2>${record ? 'New best!' : 'Clock out'}</h2>
+      <div class="total" data-k="total"></div>
+      <p>${rides} ride${rides === 1 ? '' : 's'} done. Best: ${vnd(best)}</p>
+      <div class="buttons">
+        <button class="btn primary" data-action="retry">Ride again</button>
+        <button class="btn" data-action="levels">Levels</button>
+        <button class="btn ghost" data-action="menu">Menu</button>
+      </div>`,
+    );
+    const total = new Counter(' VND', 'total-counter');
+    total.set(0, true);
+    this.el.card.querySelector('.total')!.append(total.el);
+    setTimeout(() => total.set(cash), 250);
+  }
+
+  timeBonus(seconds: number) {
+    this.el.bonus.textContent = `+${seconds}s`;
+    for (const e of [this.el.bonus, this.el.clock]) {
+      e.classList.remove('gain');
+      void e.offsetWidth;
+      e.classList.add('gain');
+      e.addEventListener('animationend', () => e.classList.remove('gain'), { once: true });
+    }
+  }
+
+  setEndless(on: boolean) {
+    this.endless = on;
+  }
+
   countdown(text: string) {
     this.set('count', text);
     this.el.count.classList.remove('pop');
@@ -360,7 +416,8 @@ export class Hud {
     this.cash.set(s.cash);
     this.el.goalbar.style.width = `${Math.min(1, s.cash / s.goalCash) * 100}%`;
     this.el.goalbar.classList.toggle('done', s.cash >= s.goalCash);
-    this.set('goaltext', s.cash >= s.goalCash ? `Goal reached! ${s.cash >= s.goalCash * 2 ? '★★★' : s.cash >= s.goalCash * 1.5 ? '★★' : '★'}` : `Goal ${vnd(s.goalCash)}`);
+    if (this.endless) this.set('goaltext', s.cash > s.goalCash ? 'New best!' : s.goalCash ? `Best ${vnd(s.goalCash)}` : 'Set your first best');
+    else this.set('goaltext', s.cash >= s.goalCash ? `Goal reached! ${s.cash >= s.goalCash * 2 ? '★★★' : s.cash >= s.goalCash * 1.5 ? '★★' : '★'}` : `Goal ${vnd(s.goalCash)}`);
     this.set('clock', clockText(t));
     this.el.clock.classList.toggle('low', t <= 15);
     this.set('goal', s.goal);
