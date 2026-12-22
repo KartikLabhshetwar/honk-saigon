@@ -1,6 +1,8 @@
 # Honk Saigon
 
-**Play it now: https://honk-saigon.kartik-labhshetwar.workers.dev**
+**Play it now: https://honksaigon.fun**
+
+Mirror: https://honk-saigon.kartik-labhshetwar.workers.dev. `www.honksaigon.fun` redirects to `honksaigon.fun`.
 
 A browser arcade game about driving a motorbike taxi (called a "xe om" in Vietnam) through rush-hour Saigon. Pick up customers waving from the sidewalk, weave through swarms of scooters and cyclos, and drop them off before their patience runs out. Clear five shifts across a day and night in the city, earning as much Vietnamese dong (VND) as you can. Money is shown as "12,000 VND"; 1,000 VND is roughly 3 Indian rupees.
 
@@ -28,6 +30,7 @@ The game plays in landscape or portrait on phones. Touch controls with icons and
 - A 3D chevron floats ahead of your bike and points at the target: orange for the next customer, green for the drop-off. When the target is off screen, a pin on the screen edge points at it with the distance. Stop inside the orange ring to pick up, then follow the green arrow, mini-map and beacon and stop inside the green ring.
 - The meter grows with distance. Arrive early for a bigger tip. Crashes cut the tip and break your combo; clean rides in a row raise the combo multiplier.
 - Pass close to traffic at speed for Near Miss cash.
+- Riders you crash into swerve out of your way and drive on, so even a pile-up never leaves you stuck. The crash still costs you the tip.
 - Six regular customers, each with a face, a personality and their own lines: Aunty Lan the street-food vendor, Minh the late student, Mr. Hoang the office manager, Grandma Tu, Priya the backpacker from Pune and Chef Bao with a pot of pho. Thrill seekers tip more for near misses and honks; nervous riders hate them.
 
 ## Music and sound
@@ -46,17 +49,22 @@ npm run dev
 npm run build
 ```
 
-`npm run build` type-checks with `tsc` and writes a static bundle to `dist/`.
+`npm run build` type-checks with `tsc` and writes a static bundle to `dist/`. `npm run check` runs a headless traffic self-check: it boxes the bike in with riders and asserts it can drive out.
 
 ## Deploy to Cloudflare
 
-The game is a static site, so it runs on Cloudflare Workers static assets (`wrangler.jsonc` points at `dist/`):
+The game is a static site, so it runs on Cloudflare Workers static assets:
 
 ```bash
 npm run deploy
 ```
 
-That builds and runs `npx wrangler deploy` (you will be asked to log in to Cloudflare the first time). Cloudflare Pages also works: build command `npm run build`, output directory `dist`.
+That builds and deploys two Workers with Wrangler (you will be asked to log in to Cloudflare the first time):
+
+- `honk-saigon` (`wrangler.jsonc`) serves `dist/` on the `honksaigon.fun` custom domain and on workers.dev.
+- `honk-saigon-www` (`redirect/wrangler.jsonc`) runs on `www.honksaigon.fun` and sends every request to the same path on `https://honksaigon.fun` with a 301.
+
+Cloudflare Pages also works: build command `npm run build`, output directory `dist`.
 
 ## Tech
 
@@ -66,4 +74,4 @@ That builds and runs `npx wrangler deploy` (you will be asked to log in to Cloud
 
 ## License
 
-Apache-2.0. Copyright 2026 Kartik Labhshetwar.
+Apache-2.0. Copyright 2026 Kartik Labhshetwar ([X @code_kartik](https://x.com/code_kartik), [GitHub @KartikLabhshetwar](https://github.com/KartikLabhshetwar)).
