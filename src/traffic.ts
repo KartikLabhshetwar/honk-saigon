@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { GRID, LIMIT, nodePos } from './city';
-import { bx, cyl, model, sph, vertexMat } from './mesh';
+import { vertexMat } from './mesh';
 import type { Bike } from './bike';
+import type { Assets } from './assets';
 
 const DIRS: [number, number][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const BODY_COLORS = [0xd8433b, 0x1d5fa8, 0xf2f2f2, 0x222428, 0xe6a82e, 0x2a9d58, 0xcc5a8a, 0x8fd3e8, 0x9a1f2a];
@@ -20,50 +21,24 @@ interface Vehicle {
   slot: number;
 }
 
-const wheel = (z: number, r = 0.28) => cyl(r, 0.1, 0x1b1b1b, 0, r, z, 0, Math.PI / 2);
-
 export class Traffic {
   list: Vehicle[] = [];
   private scooterBody: THREE.InstancedMesh;
-  private scooterRider: THREE.InstancedMesh;
+  private riders: THREE.InstancedMesh[];
   private cycloMesh: THREE.InstancedMesh;
   private dummy = new THREE.Object3D();
   private wp = new THREE.Vector3();
   private tmp = new THREE.Vector3();
 
-  constructor(scene: THREE.Scene, scooters: number, cyclos: number) {
+  constructor(scene: THREE.Scene, scooters: number, cyclos: number, assets: Assets) {
     const mat = vertexMat();
-    this.scooterBody = new THREE.InstancedMesh(
-      model([wheel(0.58), wheel(-0.58), bx(0.46, 0.62, 0.18, 0xffffff, 0, 0.72, 0.42), bx(0.2, 0.2, 0.9, 0xffffff, 0, 0.5, 0), bx(0.42, 0.34, 0.68, 0xffffff, 0, 0.72, -0.34), bx(0.36, 0.1, 0.74, 0x333333, 0, 0.93, -0.3), bx(0.8, 0.06, 0.06, 0xcccccc, 0, 1.12, 0.48)]),
-      mat,
-      scooters,
-    );
-    this.scooterRider = new THREE.InstancedMesh(
-      model([bx(0.4, 0.2, 0.5, 0x2d3140, 0, 1.03, -0.08), bx(0.46, 0.6, 0.28, 0x6b7a8f, 0, 1.38, -0.22, -0.15), bx(0.1, 0.1, 0.6, 0x6b7a8f, 0.26, 1.34, 0.12, 0.35), bx(0.1, 0.1, 0.6, 0x6b7a8f, -0.26, 1.34, 0.12, 0.35), sph(0.16, 0xc98f62, 0, 1.82, -0.16), sph(0.19, 0xe8e8e8, 0, 1.88, -0.18)]),
-      mat,
-      scooters,
-    );
-    this.cycloMesh = new THREE.InstancedMesh(
-      model([
-        wheel(-0.9, 0.34),
-        cyl(0.3, 0.08, 0x1b1b1b, 0.55, 0.3, 0.55, 0, Math.PI / 2),
-        cyl(0.3, 0.08, 0x1b1b1b, -0.55, 0.3, 0.55, 0, Math.PI / 2),
-        bx(1.0, 0.12, 0.8, 0x1f4f7a, 0, 0.55, 0.55),
-        bx(1.0, 0.6, 0.12, 0x1f4f7a, 0, 0.9, 0.18),
-        bx(1.02, 0.1, 0.9, 0xb8302a, 0, 1.55, 0.5, 0.15),
-        bx(0.1, 0.1, 1.4, 0x9aa0a6, 0, 0.75, -0.35),
-        bx(0.38, 0.55, 0.26, 0xd9d2c0, 0, 1.0, 0.5),
-        sph(0.15, 0xc98f62, 0, 1.4, 0.5),
-        bx(0.4, 0.6, 0.26, 0x4c6b3c, 0, 1.55, -0.85),
-        sph(0.15, 0xc98f62, 0, 2.0, -0.85),
-        cyl(0.4, 0.22, 0xe9d8a1, 0, 2.2, -0.85, 0, 0, 0.02),
-      ]),
-      mat,
-      Math.max(1, cyclos),
-    );
+    this.scooterBody = new THREE.InstancedMesh(assets.scooter, mat, scooters);
+    const n = assets.riders.length;
+    this.riders = assets.riders.map((g, k) => new THREE.InstancedMesh(g, mat, Math.max(1, Math.ceil((scooters - k) / n))));
+    this.cycloMesh = new THREE.InstancedMesh(assets.cyclo, mat, Math.max(1, cyclos));
     const c = new THREE.Color();
     for (let i = 0; i < scooters; i++) this.scooterBody.setColorAt(i, c.setHex(BODY_COLORS[i % BODY_COLORS.length]));
-    for (const m of [this.scooterBody, this.scooterRider, this.cycloMesh]) {
+    for (const m of [this.scooterBody, this.cycloMesh, ...this.riders]) {
       m.castShadow = true;
       m.frustumCulled = false;
       scene.add(m);
@@ -190,9 +165,9 @@ export class Traffic {
       if (v.cyclo) this.cycloMesh.setMatrixAt(v.slot, d.matrix);
       else {
         this.scooterBody.setMatrixAt(v.slot, d.matrix);
-        this.scooterRider.setMatrixAt(v.slot, d.matrix);
+        this.riders[v.slot % this.riders.length].setMatrixAt(Math.floor(v.slot / this.riders.length), d.matrix);
       }
     }
-    for (const m of [this.scooterBody, this.scooterRider, this.cycloMesh]) m.instanceMatrix.needsUpdate = true;
+    for (const m of [this.scooterBody, this.cycloMesh, ...this.riders]) m.instanceMatrix.needsUpdate = true;
   }
 }

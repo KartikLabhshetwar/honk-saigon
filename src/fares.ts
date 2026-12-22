@@ -1,11 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { randomSpot, type Spot } from './city';
-import { bx, model, pedestrian, vertexMat } from './mesh';
 import type { Bike } from './bike';
+import type { Assets } from './assets';
+import { PERSONAS, type PersonaId } from './personas';
 
 const NAMES = ['Chị Lan', 'Anh Minh', 'Bà Tư', 'Cô Hằng', 'Ông Sáu', 'Em Vy', 'Anh Khoa', 'Chị Thảo', 'Chú Bảy', 'Cô Mai'];
 const PLACES = ['the phở stall', 'the flower market', 'the river ferry', 'the bánh mì cart', 'the night market', 'the cà phê corner', 'the pagoda', 'the old post office', 'the fabric market', 'the hẻm noodle shop'];
-const SHIRTS = [0xe07a8f, 0x4f86c6, 0xf2c230, 0x6cc4a1, 0xffffff, 0xb07cc6];
 const BASE_FARE = 12000;
 const PER_METER = 160;
 const MAX_TIP = 25000;
@@ -31,24 +31,23 @@ export class Fares {
   toastTime = 0;
   pickup!: Spot;
   dest!: Spot;
+  persona: PersonaId = PERSONAS[0].id;
   private customer = new THREE.Group();
-  private arm: THREE.Mesh;
-  private looks: THREE.BufferGeometry[];
-  private body: THREE.Mesh;
+  private models = new Map<PersonaId, THREE.Object3D>();
+  private arm!: THREE.Object3D;
   private marker: THREE.Mesh;
   private ring: THREE.Mesh;
   private beacon: THREE.Mesh;
   private clock = 0;
   private hintCooldown = 0;
 
-  constructor(scene: THREE.Scene) {
-    const mat = vertexMat();
-    this.looks = SHIRTS.map((c, i) => pedestrian(c, i % 2 === 0));
-    this.body = new THREE.Mesh(this.looks[0], mat);
-    this.arm = new THREE.Mesh(model([bx(0.1, 0.6, 0.1, 0xc98f62, 0, 0.3, 0)]), mat);
-    this.arm.position.set(0.26, 1.3, 0);
-    this.body.castShadow = true;
-    this.customer.add(this.body, this.arm);
+  constructor(scene: THREE.Scene, assets: Assets) {
+    for (const p of PERSONAS) {
+      const model = assets.standing[p.id].clone();
+      this.models.set(p.id, model);
+      this.customer.add(model);
+    }
+    this.showCustomer(this.persona);
 
     const glow = (color: number, opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false });
     this.marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.55), new THREE.MeshBasicMaterial({ color: 0xffb020, fog: false }));
@@ -65,6 +64,12 @@ export class Fares {
     this.spawnCustomer(from);
   }
 
+  showCustomer(id: PersonaId) {
+    this.persona = id;
+    for (const [k, model] of this.models) model.visible = k === id;
+    this.arm = this.models.get(id)!.getObjectByName('ArmR')!;
+  }
+
   say(text: string, time = 2.6) {
     this.toast = text;
     this.toastTime = time;
@@ -75,7 +80,7 @@ export class Fares {
     while (this.pickup.pos.distanceTo(from) < 50 || this.pickup.pos.distanceTo(from) > 170);
     this.phase = 'waiting';
     this.name = pick(NAMES);
-    this.body.geometry = pick(this.looks);
+    this.showCustomer(pick(PERSONAS).id);
     this.customer.position.copy(this.pickup.pos);
     this.customer.rotation.y = this.pickup.facing;
     this.customer.visible = true;
@@ -102,7 +107,7 @@ export class Fares {
     this.hintCooldown = Math.max(0, this.hintCooldown - dt);
     this.marker.rotation.y += dt * 2.5;
     this.marker.position.y = 3 + Math.sin(this.clock * 3) * 0.25;
-    this.arm.rotation.z = -0.45 + Math.sin(this.clock * 9) * 0.4;
+    this.arm.rotation.z = -2.5 + Math.sin(this.clock * 9) * 0.35;
     this.ring.scale.setScalar(1 + Math.sin(this.clock * 4) * 0.04);
     const slow = Math.abs(bike.speed) < STOP_SPEED;
 
@@ -110,7 +115,7 @@ export class Fares {
       const d = bike.pos.distanceTo(this.pickup.curb);
       if (d < 5.5 && slow) {
         this.phase = 'riding';
-        bike.passenger.visible = true;
+        bike.setPassenger(this.persona);
         this.customer.visible = false;
         do this.dest = randomSpot();
         while (this.dest.curb.distanceTo(this.pickup.curb) < 110 || this.dest.curb.distanceTo(this.pickup.curb) > 280);
@@ -139,7 +144,7 @@ export class Fares {
     this.rideLeft -= dt;
     if (this.rideLeft <= 0) {
       this.combo = 0;
-      bike.passenger.visible = false;
+      bike.setPassenger(null);
       this.say(`Too slow! ${this.name} walked off. No fare`);
       this.spawnCustomer(bike.pos);
       return 'fail';
@@ -150,7 +155,7 @@ export class Fares {
       const tip = Math.round(((this.rideLeft / this.rideLimit) * MAX_TIP * (1 + 0.25 * this.combo) * 0.5 ** this.crashes) / 1000) * 1000;
       this.cash += fare + tip;
       this.rides++;
-      bike.passenger.visible = false;
+      bike.setPassenger(null);
       this.say(`+${vnd(fare)} fare  +${vnd(tip)} tip${this.combo > 1 ? `  (combo x${this.combo})` : ''}`, 3.2);
       this.spawnCustomer(bike.pos);
       return 'drop';

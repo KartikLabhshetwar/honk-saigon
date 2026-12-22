@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "deploy": "npm run build && npx wrangler deploy"
+    "deploy": "npm run build && npx wrangler deploy",
+    "assets": "${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender} -b --factory-startup --python tools/blender/build_assets.py"
   },
   "devDependencies": {
     "@types/three": "^0.188.0",

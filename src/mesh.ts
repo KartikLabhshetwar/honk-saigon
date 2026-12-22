@@ -89,13 +89,3 @@ export function model(parts: Part[]) {
 }
 
 export const vertexMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
-
-export function pedestrian(shirt: THREE.ColorRepresentation, hat: boolean) {
-  return model([
-    bx(0.14, 0.8, 0.16, 0x2b2b38, -0.1, 0.4, 0),
-    bx(0.14, 0.8, 0.16, 0x2b2b38, 0.1, 0.4, 0),
-    bx(0.42, 0.6, 0.24, shirt, 0, 1.1, 0),
-    sph(0.15, 0xc98f62, 0, 1.55, 0),
-    hat ? cone(0.42, 0.28, 0xe9d8a1, 0, 1.78, 0) : sph(0.155, 0x1d1a18, 0, 1.6, -0.02),
-  ]);
-}

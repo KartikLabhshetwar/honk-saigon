@@ -6,6 +6,7 @@ import { Traffic } from './traffic';
 import { Fares } from './fares';
 import { Hud } from './hud';
 import { Sfx } from './audio';
+import { loadAssets } from './assets';
 
 const SHIFT = 180;
 const BEST_KEY = 'honk-saigon-best';
@@ -31,11 +32,12 @@ sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 260 });
 scene.add(sun, sun.target);
 
-buildCity(scene);
+const assets = await loadAssets();
+buildCity(scene, assets);
 const input = new Input();
-const bike = new Bike(scene);
-const traffic = new Traffic(scene, 72, 8);
-const fares = new Fares(scene);
+const bike = new Bike(scene, assets);
+const traffic = new Traffic(scene, 72, 8, assets);
+const fares = new Fares(scene, assets);
 const hud = new Hud(root);
 const sfx = new Sfx();
 
