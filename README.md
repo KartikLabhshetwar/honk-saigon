@@ -32,7 +32,7 @@ The game plays in landscape or portrait on phones. Touch controls with icons and
 
 ## Music and sound
 
-All music is original and generated live with the Web Audio API (pentatonic melodies, plucked zither and bamboo-flute style leads, bass and light drums), one track per mood. No samples or recordings are used, so there is nothing to license.
+Music, sound effects, street ambience and passenger voices are CC0 (public domain) recordings from Freesound: guzheng and string pieces for each mood, lion dance drums for the festival level, a real scooter horn and engine, Saigon-style traffic and rain loops. Passenger reactions are short pitched gibberish grains, different per persona. Files are trimmed, looped and normalised by `tools/audio/build.py`. Every file, author and license is listed in [CREDITS.md](CREDITS.md).
 
 ## UI
 
