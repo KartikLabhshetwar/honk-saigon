@@ -9,6 +9,7 @@ import { Sfx } from './audio';
 import { LEVELS, loadProgress, saveProgress, starsFor } from './levels';
 import { loadAssets } from './assets';
 import { NavArrow } from './nav';
+import { StreetEvents } from './events';
 
 type State = 'menu' | 'intro' | 'countdown' | 'play' | 'pause' | 'result';
 
@@ -47,6 +48,7 @@ const fares = new Fares(scene, assets);
 const sfx = new Sfx();
 const hud = new Hud(root, onAction);
 const navArrow = new NavArrow(scene);
+const events = new StreetEvents(scene);
 const LEGEND_KEY = 'honk-saigon-seen-controls';
 let legendT = 0;
 let firstRide = false;
@@ -93,6 +95,7 @@ function applyLevel(i: number) {
   bike.reset(SPAWN, 0);
   fares.hideMarkers();
   navArrow.hide();
+  events.reset(level.track);
   bike.setHeadlight(level.night);
   city.setNight(level.night);
   traffic.setDensity(level.traffic, level.cyclos, bike);
@@ -109,6 +112,7 @@ function showMenu() {
   state = 'menu';
   fares.hideMarkers();
   navArrow.hide();
+  events.reset('menu');
   bike.setPassenger(null);
   hud.showHud(false);
   setTouch(false);
@@ -245,7 +249,7 @@ function hudState() {
     cash: fares.cash,
     goalCash: level.goal,
     clock,
-    goal: riding ? `Take ${fares.name} to ${fares.place}` : `Pick up ${fares.name}`,
+    goal: riding ? fares.rideGoal : `Pick up ${fares.name}`,
     dist: rel.length(),
     fare: riding ? Math.round(fares.meter / 500) * 500 : null,
     rideFrac: riding ? fares.rideLeft / fares.rideLimit : 0,
@@ -290,6 +294,9 @@ function weather(dt: number) {
 
 function play(dt: number) {
   let crashed = bike.update(dt, input, 9 - 6.5 * wet);
+  const street = events.update(dt, bike, fares, traffic);
+  crashed = street === 'crash' || crashed;
+  if (street === 'fine') sfx.chime(false);
   traffic.update(dt, bike);
   const hit = traffic.collide(bike);
   crashed = hit.crashed || crashed;
@@ -322,6 +329,7 @@ function play(dt: number) {
       }
     }
   }
+  if (ev === 'stop') sfx.chime(true);
   if (ev === 'drop') sfx.coin();
   if (ev === 'fail') sfx.chime(false);
   sfx.setEngine(bike.speed, true);
@@ -406,6 +414,7 @@ if (import.meta.env.DEV) {
       bike,
       traffic,
       fares,
+      events,
       sfx,
       camera,
       renderer,

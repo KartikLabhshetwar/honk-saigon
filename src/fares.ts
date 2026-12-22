@@ -5,6 +5,7 @@ import type { Assets } from './assets';
 import { Figure, turn } from './anim';
 import { Regulars } from './regulars';
 import { DRIVER, PERSONAS, type Mood, type Persona, type PersonaId } from './personas';
+import { CARGO, MODIFIER_TAG, RUSH_TIME, STOP_TIME, modifyTip, rollModifier, type Modifier } from './modifiers';
 
 const PLACES = ['Ben Thanh Market', 'the Opera House', 'Bui Vien Street', 'the Flower Market', 'the River Ferry', 'the Old Post Office', 'the Jade Pagoda', 'the Night Market', 'the Bus Station', 'the Fabric Market', 'the Riverside Park', 'Chinatown'];
 const BASE_FARE = 12000;
@@ -20,10 +21,11 @@ const THOUGHT_GAP = 14;
 const FAST = 14;
 const DAWDLE = 4;
 
-export type FareEvent = 'pickup' | 'drop' | 'fail' | 'slow';
+export type FareEvent = 'pickup' | 'stop' | 'drop' | 'fail' | 'slow';
 
 export const vnd = (n: number) => `${Math.round(n).toLocaleString('en-US')} VND`;
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+const manhattan = (a: THREE.Vector3, b: THREE.Vector3) => Math.abs(a.x - b.x) + Math.abs(a.z - b.z);
 
 export class Fares {
   phase: 'waiting' | 'riding' = 'waiting';
@@ -37,6 +39,9 @@ export class Fares {
   persona: Persona = PERSONAS[0];
   speaker: Persona = PERSONAS[0];
   place = '';
+  modifier: Modifier | null = null;
+  stop: Spot | null = null;
+  stopPlace = '';
   toast = '';
   toastTime = 0;
   speech = '';
@@ -123,6 +128,12 @@ export class Fares {
 
   get memory() {
     return this.regulars.get(this.persona.id);
+  }
+
+  /** HUD goal line for the current ride, tagged with its modifier. */
+  get rideGoal() {
+    const tag = this.modifier ? `${MODIFIER_TAG[this.modifier]} · ` : '';
+    return `${tag}Take ${this.name} to ${this.stop ? `${this.stopPlace}, then ${this.place}` : this.place}`;
   }
 
   /** Portrait URL for whoever is talking (or the current customer), matching their mood. */
@@ -246,7 +257,23 @@ export class Fares {
   }
 
   target() {
-    return this.phase === 'waiting' ? this.pickup.curb : this.dest.curb;
+    return this.phase === 'waiting' ? this.pickup.curb : (this.stop ?? this.dest).curb;
+  }
+
+  private markTarget() {
+    const t = this.target();
+    this.ring.position.set(t.x, 0.05, t.z);
+    this.beacon.position.set(t.x, 0, t.z);
+  }
+
+  private midStop() {
+    for (let i = 0; i < 60; i++) {
+      const s = randomSpot();
+      const a = s.curb.distanceTo(this.pickup.curb);
+      const b = s.curb.distanceTo(this.dest.curb);
+      if (a > 50 && b > 50 && a + b < 380) return s;
+    }
+    return null;
   }
 
   onCrash() {
@@ -255,7 +282,10 @@ export class Fares {
       const p = this.persona;
       this.react(this.crashes > 1 ? p.lines.crashAgain : p.lines.crash, p.temper, true);
       if (!p.speedLover) this.bike?.react('flinch');
-      this.say(this.crashes === 1 ? 'Crash! Tip cut' : 'Another crash! Tip shrinking', 1.8);
+      if (this.modifier === 'fragile') {
+        if (this.crashes === 1) this.queue.push(`My ${CARGO[p.id]}! It is ruined. Forget the tip.`);
+        this.say(`Crash! The ${CARGO[p.id]} is ruined. No tip`, 2.2);
+      } else this.say(this.crashes === 1 ? 'Crash! Tip cut' : 'Another crash! Tip shrinking', 1.8);
     }
     this.think(DRIVER.thoughts.crash);
     this.combo = 0;
@@ -350,8 +380,13 @@ export class Fares {
     do this.dest = randomSpot();
     while (this.dest.curb.distanceTo(this.pickup.curb) < 110 || this.dest.curb.distanceTo(this.pickup.curb) > 280);
     this.place = pick(PLACES);
-    const manhattan = Math.abs(this.dest.curb.x - this.pickup.curb.x) + Math.abs(this.dest.curb.z - this.pickup.curb.z);
-    this.rideLimit = Math.round((manhattan / 8.5 + 12) * p.patience * this.patience);
+    this.modifier = rollModifier();
+    this.stop = this.modifier === 'twoStop' ? this.midStop() : null;
+    if (this.modifier === 'twoStop' && !this.stop) this.modifier = null;
+    this.stopPlace = pick(PLACES.filter((x) => x !== this.place));
+    const route = this.stop ? manhattan(this.pickup.curb, this.stop.curb) + manhattan(this.stop.curb, this.dest.curb) : manhattan(this.pickup.curb, this.dest.curb);
+    const rush = this.modifier === 'rush' ? RUSH_TIME : 1;
+    this.rideLimit = Math.round((route / 8.5 + 12 + (this.stop ? STOP_TIME : 0)) * p.patience * this.patience * rush);
     this.rideLeft = this.rideLimit;
     this.meter = BASE_FARE;
     this.crashes = 0;
@@ -361,19 +396,22 @@ export class Fares {
     this.reactIn = 4;
     this.storyIn = 9 + Math.random() * 3;
     this.story = m.rides + Math.floor(Math.random() * p.lines.stories.length);
-    this.ring.position.set(this.dest.curb.x, 0.05, this.dest.curb.z);
+    this.markTarget();
     (this.ring.material as THREE.MeshBasicMaterial).color.setHex(0x35e0a0);
-    this.beacon.position.set(this.dest.curb.x, 0, this.dest.curb.z);
     this.beacon.visible = true;
     this.queue.length = 0;
     this.talk(p.lines.greet[stage].map((l) => l.replace('{place}', this.place).replace(/^./, (ch) => ch.toUpperCase())), 3.6);
+    if (this.modifier === 'rush') this.queue.push('I am so late. Double tip if you fly!');
+    else if (this.modifier === 'fragile') this.queue.push(`Careful, I have a ${CARGO[p.id]} here. Do not crash!`);
+    else if (this.stop) this.queue.push(`Quick stop at ${this.stopPlace} first, okay?`);
     if (m.lastCrashed) this.queue.push(p.lines.memoryCrash);
     else if (m.lastLate) this.queue.push(p.lines.memoryLate);
     else if (m.rides > 0) this.queue.push(p.lines.memorySmooth);
     this.queueGap = 0.4;
     if (stage > 0 || this.agitation < 0.5) this.setMood(stage > 0 ? 'happy' : 'neutral');
     else this.setMood('angry');
-    this.say(`Ride to ${this.place}`, 2.2);
+    const note = this.modifier === 'rush' ? 'Half the time, double tip' : this.modifier === 'fragile' ? `${CARGO[p.id]} on board, crash and lose the tip` : `${this.stopPlace} first`;
+    this.say(this.modifier ? `${MODIFIER_TAG[this.modifier]}: ${note}. Ride to ${this.place}` : `Ride to ${this.place}`, this.modifier ? 3.4 : 2.2);
   }
 
   private ridingTalk(dt: number, bike: Bike) {
@@ -385,7 +423,7 @@ export class Fares {
       if (p.speedLover) this.thrill = Math.min(0.6, this.thrill + 0.05);
       this.react(p.lines.fast, p.speedLover ? 'happy' : p.temper);
     }
-    const far = bike.pos.distanceTo(this.dest.curb) > 25;
+    const far = bike.pos.distanceTo(this.target()) > 25;
     this.slowTime = sp < DAWDLE && far ? this.slowTime + dt : Math.min(0, this.slowTime + dt);
     if (this.slowTime > 6) {
       this.slowTime = -12;
@@ -492,17 +530,24 @@ export class Fares {
       this.spawnCustomer(bike.pos);
       return 'fail';
     }
-    if (bike.pos.distanceTo(this.dest.curb) < 5.5 && slow && this.board === 0) {
+    if (this.stop && bike.pos.distanceTo(this.stop.curb) < 5.5 && slow && this.board === 0) {
+      this.stop = null;
+      this.markTarget();
+      this.say(`Stop done at ${this.stopPlace}! Now on to ${this.place}`, 2.4);
+      return 'stop';
+    }
+    if (!this.stop && bike.pos.distanceTo(this.dest.curb) < 5.5 && slow && this.board === 0) {
       const fare = Math.round(this.meter / 500) * 500;
       if (this.crashes === 0) this.combo++;
       const p = this.persona;
       const raw = (this.rideLeft / this.rideLimit) * MAX_TIP * p.tip * (1 + 0.25 * this.combo) * p.crashPenalty ** this.crashes * (1 + this.thrill);
-      const tip = Math.max(0, Math.round(raw / 1000) * 1000);
+      const tip = Math.max(0, Math.round(modifyTip(raw, this.modifier, this.crashes) / 1000) * 1000);
+      const extra = this.modifier === 'rush' ? '  Rush x2' : this.modifier === 'fragile' ? (this.crashes ? `  ${CARGO[p.id]} ruined` : '  Fragile bonus') : '';
       this.cash += fare + tip;
       this.rides++;
       this.lastPay = { fare, tip };
       this.finishRide(bike, true);
-      this.say(`+${vnd(fare)} fare  +${vnd(tip)} tip${this.combo > 1 ? `  combo x${this.combo}` : ''}${this.promoted ? `  ${p.name}: ${p.stages[this.stage]}!` : ''}`, 3.2);
+      this.say(`+${vnd(fare)} fare  +${vnd(tip)} tip${extra}${this.combo > 1 ? `  combo x${this.combo}` : ''}${this.promoted ? `  ${p.name}: ${p.stages[this.stage]}!` : ''}`, 3.2);
       this.spawnCustomer(bike.pos);
       return 'drop';
     }
