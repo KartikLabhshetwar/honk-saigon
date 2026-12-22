@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "check": "node tools/check/pileup.mjs",
     "deploy": "npm run build && npx wrangler deploy && npx wrangler deploy -c redirect/wrangler.jsonc",
-    "assets": "${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender} -b --factory-startup --python tools/blender/build_assets.py"
+    "assets": "${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender} -b --factory-startup --python tools/blender/build_assets.py",
+    "test": "node --test 'test/*.test.mjs'"
   },
   "devDependencies": {
     "@types/three": "^0.188.0",

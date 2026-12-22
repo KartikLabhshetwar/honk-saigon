@@ -1,0 +1,74 @@
+/** Serves honksaigon.fun: negotiates HTML or Markdown on the homepage and returns real 404s for unknown paths. */
+const MARKDOWN = 'text/markdown';
+const HTML = 'text/html';
+const OFFERED = [HTML, MARKDOWN];
+
+const NOT_FOUND_MARKDOWN = `# 404 Not Found
+
+There is no page at this address on honksaigon.fun. Honk Saigon is a single-page browser game, so the only page is the homepage.
+
+- Homepage: https://honksaigon.fun/
+- Markdown overview: https://honksaigon.fun/index.md
+- Site summary for AI agents: https://honksaigon.fun/llms.txt
+- Sitemap: https://honksaigon.fun/sitemap.xml
+`;
+
+const NOT_FOUND_HTML = `<!doctype html>
+<html lang="en">
+<head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>Page not found | Honk Saigon</title></head>
+<body>
+<h1>404 Not Found</h1>
+<p>There is no page at this address on honksaigon.fun. Honk Saigon is a single-page browser game.</p>
+<p><a href="/">Play Honk Saigon</a>, read the <a href="/index.md">Markdown overview</a>, the <a href="/llms.txt">llms.txt</a> or the <a href="/sitemap.xml">sitemap</a>.</p>
+</body>
+</html>
+`;
+
+/** Returns the offered media type the Accept header prefers (RFC 9110), HTML when absent, or null when nothing is acceptable. */
+export function negotiate(accept) {
+  if (!accept || !accept.trim()) return HTML;
+  const ranges = accept.split(',').map((part, order) => {
+    const [type, ...params] = part.split(';').map((s) => s.trim().toLowerCase());
+    const q = params.find((p) => p.startsWith('q='));
+    const weight = q ? Number(q.slice(2)) : 1;
+    return { type, q: Number.isFinite(weight) ? weight : 0, order };
+  });
+  const scored = OFFERED.map((offer, rank) => {
+    const [major] = offer.split('/');
+    const match = [offer, `${major}/*`, '*/*']
+      .map((type, i) => ({ range: ranges.find((r) => r.type === type), specificity: 2 - i }))
+      .find((m) => m.range);
+    return match && { offer, q: match.range.q, specificity: match.specificity, order: match.range.order, rank };
+  }).filter((s) => s && s.q > 0);
+  scored.sort((a, b) => b.q - a.q || b.specificity - a.specificity || a.order - b.order || a.rank - b.rank);
+  return scored[0]?.offer ?? null;
+}
+
+function withHeaders(response, headers) {
+  const out = new Response(response.body, response);
+  for (const [name, value] of Object.entries(headers)) out.headers.set(name, value);
+  return out;
+}
+
+function text(body, status, type, method) {
+  return new Response(method === 'HEAD' ? null : body, {
+    status,
+    headers: { 'Content-Type': `${type}; charset=utf-8`, Vary: 'Accept', 'Cache-Control': 'no-store' },
+  });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const type = negotiate(request.headers.get('Accept'));
+    if (url.pathname === '/') {
+      if (!type) return text(`Not Acceptable. Available representations: ${OFFERED.join(', ')}\n`, 406, 'text/plain', request.method);
+      if (type === HTML) return withHeaders(await env.ASSETS.fetch(request), { Vary: 'Accept' });
+      const markdown = await env.ASSETS.fetch(new Request(new URL('/index.md', url), request));
+      return withHeaders(markdown, { 'Content-Type': `${MARKDOWN}; charset=utf-8`, Vary: 'Accept' });
+    }
+    return type === MARKDOWN
+      ? text(NOT_FOUND_MARKDOWN, 404, MARKDOWN, request.method)
+      : text(NOT_FOUND_HTML, 404, HTML, request.method);
+  },
+};

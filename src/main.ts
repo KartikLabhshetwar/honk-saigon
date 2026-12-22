@@ -18,6 +18,7 @@ if (coarse) document.body.classList.add('touch');
 window.addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
 
 const root = document.querySelector<HTMLElement>('#app')!;
+root.replaceChildren();
 const renderer = new THREE.WebGPURenderer({ antialias: !coarse });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, coarse ? 1.5 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);

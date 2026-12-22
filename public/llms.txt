@@ -1,0 +1,15 @@
+# Honk Saigon
+
+> Honk Saigon is a free 3D browser game about driving a motorbike taxi (xe om) through rush-hour Saigon. Players pick up passengers, weave through scooters and cyclos, and earn tips across five levels. It runs in any modern browser with WebGPU or WebGL 2, with keyboard and touch controls.
+
+The whole game is one page at https://honksaigon.fun/. Request it with `Accept: text/markdown` to get a Markdown description instead of the HTML game shell.
+
+## Docs
+
+- [Game overview](https://honksaigon.fun/index.md): what the game is, how to play, levels, controls and passengers
+- [Play the game](https://honksaigon.fun/): the browser game itself (needs JavaScript)
+
+## Optional
+
+- [Source code](https://github.com/KartikLabhshetwar/honk-saigon): Vite, TypeScript and Three.js source, Apache-2.0 license
+- [Credits](https://github.com/KartikLabhshetwar/honk-saigon/blob/main/CREDITS.md): authors and licenses for music, sound and UI components

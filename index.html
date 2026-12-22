@@ -1,9 +1,22 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-WZXMCXQF"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+    </script>
+    <script type="text/javascript">
+      (function(c,l,a,r,i,t,y){
+          c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+          t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+          y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+      })(window, document, "clarity", "script", "zx2kx0g75g");
+    </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Honk Saigon</title>
+    <title>Honk Saigon: Motorbike Taxi Browser Game</title>
     <meta name="description" content="A browser arcade game about driving a motorbike taxi through rush-hour Saigon. Weave through the scooter swarm and get your rider there before their patience runs out." />
     <meta name="theme-color" content="#c0262d" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
@@ -22,6 +35,37 @@
     <meta name="twitter:title" content="Honk Saigon: a Saigon motorbike taxi game" />
     <meta name="twitter:description" content="Weave through the scooter swarm and get your rider there before their patience runs out. Free in your browser." />
     <meta name="twitter:image" content="https://honksaigon.fun/og.png" />
+    <meta name="keywords" content="motorbike taxi game, browser game, xe om" />
+    <link rel="canonical" href="https://honksaigon.fun/" />
+    <link rel="alternate" type="text/markdown" href="/index.md" />
+    <style>
+      @media (scripting: enabled) {
+        #app > .about { display: none; }
+      }
+    </style>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": "Honk Saigon",
+        "alternateName": "Honk Saigon motorbike taxi game",
+        "description": "A free 3D browser game about driving a motorbike taxi (xe om) through rush-hour Saigon. Pick up passengers, weave through scooters and cyclos, and drop riders off before their patience runs out across five levels.",
+        "url": "https://honksaigon.fun/",
+        "image": "https://honksaigon.fun/og.png",
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "Any (web browser)",
+        "gamePlatform": "Web browser",
+        "genre": ["Arcade", "Driving"],
+        "playMode": "SinglePlayer",
+        "inLanguage": "en",
+        "isAccessibleForFree": true,
+        "keywords": "motorbike taxi game, browser game, xe om",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD", "availability": "https://schema.org/InStock" },
+        "author": { "@type": "Person", "name": "Kartik Labhshetwar", "url": "https://x.com/code_kartik" },
+        "license": "https://www.apache.org/licenses/LICENSE-2.0",
+        "sameAs": ["https://github.com/KartikLabhshetwar/honk-saigon"]
+      }
+    </script>
     <script
       defer
       data-website-id="dc_ju837pxjra1ccy"
@@ -30,7 +74,26 @@
     ></script>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <main class="about">
+        <h1>Honk Saigon: a motorbike taxi game</h1>
+        <p>Honk Saigon is a free 3D browser game about driving a motorbike taxi, called a "xe om" in Vietnam, through rush-hour Saigon. Pick up customers waving from the sidewalk, weave through swarms of scooters and cyclos, and drop them off before their patience runs out. Clear five shifts across a day and night in the city and earn as much Vietnamese dong (VND) as you can. The game needs JavaScript and WebGPU or WebGL 2 to play.</p>
+        <h2>How to play</h2>
+        <ul>
+          <li>Stop inside the orange ring to pick up a customer, then follow the green arrow, mini-map and beacon to the drop-off.</li>
+          <li>The meter grows with distance. Arrive early for a bigger tip. Crashes cut the tip and break your combo.</li>
+          <li>Pass close to traffic at speed for Near Miss cash, and honk so nearby scooters move aside.</li>
+          <li>Reach the earnings goal to clear a level. 1.5x the goal earns 2 stars and 2x earns 3 stars.</li>
+        </ul>
+        <h2>Levels</h2>
+        <p>Five levels, each with its own time limit, earnings goal, traffic, weather and music: Morning Commute, Lunch Rush, Monsoon Hour, Neon Night and Festival Eve.</p>
+        <h2>Controls</h2>
+        <p>Keyboard: W or Up to throttle, A and D or Left and Right to steer, S or Down to brake and reverse, H to honk, Esc or P to pause, M to mute. On phones and tablets, touch controls appear automatically.</p>
+        <h2>Passengers</h2>
+        <p>Six regular customers, each with a face, a personality and their own lines: Aunty Lan the street-food vendor, Minh the late student, Mr. Hoang the office manager, Grandma Tu, Priya the backpacker from Pune and Chef Bao with a pot of pho.</p>
+        <p>Made by Kartik Labhshetwar. Source code on <a href="https://github.com/KartikLabhshetwar/honk-saigon">GitHub</a> under the Apache-2.0 license. A Markdown version of this page is at <a href="/index.md">/index.md</a> and a site summary for AI agents is at <a href="/llms.txt">/llms.txt</a>.</p>
+      </main>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

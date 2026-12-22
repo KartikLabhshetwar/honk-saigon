@@ -48,6 +48,7 @@ npm run build
 ```
 
 `npm run build` type-checks with `tsc` and writes a static bundle to `dist/`. `npm run check` runs a headless traffic self-check: it boxes the bike in with riders and asserts it can drive out.
+`npm test` checks the Worker's content negotiation and 404s, the no-JavaScript homepage text, the JSON-LD and the agent files (`llms.txt`, `robots.txt`, `sitemap.xml`).
 
 The logo mark is `public/favicon.svg`. `tools/brand/build.sh` renders the share image (`og.png`), the logo lockup (`logo.png`), the Apple touch icon and `favicon.ico` from it with headless Chrome, `rsvg-convert` and Pillow.
 
@@ -61,7 +62,7 @@ npm run deploy
 
 That builds and deploys two Workers with Wrangler (you will be asked to log in to Cloudflare the first time):
 
-- `honk-saigon` (`wrangler.jsonc`) serves `dist/` on the `honksaigon.fun` custom domain and on workers.dev.
+- `honk-saigon` (`wrangler.jsonc`) serves `dist/` on the `honksaigon.fun` custom domain and on workers.dev. Its Worker (`worker/index.js`) runs first on `/`: a request with `Accept: text/markdown` gets `public/index.md` as `text/markdown`, everything else gets the game. Unknown paths return a real 404, in Markdown for agents that ask for it.
 - `honk-saigon-www` (`redirect/wrangler.jsonc`) runs on `www.honksaigon.fun` and sends every request to the same path on `https://honksaigon.fun` with a 301.
 
 Cloudflare Pages also works: build command `npm run build`, output directory `dist`.
