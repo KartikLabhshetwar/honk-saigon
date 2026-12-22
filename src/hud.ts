@@ -7,6 +7,7 @@ import { toastIcon, toastKind } from './ui/toast';
 import { bindGooey, gooeyNav } from './ui/gooey';
 import type { NavMark } from './nav';
 import { CHAIN_COMBO_AT } from './chain';
+import { CHALLENGES, doneCount, isDone, nextStar, type Goals, type Run } from './goals';
 
 const portrait = (id: string, initials: string, color: number, src = `/portraits/${id}.png`) =>
   `<span class="face" style="--c:#${color.toString(16).padStart(6, '0')}"><i>${initials}</i><img src="${src}" alt="" data-fallback="/portraits/${id}.png" onerror="if(this.dataset.fallback&&!this.src.endsWith(this.dataset.fallback)){this.src=this.dataset.fallback}else{this.remove()}"/></span>`;
@@ -70,6 +71,7 @@ const html = `
     <small>Earnings</small><b data-k="cash"></b>
     <div class="goalbar"><i data-k="goalbar"></i></div>
     <small class="goaltext" data-k="goaltext"></small>
+    <small class="pace" data-k="pace"></small>
   </div>
   <div class="pill clock">
     <small data-k="levelname">Shift</small><b data-k="clock">3:00</b>
@@ -139,6 +141,15 @@ export interface HudState {
 const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
 const clockText = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const isTouch = () => document.body.classList.contains('touch');
+const challengeList = (level: number, goals: Goals, run?: Run) =>
+  `<ul class="challenges">${CHALLENGES[level]
+    .map((c, i) => {
+      const done = isDone(goals, level, i);
+      const fresh = run?.isNew(i);
+      const mark = fresh ? 'New!' : done ? '✓' : run ? `${Math.min(c.value(run.stats), c.target)}/${c.target}` : '';
+      return `<li class="${done ? 'done' : ''}${fresh ? ' new' : ''}"><span>${c.text}</span><b>${mark}</b></li>`;
+    })
+    .join('')}</ul>`;
 
 export class Hud {
   private el: Record<string, HTMLElement> = {};
@@ -215,7 +226,7 @@ export class Hud {
     );
   }
 
-  levels(progress: Progress) {
+  levels(progress: Progress, goals: Goals) {
     const cards = LEVELS.map((l, i) => {
       const locked = i > progress.unlocked;
       return `<button class="lvl${locked ? ' locked' : ''}" data-action="level" data-arg="${i}" ${locked ? 'disabled' : ''} style="--i:${i}">
@@ -223,6 +234,7 @@ export class Hud {
         <span class="lname">${l.name}</span>
         <span class="stars">${locked ? 'Locked' : stars(progress.stars[i] ?? 0)}</span>
         <span class="dim">Goal ${vnd(l.goal)}${progress.best[i] ? `<br/>Best ${vnd(progress.best[i])}` : ''}</span>
+        ${locked ? '' : `<span class="chip">${doneCount(goals, i)}/${CHALLENGES[i].length} challenges</span>`}
       </button>`;
     }).join('');
     const open = nightUnlocked(progress);
@@ -277,7 +289,7 @@ export class Hud {
     );
   }
 
-  intro(index: number, best: number) {
+  intro(index: number, best: number, goals: Goals) {
     const l = LEVELS[index];
     this.screen(
       'intro',
@@ -286,6 +298,8 @@ export class Hud {
       <p>${l.blurb}</p>
       <div class="facts"><div><small>Goal</small><b>${vnd(l.goal)}</b></div><div><small>Shift</small><b>${clockText(l.time)}</b></div><div><small>Best</small><b>${best ? vnd(best) : '--'}</b></div></div>
       <p class="tip">Tip: ${l.tip}</p>
+      <div class="kicker">Challenges ${doneCount(goals, index)}/${CHALLENGES[index].length}</div>
+      ${challengeList(index, goals)}
       <div class="buttons"><button class="btn primary" data-action="ride">Ride!</button><button class="btn ghost" data-action="levels">Levels</button></div>`,
     );
   }
@@ -317,27 +331,35 @@ export class Hud {
     );
   }
 
-  result(index: number, cash: number, rides: number, earned: number, best: number, record: boolean) {
+  result(index: number, cash: number, rides: number, earned: number, best: number, record: boolean, run: Run) {
     const l = LEVELS[index];
     const last = index === LEVELS.length - 1;
     const win = earned > 0;
     const title = win ? (last ? 'You conquered Saigon!' : 'Shift complete!') : 'Shift over';
     const line = win
       ? `${rides} ride${rides === 1 ? '' : 's'} done.${record ? ' New best!' : ` Best: ${vnd(best)}`}`
-      : `You needed ${vnd(l.goal - cash)} more. ${rides} ride${rides === 1 ? '' : 's'} done.`;
+      : `${rides} ride${rides === 1 ? '' : 's'} done.`;
+    const next = nextStar(cash, l.goal);
+    const almost = next
+      ? `<div class="almost"><small>${vnd(next.short)} short of ${next.stars === 1 ? 'the goal' : `${next.stars} stars`}</small><div class="goalbar"><i style="width:${(next.frac * 100).toFixed(1)}%"></i></div></div>`
+      : '';
     this.screen(
       `result ${win ? 'win' : 'lose'}`,
       `<div class="kicker">Level ${index + 1}: ${l.name}</div>
       <h2>${title}</h2>
       <div class="bigstars">${[0, 1, 2].map((i) => `<span class="${i < earned ? 'on' : ''}" style="--d:${0.5 + i * 0.25}s">★<i></i></span>`).join('')}</div>
       <div class="total" data-k="total"></div>
+      ${almost}
       <p>${line}</p>
+      ${challengeList(index, run.goals, run)}
       <div class="buttons">
-        ${win && !last ? '<button class="btn primary" data-action="next">Next level</button>' : ''}
-        <button class="btn ${win && !last ? '' : 'primary'}" data-action="retry">Retry</button>
+        <button class="btn primary" data-action="retry">Retry</button>
+        ${win && !last ? '<button class="btn" data-action="next">Next level</button>' : ''}
         <button class="btn ghost" data-action="menu">Menu</button>
-      </div>`,
+      </div>
+      <div class="hint keys-only">${key('Enter', true)} or ${key('R')} retry</div>`,
     );
+    this.el.card.querySelector<HTMLElement>('.primary')!.focus({ preventScroll: true });
     const total = new Counter(' VND', 'total-counter');
     total.set(0, true);
     this.el.card.querySelector('.total')!.append(total.el);
@@ -409,6 +431,12 @@ export class Hud {
     this.chainPot = 0;
     this.set('chainpot', banked > 0 ? `+${vnd(banked)} banked` : 'Chain lost');
     this.el.chain.className = `chain ${banked > 0 ? 'banked' : 'lost'}`;
+  }
+
+  ghost(diff: number | null) {
+    const text = diff === null ? '' : diff === 0 ? 'Even with best' : `${diff < 0 ? '-' : '+'}${Math.abs(diff).toLocaleString('en-US')} ${diff < 0 ? 'behind' : 'ahead of'} best`;
+    this.set('pace', text);
+    this.el.pace.classList.toggle('behind', diff !== null && diff < 0);
   }
 
   setLevelName(name: string) {

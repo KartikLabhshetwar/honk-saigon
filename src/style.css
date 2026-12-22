@@ -867,3 +867,17 @@ body.touch .bubble::after { top: auto; bottom: 100%; border-top-color: transpare
 @keyframes chainout { 0%, 55% { opacity: 1; transform: translateX(-50%); } 100% { opacity: 0; transform: translateX(-50%) translateY(-14px); } }
 @keyframes navpulse { 50% { box-shadow: 0 0 0 9px rgba(255, 255, 255, 0.12), 0 6px 18px rgba(0, 0, 0, 0.45); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+
+.pill .pace { margin-top: 2px; letter-spacing: 0.04em; text-transform: none; color: var(--mint); font-variant-numeric: tabular-nums; }
+.pill .pace.behind { color: #ff6a4d; }
+.pill .pace:empty { display: none; }
+.almost { width: min(320px, 100%); margin: 4px auto 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #f3dcc0; }
+.almost .goalbar { height: 8px; }
+.almost .goalbar i { animation: grow 0.9s 0.4s var(--spring) both; }
+@keyframes grow { from { width: 0; } }
+.challenges { list-style: none; padding: 0; margin: 10px auto; display: grid; gap: 6px; text-align: left; font-size: 13px; width: min(380px, 100%); }
+.challenges li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 12px; background: rgba(255, 246, 228, 0.05); border: 1px solid var(--hair); }
+.challenges li b { color: #d8c6ae; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.challenges li.done b { color: var(--mint); }
+.challenges li.new { border-color: var(--mint); box-shadow: 0 0 0 2px rgba(53, 224, 160, 0.25); }
+.lvl .chip { font-size: 11px; }

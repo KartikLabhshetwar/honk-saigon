@@ -10,6 +10,7 @@ import { LEVELS, NIGHT_INDEX, NIGHT_SHIFT, loadNightBest, loadProgress, nightRam
 import { loadAssets } from './assets';
 import { NavArrow } from './nav';
 import { Chain } from './chain';
+import { Run, loadGoals } from './goals';
 
 type State = 'menu' | 'intro' | 'countdown' | 'play' | 'pause' | 'result';
 
@@ -83,6 +84,8 @@ let wet = 0;
 let raining = false;
 let orbit = 0;
 let progress = loadProgress();
+const goals = loadGoals();
+let run = new Run(goals, 0);
 let lastMood = 'neutral' as typeof fares.mood;
 let endless = false;
 let nightBest = loadNightBest();
@@ -135,7 +138,7 @@ function showIntro(i: number) {
   setTouch(false);
   sfx.setEngine(0, false);
   if (endless) hud.nightIntro(nightBest);
-  else hud.intro(levelIndex, progress.best[levelIndex] ?? 0);
+  else hud.intro(levelIndex, progress.best[levelIndex] ?? 0, goals);
 }
 
 function ride() {
@@ -143,6 +146,8 @@ function ride() {
   bike.updateCamera(camera, 0, true);
   fares.reset(bike.pos, level.patience);
   chain.end();
+  run = new Run(goals, levelIndex);
+  hud.ghost(null);
   clock = level.time;
   elapsed = 0;
   countT = 3;
@@ -198,9 +203,10 @@ function finish() {
   progress.stars[levelIndex] = Math.max(progress.stars[levelIndex] ?? 0, earned);
   if (earned > 0) progress.unlocked = Math.min(LEVELS.length - 1, Math.max(progress.unlocked, levelIndex + 1));
   saveProgress(progress);
+  run.finish(fares.cash, earned > 0);
   if (earned > 0) sfx.levelComplete();
   else sfx.levelFail();
-  hud.result(levelIndex, fares.cash, fares.rides, earned, progress.best[levelIndex], record && earned > 0);
+  hud.result(levelIndex, fares.cash, fares.rides, earned, progress.best[levelIndex], record && earned > 0, run);
 }
 
 function onAction(action: string, arg?: string) {
@@ -209,7 +215,7 @@ function onAction(action: string, arg?: string) {
   if (action === 'level') showIntro(Number(arg));
   else if (action === 'levels') {
     state = 'menu';
-    hud.levels(progress);
+    hud.levels(progress, goals);
   } else if (action === 'howto') hud.howto();
   else if (action === 'credits') hud.credits();
   else if (action === 'back' || action === 'menu') showMenu();
@@ -314,6 +320,7 @@ function play(dt: number) {
   const hit = traffic.collide(bike);
   crashed = hit.crashed || crashed;
   if (crashed) {
+    run.crash();
     fares.onCrash();
     hud.crash();
     sfx.crash();
@@ -322,6 +329,7 @@ function play(dt: number) {
   if (hit.near > 0 && !crashed) {
     const comboUp = chain.hit(hit.near) && fares.phase === 'riding';
     if (comboUp) fares.combo++;
+    run.nearMiss(hit.near, fares.phase === 'riding');
     fares.say(comboUp ? `Near miss chain x${chain.step}! Combo up` : `Near miss! Chain x${chain.step}`, 1.2);
     fares.onNearMiss();
     sfx.nearMiss(chain.step);
@@ -337,8 +345,12 @@ function play(dt: number) {
     fares.onHonk();
     sfx.honk();
   }
+  const rider = fares.persona.id;
   const ev = fares.update(dt, bike);
+  if (ev === 'drop') run.drop(rider, fares.crashes, fares.combo);
+  if (ev === 'fail') run.fail();
   if (ev === 'pickup') {
+    run.pickup();
     sfx.chime(true);
     if (firstRide) {
       firstRide = false;
@@ -374,6 +386,9 @@ function play(dt: number) {
       traffic.setDensity(ramp.traffic, ramp.cyclos, bike, true);
     }
   }
+  run.sample(elapsed, fares.cash);
+  hud.ghost(run.pace(elapsed, fares.cash));
+  for (const c of run.completed()) fares.say(`Challenge done: ${c.text}`, 2.6);
   if (clock <= 0) {
     clock = 0;
     finish();
