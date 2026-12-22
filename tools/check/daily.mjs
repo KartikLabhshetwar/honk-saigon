@@ -29,10 +29,13 @@ try {
       log.push(`${fares.persona.id}@${key(fares.pickup.curb)}`);
       jitter(fares.pickup.curb, 4);
       assert.equal(fares.update(0.016, bike), 'pickup');
-      log.push(`${fares.place}@${key(fares.dest.curb)}`);
-      jitter(fares.dest.curb, 4);
+      log.push(`${fares.place}@${key(fares.dest.curb)}${fares.modifier ? ` ${fares.modifier}` : ''}`);
+      jitter(fares.target(), 4);
       let ev = null;
-      for (let t = 0; t < 20 && ev !== 'drop'; t++) ev = fares.update(0.2, bike);
+      for (let t = 0; t < 40 && ev !== 'drop'; t++) {
+        ev = fares.update(0.2, bike);
+        if (ev === 'stop') jitter(fares.target(), 4);
+      }
       assert.equal(ev, 'drop');
     }
     return log;
