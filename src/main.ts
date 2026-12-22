@@ -9,6 +9,7 @@ import { Sfx } from './audio';
 import { LEVELS, loadProgress, saveProgress, starsFor } from './levels';
 import { loadAssets } from './assets';
 import { NavArrow } from './nav';
+import { Run, loadGoals } from './goals';
 
 type State = 'menu' | 'intro' | 'countdown' | 'play' | 'pause' | 'result';
 
@@ -81,6 +82,8 @@ let wet = 0;
 let raining = false;
 let orbit = 0;
 let progress = loadProgress();
+const goals = loadGoals();
+let run = new Run(goals, 0);
 let lastMood = 'neutral' as typeof fares.mood;
 
 function applyLevel(i: number) {
@@ -126,13 +129,15 @@ function showIntro(i: number) {
   hud.showHud(false);
   setTouch(false);
   sfx.setEngine(0, false);
-  hud.intro(levelIndex, progress.best[levelIndex] ?? 0);
+  hud.intro(levelIndex, progress.best[levelIndex] ?? 0, goals);
 }
 
 function ride() {
   applyLevel(levelIndex);
   bike.updateCamera(camera, 0, true);
   fares.reset(bike.pos, level.patience);
+  run = new Run(goals, levelIndex);
+  hud.ghost(null);
   clock = level.time;
   elapsed = 0;
   countT = 3;
@@ -178,9 +183,10 @@ function finish() {
   progress.stars[levelIndex] = Math.max(progress.stars[levelIndex] ?? 0, earned);
   if (earned > 0) progress.unlocked = Math.min(LEVELS.length - 1, Math.max(progress.unlocked, levelIndex + 1));
   saveProgress(progress);
+  run.finish(fares.cash, earned > 0);
   if (earned > 0) sfx.levelComplete();
   else sfx.levelFail();
-  hud.result(levelIndex, fares.cash, fares.rides, earned, progress.best[levelIndex], record && earned > 0);
+  hud.result(levelIndex, fares.cash, fares.rides, earned, progress.best[levelIndex], record && earned > 0, run);
 }
 
 function onAction(action: string, arg?: string) {
@@ -189,7 +195,7 @@ function onAction(action: string, arg?: string) {
   if (action === 'level') showIntro(Number(arg));
   else if (action === 'levels') {
     state = 'menu';
-    hud.levels(progress);
+    hud.levels(progress, goals);
   } else if (action === 'howto') hud.howto();
   else if (action === 'credits') hud.credits();
   else if (action === 'back' || action === 'menu') showMenu();
@@ -294,6 +300,7 @@ function play(dt: number) {
   const hit = traffic.collide(bike);
   crashed = hit.crashed || crashed;
   if (crashed) {
+    run.crash();
     fares.onCrash();
     hud.crash();
     sfx.crash();
@@ -301,6 +308,7 @@ function play(dt: number) {
   if (hit.near > 0) {
     fares.cash += NEAR_MISS_CASH * hit.near;
     fares.say(`Near miss! +${vnd(NEAR_MISS_CASH * hit.near)}`, 1.2);
+    run.nearMiss(hit.near, fares.phase === 'riding');
     fares.onNearMiss();
     sfx.nearMiss();
   }
@@ -309,8 +317,12 @@ function play(dt: number) {
     fares.onHonk();
     sfx.honk();
   }
+  const rider = fares.persona.id;
   const ev = fares.update(dt, bike);
+  if (ev === 'drop') run.drop(rider, fares.crashes, fares.combo);
+  if (ev === 'fail') run.fail();
   if (ev === 'pickup') {
+    run.pickup();
     sfx.chime(true);
     if (firstRide) {
       firstRide = false;
@@ -331,6 +343,9 @@ function play(dt: number) {
   }
   clock -= dt;
   elapsed += dt;
+  run.sample(elapsed, fares.cash);
+  hud.ghost(run.pace(elapsed, fares.cash));
+  for (const c of run.completed()) fares.say(`Challenge done: ${c.text}`, 2.6);
   if (clock <= 0) {
     clock = 0;
     finish();
