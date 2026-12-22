@@ -677,7 +677,7 @@ body.touch .keys-only { display: none; }
   padding: 8px 10px;
 }
 
-.credits { list-style: none; padding: 0; display: grid; gap: 8px; text-align: left; font-size: 14px; line-height: 1.45; }
+ul.credits { list-style: none; padding: 0; display: grid; gap: 8px; text-align: left; font-size: 14px; line-height: 1.45; }
 .credits li { display: block; padding: 10px 14px; }
 .people .face { width: 46px; height: 46px; }
 

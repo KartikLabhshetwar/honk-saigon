@@ -1,0 +1,8 @@
+{
+  "name": "honk-saigon-www",
+  "main": "index.js",
+  "compatibility_date": "2026-12-22",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "www.honksaigon.fun", "custom_domain": true }]
+}
