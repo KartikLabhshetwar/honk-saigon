@@ -12,6 +12,7 @@ import { NavArrow } from './nav';
 import { Chain } from './chain';
 import { Run, loadGoals } from './goals';
 import { dailyLevel, dailyRng, dayNumber, finishDaily, loadDaily, shareText, startDaily } from './daily';
+import { bank, buyUpgrade, choosePaint, loadGarage, paintColor, perks, saveGarage, type UpgradeId } from './garage';
 
 type State = 'menu' | 'intro' | 'countdown' | 'play' | 'pause' | 'result';
 
@@ -87,6 +88,8 @@ let orbit = 0;
 let progress = loadProgress();
 const goals = loadGoals();
 let run = new Run(goals, 0);
+const garage = loadGarage();
+let perk = perks(garage);
 let lastMood = 'neutral' as typeof fares.mood;
 let endless = false;
 let nightBest = loadNightBest();
@@ -102,6 +105,10 @@ function applyLevel(i: number) {
   sun.color.setHex(level.sun);
   hemi.color.setHex(level.hemi);
   bike.reset(SPAWN, 0);
+  perk = perks(garage);
+  bike.accelMul = perk.accel;
+  bike.topMul = perk.topSpeed;
+  bike.setPaint(paintColor(garage));
   fares.hideMarkers();
   navArrow.hide();
   bike.setHeadlight(level.night);
@@ -130,7 +137,7 @@ function showMenu() {
   sfx.setAmbience(false, false);
   sfx.playMusic('menu');
   hud.countdown('');
-  hud.menu(progress, sfx.muted);
+  hud.menu(progress, sfx.muted, garage.savings);
 }
 
 function showIntro(i: number) {
@@ -158,7 +165,7 @@ function ride() {
   applyLevel(levelIndex);
   bike.updateCamera(camera, 0, true);
   if (daily) daily.scored = startDaily(daily.day);
-  fares.reset(bike.pos, level.patience, daily ? dailyRng(daily.day) : undefined);
+  fares.reset(bike.pos, level.patience * perk.patience, daily ? dailyRng(daily.day) : undefined);
   chain.end();
   run = new Run(goals, daily ? -1 : levelIndex);
   hud.ghost(null);
@@ -196,6 +203,8 @@ function resume() {
 function finish() {
   state = 'result';
   fares.cash += chain.end();
+  const banked = bank(garage, fares.cash);
+  saveGarage(garage);
   setTouch(false);
   hud.showHud(false);
   sfx.setEngine(0, false);
@@ -224,7 +233,7 @@ function finish() {
   if (earned > 0) progress.unlocked = Math.min(LEVELS.length - 1, Math.max(progress.unlocked, levelIndex + 1));
   saveProgress(progress);
   run.finish(fares.cash, earned > 0);
-  hud.result(levelIndex, fares.cash, fares.rides, earned, progress.best[levelIndex], record && earned > 0, run);
+  hud.result(levelIndex, fares.cash, fares.rides, earned, progress.best[levelIndex], record && earned > 0, run, banked, garage.savings);
 }
 
 function onAction(action: string, arg?: string) {
@@ -239,6 +248,16 @@ function onAction(action: string, arg?: string) {
   } else if (action === 'howto') hud.howto();
   else if (action === 'contacts') hud.contacts(fares.regulars);
   else if (action === 'credits') hud.credits();
+  else if (action === 'garage' || action === 'upgrade' || action === 'paint') {
+    const bought = action === 'upgrade' ? buyUpgrade(garage, arg as UpgradeId) : action === 'paint' ? choosePaint(garage, arg!) : false;
+    if (bought) {
+      saveGarage(garage);
+      sfx.coin();
+      bike.setPaint(paintColor(garage));
+    }
+    state = 'menu';
+    hud.garage(garage);
+  }
   else if (action === 'back' || action === 'menu') showMenu();
   else if (action === 'ride' || action === 'retry' || action === 'restart') ride();
   else if (action === 'next') showIntro(levelIndex + 1);
@@ -247,7 +266,7 @@ function onAction(action: string, arg?: string) {
   else if (action === 'mute') {
     sfx.setMuted(!sfx.muted);
     if (state === 'pause') hud.pause(sfx.muted);
-    else hud.menu(progress, sfx.muted);
+    else hud.menu(progress, sfx.muted, garage.savings);
   }
 }
 
@@ -355,7 +374,7 @@ function weather(dt: number) {
 }
 
 function play(dt: number) {
-  let crashed = bike.update(dt, input, 9 - 6.5 * wet);
+  let crashed = bike.update(dt, input, 9 - 6.5 * wet * perk.wetLoss);
   traffic.update(dt, bike);
   const hit = traffic.collide(bike);
   crashed = hit.crashed || crashed;
@@ -381,7 +400,7 @@ function play(dt: number) {
     sfx.chainCash();
   }
   if (input.takeHonk()) {
-    traffic.honk(bike);
+    traffic.honk(bike, perk.honkRadius);
     fares.onHonk();
     sfx.honk();
   }
@@ -420,7 +439,7 @@ function play(dt: number) {
   elapsed += dt;
   if (endless) {
     const ramp = nightRamp(elapsed);
-    fares.patience = ramp.patience;
+    fares.patience = ramp.patience * perk.patience;
     if (ramp.traffic !== rampTraffic) {
       rampTraffic = ramp.traffic;
       traffic.setDensity(ramp.traffic, ramp.cyclos, bike, true);
@@ -512,6 +531,7 @@ if (import.meta.env.DEV) {
       get clock() {
         return clock;
       },
+      garage,
       resetProgress: () => {
         progress = { unlocked: 0, stars: [], best: [] };
         saveProgress(progress);

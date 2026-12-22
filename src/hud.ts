@@ -10,6 +10,7 @@ import { bindGooey, gooeyNav } from './ui/gooey';
 import type { NavMark } from './nav';
 import { CHAIN_COMBO_AT } from './chain';
 import { CHALLENGES, doneCount, isDone, nextStar, type Goals, type Run } from './goals';
+import { MAX_TIER, PAINTS, UPGRADES, nextPrice, type Garage } from './garage';
 
 const portrait = (id: string, initials: string, color: number, src = `/portraits/${id}.png`) =>
   `<span class="face" style="--c:#${color.toString(16).padStart(6, '0')}"><i>${initials}</i><img src="${src}" alt="" data-fallback="/portraits/${id}.png" onerror="if(this.dataset.fallback&&!this.src.endsWith(this.dataset.fallback)){this.src=this.dataset.fallback}else{this.remove()}"/></span>`;
@@ -211,7 +212,7 @@ export class Hud {
     this.el.legend.classList.toggle('on', on);
   }
 
-  menu(progress: Progress, muted: boolean) {
+  menu(progress: Progress, muted: boolean, savings: number) {
     const total = progress.stars.reduce((a, b) => a + (b ?? 0), 0);
     const next = Math.min(progress.unlocked, LEVELS.length - 1);
     this.screen(
@@ -224,6 +225,7 @@ export class Hud {
         <button class="btn" data-action="daily">Daily Shift #${dayNumber()} <span class="chip">${dailyChip()}</span></button>
         <button class="btn" data-action="levels">Levels <span class="chip">${total}/${LEVELS.length * 3} ★</span></button>
         <button class="btn" data-action="contacts">Contacts</button>
+        <button class="btn" data-action="garage">Garage <span class="chip">${vnd(savings)}</span></button>
         <button class="btn" data-action="howto">How to play</button>
         <div class="row">
           <button class="btn ghost" data-action="mute">${muted ? ICON.mute : ICON.sound}${muted ? 'Sound off' : 'Sound on'}</button>
@@ -309,6 +311,32 @@ export class Hud {
       <p>Every ride with a regular tells the next part of their story. Friends sometimes call you for a ride and tip extra.</p>
       <ul class="contact-list">${people}</ul>
       <div class="buttons"><button class="btn primary" data-action="back">Back</button></div>`,
+    );
+  }
+
+  garage(g: Garage) {
+    const pips = (n: number) => Array.from({ length: MAX_TIER }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
+    const ups = UPGRADES.map((u) => {
+      const price = nextPrice(g, u.id);
+      const can = price !== null && g.savings >= price;
+      return `<div class="gitem"><div><b>${u.name}</b> <span class="pips">${pips(g.tiers[u.id])}</span><br/><span class="dim">${u.blurb}</span></div>
+        <button class="btn${can ? '' : ' off'}" data-action="upgrade" data-arg="${u.id}" ${can ? '' : 'disabled'}>${price === null ? 'Maxed' : vnd(price)}</button></div>`;
+    }).join('');
+    const paints = PAINTS.map((p) => {
+      const owned = g.paints.includes(p.id);
+      const on = g.paint === p.id;
+      const can = owned || g.savings >= p.price;
+      return `<button class="swatch${on ? ' on' : ''}" data-action="paint" data-arg="${p.id}" ${can ? '' : 'disabled'} style="--c:#${p.color.toString(16).padStart(6, '0')}">
+        <i></i><b>${p.name}</b><span class="dim">${on ? 'Equipped' : owned ? 'Owned' : vnd(p.price)}</span></button>`;
+    }).join('');
+    this.screen(
+      'garage',
+      `<div class="kicker">Spend your savings</div><h2>Garage</h2>
+      <div class="facts"><div><small>Savings</small><b>${vnd(g.savings)}</b></div></div>
+      <div class="gitems">${ups}</div>
+      <div class="kicker">Paint</div>
+      <div class="swatches">${paints}</div>
+      <div class="buttons"><button class="btn primary ghost" data-action="back">Back</button></div>`,
     );
   }
 
@@ -411,7 +439,7 @@ export class Hud {
     );
   }
 
-  result(index: number, cash: number, rides: number, earned: number, best: number, record: boolean, run: Run) {
+  result(index: number, cash: number, rides: number, earned: number, best: number, record: boolean, run: Run, banked: number, savings: number) {
     const l = LEVELS[index];
     const last = index === LEVELS.length - 1;
     const win = earned > 0;
@@ -432,6 +460,7 @@ export class Hud {
       ${almost}
       <p>${line}</p>
       ${challengeList(index, run.goals, run)}
+      <p class="banked">+${vnd(banked)} banked, savings ${vnd(savings)}</p>
       <div class="buttons">
         <button class="btn primary" data-action="retry">Retry</button>
         ${win && !last ? '<button class="btn" data-action="next">Next level</button>' : ''}

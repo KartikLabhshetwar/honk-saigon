@@ -61,6 +61,7 @@ const RADIUS = 0.7;
 const WHEEL_R = 0.31;
 const CRASH_T = 0.6;
 const SEAT = new THREE.Vector3(0, 1.0, -0.6);
+const PAINT = new THREE.Color(0x2a9d8f);
 
 export type Reaction = 'cheer' | 'flinch' | 'bounce';
 
@@ -76,6 +77,8 @@ export class Bike {
   steer = 0;
   crashCooldown = 0;
   crashT = 0;
+  accelMul = 1;
+  topMul = 1;
   private time = 0;
   private prevSpeed = 0;
   private accel = 0;
@@ -96,10 +99,18 @@ export class Bike {
   private rider: Pillion | null = null;
   private mood: Mood = 'neutral';
   private wheels: THREE.Object3D[];
+  private paintColors: THREE.BufferAttribute;
+  private paintIdx: number[] = [];
 
   constructor(scene: THREE.Scene, assets: Assets) {
     const bike = assets.bike.clone();
     this.wheels = ['WheelF', 'WheelR'].map((n) => bike.getObjectByName(n)!);
+    const body = bike.getObjectByName('Body') as THREE.Mesh;
+    body.geometry = body.geometry.clone();
+    this.paintColors = body.geometry.getAttribute('color') as THREE.BufferAttribute;
+    for (let i = 0; i < this.paintColors.count; i++) {
+      if (Math.abs(this.paintColors.getX(i) - PAINT.r) + Math.abs(this.paintColors.getY(i) - PAINT.g) + Math.abs(this.paintColors.getZ(i) - PAINT.b) < 0.01) this.paintIdx.push(i);
+    }
     for (const p of PERSONAS) {
       const seat = assets.seated[p.id].clone();
       seat.position.copy(SEAT).negate();
@@ -177,6 +188,13 @@ export class Bike {
     this.setPassenger(null);
   }
 
+  /** Repaints the bike body panels. */
+  setPaint(hex: number) {
+    const c = new THREE.Color(hex);
+    for (const i of this.paintIdx) this.paintColors.setXYZ(i, c.r, c.g, c.b);
+    this.paintColors.needsUpdate = true;
+  }
+
   setHeadlight(on: boolean) {
     this.headlight.intensity = on ? 60 : 0;
   }
@@ -187,11 +205,11 @@ export class Bike {
 
   update(dt: number, input: Input, grip: number) {
     const thr = input.throttle;
-    if (thr > 0) this.speed += ACCEL * dt * (this.speed < 0 ? 2.5 : 1);
+    if (thr > 0) this.speed += ACCEL * this.accelMul * dt * (this.speed < 0 ? 2.5 : 1);
     else if (thr < 0) this.speed -= (this.speed > 0 ? 22 : 6) * dt;
     if (input.brake) this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 26 * dt);
     this.speed -= this.speed * (thr === 0 ? 0.6 : 0.15) * dt;
-    this.speed = THREE.MathUtils.clamp(this.speed, -5, MAX);
+    this.speed = THREE.MathUtils.clamp(this.speed, -5, MAX * this.topMul);
 
     this.steer += (input.steer - this.steer) * Math.min(1, dt * 9);
     const authority = Math.min(1, Math.abs(this.speed) / 4) * (1 - 0.35 * Math.abs(this.speed) / MAX);
