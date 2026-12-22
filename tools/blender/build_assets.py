@@ -242,13 +242,17 @@ def tris(objs):
 REPORT = []
 
 
-def export(name, objs):
+def export(name, objs, animated=False):
     """Exports objects as public/models/<name>.glb and removes them from the scene."""
     bpy.ops.object.select_all(action="DESELECT")
     for o in objs:
         o.select_set(True)
     path = os.path.join(MODELS, f"{name}.glb")
-    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True, export_apply=True, export_texcoords=False, export_animations=False, export_extras=False)
+    scene = bpy.context.scene
+    scene.render.fps = 24
+    scene.frame_start, scene.frame_end = 0, 54
+    anim = dict(export_animation_mode="SCENE", export_anim_scene_split_object=False, export_optimize_animation_size=False) if animated else {}
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True, export_apply=True, export_texcoords=False, export_animations=animated, export_extras=False, **anim)
     REPORT.append((name, tris(objs), os.path.getsize(path)))
     clear(objs)
 
@@ -275,6 +279,49 @@ HEAD_R = 0.15
 HEAD_S = (0.93, 1.04, 0.98)
 
 
+def surface(H, x, y, lift=0.0):
+    """Point on the front of the head ellipsoid centered on H."""
+    r = HEAD_R
+    k = 1 - (x / (HEAD_S[0] * r)) ** 2 - (y / (HEAD_S[1] * r)) ** 2
+    return H + Vector((x, y, HEAD_S[2] * r * math.sqrt(max(k, 0)) + lift))
+
+
+def features(m, H, look, st):
+    """Adds the expressive face parts (eyes, brows, mouth) for st["mood"]."""
+    mood = st.get("mood", "neutral")
+    hair = look["hair"]
+
+    def face(x, y, lift=0.0):
+        return surface(H, x, y, lift)
+
+    eye_y = {"happy": 0.55, "scared": 1.3}.get(mood, 1.0)
+    eye_w = 1.15 if mood == "scared" else 1.0
+    pupil = 0.7 if mood == "scared" else 1.0
+    tilt = {"happy": st.get("brow", 0.0) + 0.12, "angry": -0.55, "scared": 0.5}.get(mood, st.get("brow", 0.0))
+    brow_y = {"happy": 0.068, "angry": 0.05, "scared": 0.078}.get(mood, 0.062)
+    brow_x = 0.05 if mood == "angry" else 0.054
+    for sx in (-1, 1):
+        m.ball(WHITE, 0.031, face(sx * 0.052, 0.01, -0.014), (eye_w, 1.2 * eye_y, 0.55), seg=8, ring=6)
+        m.ball(INK, 0.019 * pupil, face(sx * 0.05, 0.006, 0.0), (1, 1.15 * min(1.0, eye_y + 0.15), 0.55), seg=8, ring=5)
+        if m.detail >= 0.8 and mood != "happy":
+            m.ball(WHITE, 0.006, face(sx * 0.044, 0.016, 0.008), seg=5, ring=3)
+        m.box(hair if hair != 0xd8d4cc else shade(hair, 0.8), (0.056, 0.013, 0.016), face(sx * brow_x, brow_y, 0.002), (0, 0, -sx * tilt))
+    if st.get("mask"):
+        return
+    smile = st.get("smile", 1.0)
+    if mood == "happy":
+        smile = max(smile, 1.0) * 1.35
+        m.ball(MOUTH, 0.034, face(0, -0.074, -0.012), (1.25, 0.55, 0.5), seg=10, ring=6)
+    elif mood == "angry":
+        smile = -0.75
+    if mood == "scared":
+        m.ball(MOUTH, 0.026, face(0, -0.08, -0.006), (0.85, 1.15, 0.5), seg=10, ring=6)
+        return
+    w = 0.042 * abs(smile)
+    curve = 0.016 * smile
+    m.tube(MOUTH, [face(w * t, -0.075 + curve * t * t - (0.008 if smile < 0 else 0), 0.002) for t in (-1, -0.66, -0.33, 0, 0.33, 0.66, 1)], 0.008, seg=6)
+
+
 def head(m, H, look, st):
     """Adds a head with a face, hair and headwear centered on H."""
     r = HEAD_R
@@ -282,18 +329,14 @@ def head(m, H, look, st):
     hair = look["hair"]
 
     def face(x, y, lift=0.0):
-        k = 1 - (x / (HEAD_S[0] * r)) ** 2 - (y / (HEAD_S[1] * r)) ** 2
-        return H + Vector((x, y, HEAD_S[2] * r * math.sqrt(max(k, 0)) + lift))
+        return surface(H, x, y, lift)
 
     m.ball(skin, r, H, HEAD_S, seg=16, ring=12)
+    m.H = H
+    if not st.get("split_face"):
+        features(m, H, look, st)
     for sx in (-1, 1):
         m.ball(skin, 0.036, H + Vector((sx * 0.137, -0.012, -0.01)), (0.45, 1, 0.75), seg=6, ring=5)
-        m.ball(WHITE, 0.031, face(sx * 0.052, 0.01, -0.014), (1, 1.2, 0.55), seg=8, ring=6)
-        m.ball(INK, 0.019, face(sx * 0.05, 0.006, 0.0), (1, 1.15, 0.55), seg=8, ring=5)
-        if m.detail >= 0.8:
-            m.ball(WHITE, 0.006, face(sx * 0.044, 0.016, 0.008), seg=5, ring=3)
-        tilt = st.get("brow", 0.0)
-        m.box(hair if look["hair"] != 0xd8d4cc else shade(hair, 0.8), (0.056, 0.013, 0.016), face(sx * 0.054, 0.062, 0.002), (0, 0, -sx * tilt))
         if st.get("female"):
             m.box(INK, (0.022, 0.008, 0.01), face(sx * 0.083, 0.03, 0.0), (0, 0, sx * 0.5))
         if st.get("blush"):
@@ -302,9 +345,6 @@ def head(m, H, look, st):
         m.cap(st["mask"], r * 1.03, H, lambda u: u.z > 0.2 and -0.8 < u.y < -0.02, HEAD_S, seg=18, ring=14, thick=0.01)
     else:
         m.ball(shade(skin, 0.9), 0.027, face(0, -0.022, -0.004), (0.85, 1, 1), seg=8, ring=5)
-        w = 0.042 * st.get("smile", 1.0)
-        curve = 0.016 * st.get("smile", 1.0)
-        m.tube(MOUTH, [face(w * t, -0.075 + curve * t * t, 0.002) for t in (-1, -0.66, -0.33, 0, 0.33, 0.66, 1)], 0.008, seg=6)
     if st.get("mustache"):
         m.tube(hair, [face(-0.052, -0.058, 0.0), face(-0.025, -0.046, 0.008), face(0, -0.048, 0.01), face(0.025, -0.046, 0.008), face(0.052, -0.058, 0.0)], [0.008, 0.013, 0.014, 0.013, 0.008], seg=6)
     if look["glasses"] or st.get("shades"):
@@ -354,8 +394,8 @@ def head(m, H, look, st):
         m.tube(0x2a2a2a, [H + Vector((-0.12, -0.02, 0.02)), H + Vector((-0.07, -0.14, 0.05)), H + Vector((0.07, -0.14, 0.05)), H + Vector((0.12, -0.02, 0.02))], 0.006, seg=4)
 
 
-def figure(m, look, st, pose, arm=None):
-    """Adds a person to mesh m; when arm is given the right arm goes there instead."""
+def figure(m, look, st, pose, arm=None, arm_l=None):
+    """Adds a person to mesh m; arm and arm_l take the right and left arms when given. Returns both shoulders."""
     P = Vector(pose["pelvis"])
     lean = pose.get("lean", 0.0) + st.get("lean", 0.0)
     R = rot((lean, 0, 0))
@@ -400,7 +440,7 @@ def figure(m, look, st, pose, arm=None):
             knee = ik(hip, Vector(pose["feet"][0 if side < 0 else 1]), 0.45, 0.44, pose.get("knee", (side * 0.25, 0.4, 1)))
             hand = lerp(hip, knee, 0.62) + Vector((side * 0.03, 0.075, 0))
         elbow = ik(shoulder, hand, 0.29, 0.27, pose.get("elbow", (side * 0.6, -0.6, -0.4)))
-        target = arm if (arm is not None and side < 0) else m
+        target = arm if (arm is not None and side < 0) else arm_l if (arm_l is not None and side > 0) else m
         target.ball(shirt, 0.06, shoulder, seg=8, ring=6)
         target.tube(shirt, [shoulder, elbow], [0.054, 0.046], seg=10)
         if sleeve_long:
@@ -412,7 +452,7 @@ def figure(m, look, st, pose, arm=None):
         direction = (hand - elbow).normalized()
         target.ball(skin, 0.046, hand + direction * 0.04, (0.75, 1.1, 0.95), seg=8, ring=5, rr=align(direction))
     accessories(m, look, st, at, th, sw, P, pose)
-    return at(-(sw - 0.02), th - 0.07)
+    return at(-(sw - 0.02), th - 0.07), at(sw - 0.02, th - 0.07)
 
 
 def accessories(m, look, st, at, th, sw, P, pose):
@@ -609,16 +649,52 @@ def cyclo():
     return [obj(m, "Cyclo")]
 
 
-def person(look, st):
+MOODS = ("neutral", "happy", "scared", "angry")
+
+
+def faces(m, look, st):
+    """One face node per mood around the head of m, toggled by visibility in the game."""
+    out = []
+    for mood in MOODS:
+        fm = Mesh(m.detail)
+        features(fm, m.H, look, dict(st, mood=mood))
+        out.append(obj(fm, f"Face_{mood}"))
+    return out
+
+
+def person(look, st, split=True):
     m, arm = Mesh(0.9), Mesh(0.9)
-    shoulder = figure(m, look, st, STAND, arm)
-    return [obj(m, "Body"), obj(arm, "ArmR", shoulder)]
+    shoulder, _ = figure(m, look, dict(st, split_face=split), STAND, arm)
+    return [obj(m, "Body"), obj(arm, "ArmR", shoulder)] + (faces(m, look, st) if split else [])
 
 
 def seated(look, st, pose, name="Body", detail=0.9):
     m = Mesh(detail)
     figure(m, look, st, pose)
     return [obj(m, name)]
+
+
+def key_arms(arms, frames):
+    """Keys game-space (x, z) arm rotations per frame; game x is Blender x and game z is Blender -y."""
+    for o in arms:
+        o.rotation_mode = "XYZ"
+    for frame, (ax, az) in frames:
+        for o, side in zip(arms, (1, -1)):
+            o.rotation_euler = (ax, side * az, 0)
+            o.keyframe_insert("rotation_euler", frame=frame)
+
+
+CHEER = [(0, (0, 0)), (4, (0.93, 2.6)), (8, (0.93, 2.25)), (12, (0.93, 2.7)), (16, (0.93, 2.25)), (20, (0.93, 2.6)), (24, (0, 0))]
+HUG = [(30, (0, 0)), (35, (-0.45, -0.35)), (49, (-0.45, -0.35)), (54, (0, 0))]
+
+
+def pillion(look, st):
+    """Seated passenger with split arms, mood faces and Cheer (frames 0 to 24) and Hug (30 to 54) arm keys."""
+    m, arm_r, arm_l = Mesh(0.9), Mesh(0.9), Mesh(0.9)
+    right, left = figure(m, look, dict(st, split_face=True), PILLION, arm_r, arm_l)
+    arms = [obj(arm_r, "ArmR", right), obj(arm_l, "ArmL", left)]
+    key_arms(arms, CHEER + HUG)
+    return [obj(m, "Body")] + arms + faces(m, look, st)
 
 
 def personas():
@@ -698,9 +774,10 @@ def main():
     for pid, look in personas():
         st = STYLE[pid]
         export(f"person_{pid}", person(look, st))
-        export(f"seated_{pid}", seated(look, st, PILLION))
-        portrait(scene, cam, pid, person(look, st), mix(look["shirt"], 0xfff6e8, 0.72))
-    portrait(scene, cam, "driver", person(DRIVER, DRIVER_STYLE), 0xfbe7b0)
+        export(f"seated_{pid}", pillion(look, st), animated=True)
+        for mood in MOODS:
+            portrait(scene, cam, pid if mood == "neutral" else f"{pid}_{mood}", person(look, dict(st, mood=mood), split=False), mix(look["shirt"], 0xfff6e8, 0.72))
+    portrait(scene, cam, "driver", person(DRIVER, DRIVER_STYLE, split=False), 0xfbe7b0)
     for name, count, size in REPORT:
         print(f"ASSET {name}: {count} tris, {size / 1024:.1f} KB")
 

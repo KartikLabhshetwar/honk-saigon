@@ -227,6 +227,7 @@ export class Fares {
     const index = (prev + 1 + Math.floor(Math.random() * (PERSONAS.length - 1))) % PERSONAS.length;
     this.persona = PERSONAS[index];
     this.showCustomer(this.persona.id);
+    this.queue.length = 0;
     this.board = 0;
     this.waitTime = this.passHeat = this.agitation = this.wave = 0;
     this.customer.position.copy(this.pickup.pos);
@@ -262,6 +263,7 @@ export class Fares {
 
   private startLeaving(bike: Bike, toward: THREE.Vector3 | null, happy: boolean) {
     this.leaver.show(this.persona.id);
+    this.leaver.setMood(happy ? 'happy' : 'angry');
     this.leaver.group.visible = true;
     this.leave = LEAVE_T;
     this.leaveWave = happy;
@@ -417,8 +419,8 @@ export class Fares {
     }
     const early = this.rideLeft > this.rideLimit * 0.5;
     if (this.crashes > 1) this.talk(p.lines.crashAgain, 3.2);
-    else this.talk(early ? p.lines.early : p.lines.happy[this.stage], 3.2);
-    if (early && this.crashes <= 1) this.queue.push(pick(p.lines.happy[this.stage]));
+    else if (early) this.line(`${pick(p.lines.early)} ${pick(p.lines.happy[this.stage])}`, 4);
+    else this.talk(p.lines.happy[this.stage], 3.2);
     this.setMood(this.crashes > 1 ? p.temper : 'happy', 3.2);
     if (this.promoted) this.think(DRIVER.thoughts.promoted, true, p.name);
     else if (this.combo >= 2) this.think(DRIVER.thoughts.combo);
@@ -437,6 +439,8 @@ export class Fares {
     this.moodTime = Math.max(0, this.moodTime - dt);
     const angryWait = this.phase === 'waiting' && this.agitation > 0.75;
     this.mood = this.moodTime > 0 ? this.moodHeld : angryWait ? 'angry' : 'neutral';
+    this.figure.setMood(this.speaker === this.persona || this.moodTime === 0 ? this.mood : angryWait ? 'angry' : 'neutral');
+    bike.setMood(this.mood);
     if (this.pendingThought && this.toastTime <= 0 && dt > 0) {
       this.say(`${DRIVER.name}: ${this.pendingThought}`, 3);
       this.pendingThought = '';

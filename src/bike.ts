@@ -1,7 +1,15 @@
 import * as THREE from 'three/webgpu';
 import { collideCity } from './city';
 import type { Assets } from './assets';
-import { PERSONAS, type PersonaId } from './personas';
+import { MOODS, PERSONAS, type Mood, type PersonaId } from './personas';
+
+interface Pillion {
+  seat: THREE.Object3D;
+  mixer: THREE.AnimationMixer;
+  cheer: THREE.AnimationAction;
+  hug: THREE.AnimationAction;
+  faces: THREE.Object3D[];
+}
 
 export class Input {
   keys = new Set<string>();
@@ -67,6 +75,7 @@ export class Bike {
   private prevSpeed = 0;
   private accel = 0;
   private leanAngle = 0;
+  private pitch = 0;
   private hold = 0;
   private cheer = 0;
   private flinch = 0;
@@ -78,7 +87,9 @@ export class Bike {
   private fwd = new THREE.Vector3();
   private camPos = new THREE.Vector3();
   private look = new THREE.Vector3();
-  private seats = new Map<PersonaId, THREE.Object3D>();
+  private seats = new Map<PersonaId, Pillion>();
+  private rider: Pillion | null = null;
+  private mood: Mood = 'neutral';
   private wheels: THREE.Object3D[];
 
   constructor(scene: THREE.Scene, assets: Assets) {
@@ -87,7 +98,10 @@ export class Bike {
     for (const p of PERSONAS) {
       const seat = assets.seated[p.id].clone();
       seat.position.copy(SEAT).negate();
-      this.seats.set(p.id, seat);
+      const mixer = new THREE.AnimationMixer(seat);
+      const once = (clip: THREE.AnimationClip) => mixer.clipAction(clip).setLoop(THREE.LoopOnce, 1);
+      const faces = MOODS.map((m) => seat.getObjectByName(`Face_${m}`)!);
+      this.seats.set(p.id, { seat, mixer, cheer: once(assets.pillionClips.cheer), hug: once(assets.pillionClips.hug), faces });
       this.passenger.add(seat);
     }
     this.passenger.position.copy(SEAT);
@@ -104,7 +118,12 @@ export class Bike {
 
   setPassenger(id: PersonaId | null) {
     this.passenger.visible = id !== null;
-    for (const [k, seat] of this.seats) seat.visible = k === id;
+    for (const [k, rig] of this.seats) {
+      rig.seat.visible = k === id;
+      rig.mixer.stopAllAction();
+    }
+    this.rider = id === null ? null : this.seats.get(id)!;
+    this.showFace(this.mood);
     this.nervous = id !== null && !PERSONAS.find((p) => p.id === id)!.speedLover;
     this.hold = this.cheer = this.flinch = this.bounce = 0;
   }
@@ -114,6 +133,20 @@ export class Bike {
     if (kind === 'cheer') this.cheer = 0.9;
     else if (kind === 'flinch') this.flinch = 0.9;
     else this.bounce = 0.5;
+    if (!this.rider || kind === 'bounce') return;
+    const play = kind === 'cheer' ? this.rider.cheer : this.rider.hug;
+    (kind === 'cheer' ? this.rider.hug : this.rider.cheer).stop();
+    play.reset().play();
+  }
+
+  /** Shows the passenger face that matches mood. */
+  setMood(mood: Mood) {
+    if (mood !== this.mood) this.showFace(mood);
+  }
+
+  private showFace(mood: Mood) {
+    this.mood = mood;
+    if (this.rider) this.rider.faces.forEach((f, i) => (f.visible = MOODS[i] === mood));
   }
 
   /** Adds camera shake that decays over about half a second. */
@@ -135,7 +168,7 @@ export class Bike {
     this.crashCooldown = 0;
     this.crashT = 0;
     this.shakeAmt = 0;
-    this.prevSpeed = this.accel = this.leanAngle = 0;
+    this.prevSpeed = this.accel = this.leanAngle = this.pitch = 0;
     this.setPassenger(null);
   }
 
@@ -180,21 +213,23 @@ export class Bike {
     if (dt <= 0) return;
     this.time += dt;
     const t = this.time;
-    this.accel += ((this.speed - this.prevSpeed) / dt - this.accel) * Math.min(1, dt * 6);
+    this.accel += (THREE.MathUtils.clamp((this.speed - this.prevSpeed) / dt, -40, 40) - this.accel) * Math.min(1, dt * 6);
     this.prevSpeed = this.speed;
     const sp = Math.min(1, Math.abs(this.speed) / MAX);
     this.crashT = Math.max(0, this.crashT - dt);
     const c = this.crashT / CRASH_T;
     const wobble = Math.sin(c * 26) * c;
     const pitch = THREE.MathUtils.clamp(-this.accel * Math.sign(this.speed || 1) * 0.005, -0.05, 0.09);
-    this.lean.rotation.x = THREE.MathUtils.lerp(this.lean.rotation.x, pitch, Math.min(1, dt * 8)) + wobble * 0.05;
+    this.pitch = THREE.MathUtils.lerp(this.pitch, pitch, Math.min(1, dt * 8));
+    this.lean.rotation.x = this.pitch + wobble * 0.05;
     this.lean.rotation.z = this.leanAngle + wobble * 0.35;
     this.lean.rotation.y = wobble * 0.3;
     this.lean.position.y = -Math.min(0.05, Math.abs(this.accel) * 0.003) + Math.sin(t * 14) * 0.012 * sp + Math.sin(c * Math.PI) * 0.12;
     this.driver.position.y = Math.sin(t * 14 + 1) * 0.015 * sp;
     this.driver.rotation.z = -this.steer * sp * 0.1;
-    this.driver.rotation.x = Math.max(0, pitch) * 0.6;
-    if (!this.passenger.visible) return;
+    this.driver.rotation.x = Math.max(0, this.pitch) * 0.6;
+    if (!this.passenger.visible || !this.rider) return;
+    this.rider.mixer.update(dt);
     this.cheer = Math.max(0, this.cheer - dt);
     this.flinch = Math.max(0, this.flinch - dt);
     this.bounce = Math.max(0, this.bounce - dt);
