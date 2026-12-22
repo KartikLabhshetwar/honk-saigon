@@ -1,30 +1,36 @@
 # Honk Saigon
 
-A browser arcade game about driving a xe ôm (Vietnamese motorbike taxi) through rush-hour Saigon. Pick up customers waving from the sidewalk, weave through swarms of scooters and cyclos, and drop them off before their patience runs out. Your shift lasts three minutes; earn as many đồng as you can.
+A browser arcade game about driving a xe ôm (Vietnamese motorbike taxi) through rush-hour Saigon. Pick up customers waving from the sidewalk, weave through swarms of scooters and cyclos, and drop them off before their patience runs out. Clear five shifts across a day and night in the city, earning as many đồng as you can.
 
-Everything is procedural: the city, bikes, people, power lines and lanterns are built from Three.js primitives, and all sound comes from the Web Audio API. No external art or audio files.
+The city is procedural. Characters and bikes are modelled in Blender by a script in `tools/blender/` and exported as glTF; portraits are rendered by the same script. All sound and music come from the Web Audio API.
 
 ## Controls
 
-| Key | Action |
-| --- | --- |
-| W / ↑ | Throttle |
-| A / D or ← / → | Steer |
-| S / ↓ | Brake, then reverse |
-| Space | Brake |
-| H | Honk (nearby scooters move aside) |
-| Enter | Start / restart |
+| Keyboard | Touch | Action |
+| --- | --- | --- |
+| W / ↑ | GAS | Throttle |
+| A / D or ← / → | ◀ ▶ | Steer |
+| S / ↓ | | Brake, then reverse |
+| Space | BRAKE | Brake |
+| H | HONK | Honk (nearby scooters move aside) |
+| Esc / P | II | Pause |
+| M | Sound button | Mute |
+| Enter | Tap | Confirm in menus |
 
-Touch devices get on-screen buttons.
+The game plays in landscape or portrait on phones; touch controls appear automatically on touch screens.
 
 ## How it plays
 
-- Stop inside the orange ring next to a waving customer to pick them up.
-- Follow the arrow, mini-map and green beacon to the destination, then stop inside the green ring.
-- The meter (đồng hồ) grows with distance. Arrive early for a bigger tip.
-- Crashes halve the tip and break your combo. Clean rides in a row raise the combo multiplier.
-- Partway through the shift a tropical downpour hits: darker sky and a slick road.
-- Your best shift is saved in `localStorage`.
+- Five levels: Morning Commute, Lunch Rush, Monsoon Hour, Neon Night and Festival Eve. Each has its own time limit, earnings goal, traffic density, weather and music.
+- Reach the goal to clear a level and unlock the next one. 1.5x the goal earns 2 stars, 2x earns 3 stars. Progress and best scores are saved in `localStorage`.
+- Stop inside the orange ring next to a waving customer to pick them up. Follow the arrow, mini-map and green beacon to the destination, then stop inside the green ring.
+- The meter grows with distance. Arrive early for a bigger tip. Crashes cut the tip and break your combo; clean rides in a row raise the combo multiplier.
+- Pass close to traffic at speed for Near Miss cash.
+- Six regular customers, each with a face, a personality and their own lines: Aunty Lan the street-food vendor, Minh the late student, Mr. Hoang the office manager, Grandma Tu, Priya the backpacker from Pune and Chef Bao with a pot of pho. Thrill seekers tip more for near misses and honks; nervous riders hate them.
+
+## Music and sound
+
+All music is original and generated live with the Web Audio API (pentatonic melodies, plucked zither and bamboo-flute style leads, bass and light drums), one track per mood. No samples or recordings are used, so there is nothing to license.
 
 ## Development
 

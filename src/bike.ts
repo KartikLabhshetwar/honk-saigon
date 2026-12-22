@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { collideCity } from './city';
-import { bx, cyl, model, sph, cone, vertexMat } from './mesh';
+import type { Assets } from './assets';
+import { PERSONAS, type PersonaId } from './personas';
 
 export class Input {
   keys = new Set<string>();
-  touch = { up: false, down: false, left: false, right: false, brake: false };
+  touch = { up: false, down: false, left: false, right: false, brake: false, steer: 0 };
   honkQueued = false;
 
   constructor() {
@@ -26,7 +27,8 @@ export class Input {
   }
 
   get steer() {
-    return (this.any('KeyA', 'ArrowLeft') || this.touch.left ? 1 : 0) - (this.any('KeyD', 'ArrowRight') || this.touch.right ? 1 : 0);
+    const keys = (this.any('KeyA', 'ArrowLeft') || this.touch.left ? 1 : 0) - (this.any('KeyD', 'ArrowRight') || this.touch.right ? 1 : 0);
+    return keys !== 0 ? keys : this.touch.steer;
   }
 
   get brake() {
@@ -43,11 +45,13 @@ export class Input {
 const MAX = 19;
 const ACCEL = 11;
 const RADIUS = 0.7;
+const WHEEL_R = 0.31;
 
 export class Bike {
   group = new THREE.Group();
   lean = new THREE.Group();
-  passenger: THREE.Mesh;
+  passenger = new THREE.Group();
+  private headlight: THREE.SpotLight;
   pos = this.group.position;
   vel = new THREE.Vector3();
   yaw = 0;
@@ -57,47 +61,30 @@ export class Bike {
   private fwd = new THREE.Vector3();
   private camPos = new THREE.Vector3();
   private look = new THREE.Vector3();
+  private seats = new Map<PersonaId, THREE.Object3D>();
+  private wheels: THREE.Object3D[];
 
-  constructor(scene: THREE.Scene) {
-    const mat = vertexMat();
-    const body = 0x2a9d8f;
-    const bike = new THREE.Mesh(
-      model([
-        cyl(0.32, 0.12, 0x1b1b1b, 0, 0.32, 0.64, 0, Math.PI / 2),
-        cyl(0.32, 0.12, 0x1b1b1b, 0, 0.32, -0.62, 0, Math.PI / 2),
-        bx(0.08, 0.7, 0.08, 0x9aa0a6, 0, 0.62, 0.6, -0.25),
-        bx(0.52, 0.72, 0.18, body, 0, 0.78, 0.42),
-        bx(0.2, 0.22, 0.9, body, 0, 0.55, 0),
-        bx(0.44, 0.36, 0.7, body, 0, 0.76, -0.36),
-        bx(0.38, 0.1, 0.8, 0x1c1c1c, 0, 0.98, -0.3),
-        bx(0.86, 0.06, 0.06, 0xb8bec4, 0, 1.18, 0.5),
-        bx(0.3, 0.2, 0.16, 0xf6f0d2, 0, 1.16, 0.6),
-        bx(0.16, 0.08, 0.05, 0xd03030, 0, 0.92, -0.73),
-        bx(0.42, 0.22, 0.55, 0x1f3550, 0, 1.08, -0.08),
-        bx(0.48, 0.62, 0.3, 0x2f7d4f, 0, 1.42, -0.22, -0.15),
-        bx(0.1, 0.1, 0.62, 0x2f7d4f, 0.27, 1.38, 0.15, 0.35),
-        bx(0.1, 0.1, 0.62, 0x2f7d4f, -0.27, 1.38, 0.15, 0.35),
-        sph(0.16, 0xc98f62, 0, 1.86, -0.16),
-        sph(0.19, 0xf2c230, 0, 1.92, -0.18),
-        bx(0.3, 0.05, 0.12, 0x222222, 0, 1.86, 0.02),
-      ]),
-      mat,
-    );
-    bike.castShadow = true;
-    this.passenger = new THREE.Mesh(
-      model([
-        bx(0.42, 0.22, 0.5, 0x3a3a46, 0, 1.08, -0.62),
-        bx(0.46, 0.6, 0.28, 0xe07a8f, 0, 1.42, -0.66),
-        sph(0.15, 0xc98f62, 0, 1.85, -0.66),
-        cone(0.42, 0.26, 0xe9d8a1, 0, 2.06, -0.66),
-      ]),
-      mat,
-    );
-    this.passenger.castShadow = true;
-    this.passenger.visible = false;
-    this.lean.add(bike, this.passenger);
+  constructor(scene: THREE.Scene, assets: Assets) {
+    const bike = assets.bike.clone();
+    this.wheels = ['WheelF', 'WheelR'].map((n) => bike.getObjectByName(n)!);
+    for (const p of PERSONAS) {
+      const seat = assets.seated[p.id].clone();
+      this.seats.set(p.id, seat);
+      this.passenger.add(seat);
+    }
+    this.setPassenger(null);
+    this.lean.add(bike, assets.driver.clone(), this.passenger);
+    this.headlight = new THREE.SpotLight(0xfff1c8, 0, 45, 0.55, 0.6, 1.2);
+    this.headlight.position.set(0, 1.2, 0.7);
+    this.headlight.target.position.set(0, 0, 12);
+    this.group.add(this.headlight, this.headlight.target);
     this.group.add(this.lean);
     scene.add(this.group);
+  }
+
+  setPassenger(id: PersonaId | null) {
+    this.passenger.visible = id !== null;
+    for (const [k, seat] of this.seats) seat.visible = k === id;
   }
 
   reset(pos: THREE.Vector3, yaw: number) {
@@ -107,7 +94,11 @@ export class Bike {
     this.steer = 0;
     this.vel.set(0, 0, 0);
     this.crashCooldown = 0;
-    this.passenger.visible = false;
+    this.setPassenger(null);
+  }
+
+  setHeadlight(on: boolean) {
+    this.headlight.intensity = on ? 60 : 0;
   }
 
   forward(out = this.fwd) {
@@ -137,6 +128,7 @@ export class Bike {
     }
 
     this.group.rotation.y = this.yaw;
+    for (const w of this.wheels) w.rotation.x += (this.speed * dt) / WHEEL_R;
     this.lean.rotation.z = THREE.MathUtils.lerp(this.lean.rotation.z, -this.steer * Math.min(1, Math.abs(this.speed) / 10) * 0.38, Math.min(1, dt * 8));
     return crashed;
   }
@@ -151,14 +143,15 @@ export class Bike {
 
   updateCamera(camera: THREE.PerspectiveCamera, dt: number, snap = false) {
     const f = this.forward();
-    const back = 7 + Math.max(0, this.speed) * 0.12;
-    this.camPos.set(this.pos.x - f.x * back, 3.6 + Math.max(0, this.speed) * 0.05, this.pos.z - f.z * back);
+    const tall = Math.max(0, 1 - camera.aspect);
+    const back = (7 + Math.max(0, this.speed) * 0.12) * (1 + tall * 0.8);
+    this.camPos.set(this.pos.x - f.x * back, 3.6 + tall * 2 + Math.max(0, this.speed) * 0.05, this.pos.z - f.z * back);
     collideCity(this.camPos, 0.4);
     const k = snap ? 1 : 1 - Math.exp(-dt * 6);
     camera.position.lerp(this.camPos, k);
     this.look.set(this.pos.x + f.x * 5, 1.3, this.pos.z + f.z * 5);
     camera.lookAt(this.look);
-    camera.fov = THREE.MathUtils.lerp(camera.fov, 62 + Math.max(0, this.speed) * 0.7, k);
+    camera.fov = THREE.MathUtils.lerp(camera.fov, 62 + tall * 16 + Math.max(0, this.speed) * 0.7, k);
     camera.updateProjectionMatrix();
   }
 }
