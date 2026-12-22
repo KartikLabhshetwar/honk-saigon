@@ -1,4 +1,4 @@
-import { PERSONAS, STAGE_RIDES, type PersonaId } from './personas';
+import { PERSONAS, STAGE_RIDES, type Effects, type PersonaId } from './personas';
 
 export interface Memory {
   rides: number;
@@ -6,10 +6,14 @@ export interface Memory {
   lastCrashed: boolean;
   lastLate: boolean;
   bestTip: number;
+  chapters: number;
 }
 
 const KEY = 'honk-saigon-regulars';
-const blank = (): Memory => ({ rides: 0, crashes: 0, lastCrashed: false, lastLate: false, bestTip: 0 });
+const CALL_CHANCE = 0.25;
+const MAX_STAGE = STAGE_RIDES.length - 1;
+const blank = (): Memory => ({ rides: 0, crashes: 0, lastCrashed: false, lastLate: false, bestTip: 0, chapters: 0 });
+const byId = (id: PersonaId) => PERSONAS.find((p) => p.id === id)!;
 
 function read(): Record<PersonaId, Memory> {
   const out = Object.fromEntries(PERSONAS.map((p) => [p.id, blank()])) as Record<PersonaId, Memory>;
@@ -36,6 +40,46 @@ export class Regulars {
     return s;
   }
 
+  /** Rides needed for the next stage, or null at the top stage. */
+  nextAt(id: PersonaId) {
+    return STAGE_RIDES[this.stage(id) + 1] ?? null;
+  }
+
+  maxed(id: PersonaId) {
+    return this.stage(id) === MAX_STAGE;
+  }
+
+  /** Index of the next untold story chapter, or null when the arc is finished. */
+  nextChapter(id: PersonaId) {
+    const n = this.data[id].chapters;
+    return n < byId(id).lines.stories.length ? n : null;
+  }
+
+  tell(id: PersonaId, chapter: number) {
+    const m = this.data[id];
+    m.chapters = Math.min(byId(id).lines.stories.length, Math.max(m.chapters, chapter + 1));
+    this.save();
+  }
+
+  /** Combined perk effects of every regular at the top stage. */
+  effects(): Effects {
+    const out: Effects = { tip: 1, fare: 1, time: 1, crash: 1, calls: 1, combo: 1 };
+    for (const p of PERSONAS) {
+      if (!this.maxed(p.id)) continue;
+      for (const [k, v] of Object.entries(p.perk.effect) as [keyof Effects, number][]) out[k] *= v;
+    }
+    return out;
+  }
+
+  /** Picks a regular who calls for the next ride, preferring unfinished stories, or null. */
+  caller(exclude: PersonaId, rand = Math.random): PersonaId | null {
+    if (rand() >= CALL_CHANCE * this.effects().calls) return null;
+    const known = PERSONAS.filter((p) => p.id !== exclude && this.stage(p.id) >= 1);
+    const unfinished = known.filter((p) => this.nextChapter(p.id) !== null);
+    const list = unfinished.length ? unfinished : known;
+    return list.length ? list[Math.floor(rand() * list.length)].id : null;
+  }
+
   record(id: PersonaId, delivered: boolean, crashes: number, tip: number) {
     const m = this.data[id];
     if (delivered) m.rides++;
@@ -43,17 +87,21 @@ export class Regulars {
     m.lastCrashed = crashes > 0;
     m.lastLate = !delivered;
     m.bestTip = Math.max(m.bestTip, tip);
-    try {
-      localStorage.setItem(KEY, JSON.stringify(this.data));
-    } catch {
-      return;
-    }
+    this.save();
   }
 
   clear() {
     for (const p of PERSONAS) this.data[p.id] = blank();
     try {
       localStorage.removeItem(KEY);
+    } catch {
+      return;
+    }
+  }
+
+  private save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(this.data));
     } catch {
       return;
     }
