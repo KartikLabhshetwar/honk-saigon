@@ -1,4 +1,6 @@
-/** Serves honksaigon.fun: negotiates HTML or Markdown on the homepage and returns real 404s for unknown paths. */
+import { api } from './api.js';
+
+/** Serves honksaigon.fun: the leaderboard API, HTML or Markdown on the homepage, and real 404s for unknown paths. */
 const MARKDOWN = 'text/markdown';
 const HTML = 'text/html';
 const OFFERED = [HTML, MARKDOWN];
@@ -61,6 +63,7 @@ function text(body, status, type, method) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/auth/')) return api(request, env, url);
     const type = negotiate(request.headers.get('Accept'));
     if (url.pathname === '/') {
       if (!type) return text(`Not Acceptable. Available representations: ${OFFERED.join(', ')}\n`, 406, 'text/plain', request.method);
