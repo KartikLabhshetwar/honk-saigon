@@ -39,13 +39,22 @@ All music is by [Komiku](https://loyaltyfreakmusic.com), released under CC0 1.0.
 
 ## UI components
 
-The rolling money counter (`src/ui/counter.ts`), the toast status icons (`src/ui/toast.ts`) and the gooey Keyboard/Touch switch (`src/ui/gooey.ts`) are vanilla TypeScript ports of the AnimatedCounter, Toast and GooeyNav components from [Rare UI](https://rareui.com) by Swami Malode, used under the MIT + Commons Clause + Attribution license. The license and copyright notice are kept in `src/ui/LICENSE-rareui.txt`.
+The rolling money counter (`src/ui/counter.ts`) is a vanilla TypeScript port of the AnimatedCounter component from [Rare UI](https://rareui.com) by Swami Malode, used under the MIT + Commons Clause + Attribution license. The license and copyright notice are kept in `src/ui/LICENSE-rareui.txt`.
+
+## Models and pictures
+
+The models and pictures in the game are built by our own scripts in `tools/models/` and `tools/art/` from these public-domain sources. No attribution is required, but we credit them with thanks.
+
+- [MakeHuman](http://www.makehumancommunity.org) and its community asset packs (CC0 1.0): bodies, faces, skins, hair, clothes, glasses and shoes. `tools/models/fetch.py` lists the packs.
+- [Poly Haven](https://polyhaven.com) (CC0 1.0): photo scans of plants, crates, chairs, air conditioners and other street things, photo surfaces, and the skies. `tools/models/fetch.py` and `tools/art/surfaces.py` list every one.
+
+The motion and the film look were inspired by [Low Sun](https://claude.ai/artifact/Ad1AgixsAzWAp4y6p6zkCA) by @brandongalang. No code, models or pictures were taken from it.
 
 ## Engine and tools
 
 - [three.js](https://threejs.org) (MIT) for rendering.
-- Characters and bikes are built by our own script in [Blender](https://www.blender.org).
-- The cover, portraits, faces, shopfronts and level posters are original designs for this game, generated with Google Gemini from the prompts in `tools/art/generate.py`.
+- [Blender](https://www.blender.org) for simplifying the models.
+- The earlier painted art, still in `public/art/cover` and `public/art/level`, was generated with Google Gemini from the prompts in `tools/art/generate.py`. The game no longer shows it.
 
 ## Fonts
 

@@ -44,13 +44,13 @@ Honk Saigon takes those four skills and makes each one a rule.
 
 You pick up customers waving from the sidewalk, stop inside the orange ring, then race to the green ring before their patience runs out. Your earnings are counted in Vietnamese dong (VND), and each shift is a race to hit an earnings goal before the clock runs out.
 
-![A xe om driver in a green shirt rides down a Saigon street at golden hour, with power lines overhead and an orange arrow pointing to the next customer](/screenshots/morning-commute.jpg)
+![A xe om driver takes a student with a backpack down a Saigon street into the low morning sun, with power lines overhead and long shadows on the road](/screenshots/morning-commute.jpg)
 
 The scooter swarm is the star of the show. Bikes pour out of side streets, cyclos crawl along the edge, and the space you were aiming for closes just as you get there. Pass close to traffic at speed and you earn Near Miss cash, which is the game's way of rewarding the thread-the-needle riding real drivers are famous for.
 
 ## Is Honk Saigon a realistic simulation?
 
-No, and it does not try to be. Honk Saigon is an arcade game. Shifts are under three minutes long, crashes are forgiving (the rider you hit swerves away and keeps going), and the city is stylised. What it keeps is the feel: the horn as a tool, the swarm as a puzzle, and passengers as people rather than cargo.
+No, and it does not try to be. Honk Saigon is an arcade game. Shifts are under three minutes long, crashes are forgiving (the rider you hit swerves away and keeps going), and the city is invented. What it keeps is the feel: the horn as a tool, the swarm as a puzzle, and passengers as people rather than cargo.
 
 If you have ridden a xe om in Saigon, you will recognise the rhythm. If you have not, it is the cheapest ticket there is. [Play Honk Saigon free in your browser](/), or read [why it is worth your next coffee break](/blog/why-play-honk-saigon/).
 

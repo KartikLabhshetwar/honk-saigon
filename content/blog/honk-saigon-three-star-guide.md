@@ -4,7 +4,7 @@ description: Three stars in Honk Saigon means earning twice the goal. This strat
 published: 2026-12-23
 updated: 2026-12-23
 image: /screenshots/neon-night.jpg
-imageAlt: A night shift in Honk Saigon with a 210,000 VND goal, 2:23 on the clock and an orange arrow pointing to the next pickup
+imageAlt: A night shift in Honk Saigon with a 210,000 VND goal, 2:22 on the clock and a warning that a police checkpoint is ahead
 ---
 To get three stars on a Honk Saigon level, you have to earn twice that level's goal before the shift clock runs out. The fastest way there is clean, early drop-offs in a row. Every crash-free ride raises your combo, and the combo multiplies every tip after it. Near-miss chains, Rush rides and regulars who call you add the rest.
 
@@ -116,7 +116,7 @@ Heavier traffic and less patient riders. Honk to clear your lane, and roll slowl
 
 The busiest shift of the year, with the least patient riders and a storm in the middle of the shift. A lion dance blocks a street and counts as a crash if you hit it at speed. Three stars here needs 510,000 VND, so you need the combo running from the first ride.
 
-![A Festival Eve street at night, with the bike passing a red scooter for a near miss](/screenshots/festival-eve.jpg)
+![A Festival Eve street under red lanterns, where the bike keeps to the kerb to pass the lion dance](/screenshots/festival-eve.jpg)
 
 ## Ready to chase three stars?
 

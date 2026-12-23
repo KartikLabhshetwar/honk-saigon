@@ -110,7 +110,7 @@ Heavier traffic and less patient riders. Honk to clear your lane, and roll slowl
 
 The busiest shift of the year, with the least patient riders and a storm in the middle of the shift. A lion dance blocks a street and counts as a crash if you hit it at speed. Three stars here needs 510,000 VND, so you need the combo running from the first ride.
 
-![A Festival Eve street at night, with the bike passing a red scooter for a near miss](/screenshots/festival-eve.jpg)
+![A Festival Eve street under red lanterns, where the bike keeps to the kerb to pass the lion dance](/screenshots/festival-eve.jpg)
 
 ## Ready to chase three stars?
 

@@ -4,7 +4,7 @@
 
 A browser arcade game about driving a motorbike taxi (called a "xe om" in Vietnam) through rush-hour Saigon. Pick up customers waving from the sidewalk, weave through swarms of scooters and cyclos, and drop them off before their patience runs out. Clear five shifts across a day and night in the city, earning as much Vietnamese dong (VND) as you can. Money is shown as "12,000 VND"; 1,000 VND is roughly 3 Indian rupees.
 
-The city is procedural. Characters and bikes are modelled in Blender by a script in `tools/blender/` and exported as glTF. The cover, character portraits, faces, shopfronts and level posters are painted art made with Gemini and packed by `tools/art/build.py`. All sound and music come from the Web Audio API.
+The city is procedural. People, motorbikes, houses, shops and street life are 3D models that the scripts in `tools/models/` build from public-domain sources: MakeHuman bodies and clothes, and photo scans, photo surfaces and photo skies from Poly Haven. The portraits are stills of those models. All sound and music come from the Web Audio API.
 
 ## Controls
 
@@ -19,13 +19,14 @@ The city is procedural. Characters and bikes are modelled in Blender by a script
 | M | Sound button | Mute |
 | Enter | Tap | Confirm in menus |
 
-The game plays in landscape or portrait on phones. Touch controls with icons and labels appear automatically on touch screens, and a controls legend shows during the countdown (keyboard keys on desktop, thumb hints on touch). How to play has a Keyboard and Touch switch with every control.
+The game plays in landscape or portrait on phones. Touch controls with icons and labels appear automatically on touch screens, and a controls legend shows at the start of a shift (keyboard keys on desktop, thumb hints on touch). How to play lists every control for both.
 
 ## How it plays
 
 - Five levels: Morning Commute, Lunch Rush, Monsoon Hour, Neon Night and Festival Eve. Each has its own time limit, earnings goal, traffic density, weather and music.
 - Reach the goal to clear a level and unlock the next one. 1.5x the goal earns 2 stars, 2x earns 3 stars. Progress and best scores are saved in `localStorage`.
-- A 3D chevron floats ahead of your bike and points at the target: orange for the next customer, green for the drop-off. When the target is off screen, a pin on the screen edge points at it with the distance. Stop inside the orange ring to pick up, then follow the green arrow, mini-map and beacon and stop inside the green ring.
+- An arrow at the top of the screen points at the target and shows the distance: orange for the next customer, pink for a regular who called you, green for the drop-off. Stop inside the orange ring to pick up, then follow the green arrow, mini-map and beacon and stop inside the green ring.
+- Your driver waits while a customer climbs on or off. The shift clock stands still for that moment.
 - The meter grows with distance. Arrive early for a bigger tip. Crashes cut the tip and break your combo; clean rides in a row raise the combo multiplier.
 - Pass close to traffic at speed for Near Miss cash. Near misses within about 2 seconds chain up to x5 into a pot that pays out when the chain ends; a crash loses the pot.
 - Early drop-offs add 5 to 15 seconds to the shift clock.
@@ -45,7 +46,7 @@ The music is by Komiku, one upbeat looping track for the menu and each level, re
 
 ## UI
 
-The rolling money counter, the toast status icons and the gooey Keyboard/Touch switch are vanilla TypeScript ports of components from [Rare UI](https://rareui.com) by Swami Malode (MIT + Commons Clause + Attribution, see `src/ui/LICENSE-rareui.txt`). Rare UI ships React + Tailwind + Motion components; the game has no UI framework, so the look and behaviour were ported to plain DOM and CSS to keep the bundle lean.
+The rolling money counter is a vanilla TypeScript port of the AnimatedCounter component from [Rare UI](https://rareui.com) by Swami Malode (MIT + Commons Clause + Attribution, see `src/ui/LICENSE-rareui.txt`). Rare UI ships React + Tailwind + Motion components; the game has no UI framework, so the look and behaviour were ported to plain DOM and CSS to keep the bundle lean.
 
 ## Development
 
@@ -55,20 +56,36 @@ npm run dev
 npm run build
 ```
 
-`npm run build` type-checks with `tsc` and writes a static bundle to `dist/`. `npm run check` runs a headless traffic self-check: it boxes the bike in with riders and asserts it can drive out. It also checks the motion code: hands stay on the bars, planted feet do not slide, and customers board and walk off without jumping.
+`npm run build` type-checks with `tsc` and writes a static bundle to `dist/`. `npm run check` runs the game's own checks without a browser: a pile-up never traps the bike, the rules for money, challenges, regulars and the Daily Shift hold, street events behave, routes keep to the roads, dust and spray settle, and every packed model has the parts the game needs. It also checks the motion code: hands stay on the bars, planted feet do not slide, nobody does the splits, and customers climb on and off without jumping.
 `npm test` checks the leaderboard API and X sign-in against an in-memory database, the Worker's content negotiation and 404s, the no-JavaScript homepage text, the JSON-LD and the agent files (`llms.txt`, `robots.txt`, `sitemap.xml`).
 
 ### Art
 
-- `npm run assets` rebuilds every model in `public/models` with Blender.
-- `python3 tools/art/generate.py <name>` asks Gemini for a new raw image through the Composio CLI and saves it in `tools/art/raw` (not committed). Each image costs a few cents. The script skips images that exist.
-- `python3 tools/art/build.py` cuts out, crops and packs the raw images into `public/art` and `public/portraits`.
+`npm run assets` rebuilds everything in `public/models` and the pictures the game uses from `public/art`. It needs Python 3 with numpy, Pillow and SciPy, plus [Blender](https://www.blender.org) at `/Applications/Blender.app` (set `BLENDER` to use another one). It runs these scripts in order:
+
+| Script | What it does |
+| --- | --- |
+| `tools/models/fetch.py` | Downloads the public-domain sources into `tools/models/source` (about 550 MB, not committed) |
+| `tools/models/people.py` | The driver, the six regulars, traffic riders, pedestrians, the police and the festival band |
+| `tools/models/vehicles.py` | The motorbikes, the scooter and the cyclo |
+| `tools/models/street.py` | House fronts and side walls, shops, trees, cables and street furniture |
+| `tools/models/events.py` | The lions with their band, and the police checkpoint |
+| `tools/art/skies.py` | The skies and where their sun stands |
+| `tools/art/surfaces.py` | Road, pavement and wall surfaces |
+
+The portraits in `public/portraits` are stills taken from the game. Take them again after you change a face.
+
+`tools/art/generate.py` and `tools/art/build.py` made the earlier painted art with Gemini. The game no longer uses that art. `build.py` also writes to `public/portraits`, so running it replaces the stills with the painted faces.
 
 ### Motion
 
 Every character is one skinned mesh on a 17-bone skeleton. `src/rig.ts` places hands and feet with two-bone IK. `src/motion.ts` moves bodies with damped springs, so hips follow the bike first, then the chest, head and arms. Traffic riders and pedestrians near the player are animated; those further away are drawn as instanced copies of the same people in a fixed pose.
 
-The approach was studied from [Low Sun](https://claude.ai/artifact/Ad1AgixsAzWAp4y6p6zkCA) by @brandongalang. The code here is original.
+### Look
+
+`src/look.ts` holds the film look: low sun, haze, sky light from a photo, wet roads that mirror the houses, soft contact shadows, motion blur, bloom, colour grade and grain. The game measures the frame time and lowers the resolution on slower machines.
+
+Both the motion and the look were inspired by [Low Sun](https://claude.ai/artifact/Ad1AgixsAzWAp4y6p6zkCA) by @brandongalang. The code, models and pictures here are our own.
 
 ### Leaderboard
 

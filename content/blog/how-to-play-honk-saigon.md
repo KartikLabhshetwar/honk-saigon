@@ -4,9 +4,9 @@ description: A step-by-step guide to Honk Saigon for new players. Learn the cont
 published: 2026-12-23
 updated: 2026-12-23
 image: /screenshots/morning-commute.jpg
-imageAlt: The first level of Honk Saigon, with the earnings counter, the shift clock, an orange arrow pointing to Minh and the controls legend at the bottom
+imageAlt: The first level of Honk Saigon, with the shift clock at the top left, a green arrow to the drop-off at the top, the speed and the fare at the bottom left and the earnings at the bottom right
 ---
-To play Honk Saigon, open [honksaigon.fun](/) and press Enter or tap Start your shift. Then drive to the customer marked in orange, stop inside the orange ring to pick them up, and follow the green arrow to their drop-off. Each drop-off pays a fare plus a tip, and you clear the level by earning the goal shown on screen before the shift clock hits zero.
+To play Honk Saigon, open [honksaigon.fun](/) and press Enter or tap Ride. Then drive to the customer marked in orange, stop inside the orange ring to pick them up, and follow the green arrow to their drop-off. Each drop-off pays a fare plus a tip, and you clear the level by earning the goal shown on screen before the shift clock hits zero.
 
 That is the whole loop. The rest of this guide shows you how to do it well.
 
@@ -23,18 +23,18 @@ That is the whole loop. The rest of this guide shows you how to do it well.
 | Mute | M | Sound button |
 | Confirm in menus | Enter | Tap |
 
-Touch controls appear by themselves on phones and tablets. A controls legend also shows during the countdown, so you do not need to memorise this table.
+Touch controls appear by themselves on phones and tablets. A short controls legend also sits at the bottom of the screen when a shift starts, so you do not need to memorise this table.
 
 ## How do you complete your first shift?
 
-1. **Start the level.** From the menu, press Start your shift. The level card shows the earnings goal, the shift length and three optional challenges. Press Ride! and a 3, 2, 1 countdown starts.
-2. **Find your customer.** A 3D orange chevron floats ahead of your bike and points at the next pickup. If the customer is off screen, a pin on the edge of the screen points the way and shows the distance.
-3. **Stop to pick up.** Slow right down inside the orange ring. If you roll through too fast, the game tells you to slow down and waits.
-4. **Follow the green arrow.** Once your rider is on, the chevron turns green and points to the drop-off. The mini-map in the corner and a beacon over the destination help too.
+1. **Start the level.** The start screen shows your next shift with its earnings goal, its length and three optional challenges. The route line lets you pick another shift. Press Ride and a 3, 2, 1 countdown starts.
+2. **Find your customer.** An orange arrow at the top of the screen points at the next pickup and shows the distance. A column of light marks the spot from far away.
+3. **Stop to pick up.** Slow right down inside the orange ring. If you roll through too fast, the game tells you to slow down and waits. Your customer walks over and climbs on. You wait for them, and the shift clock stands still while they do.
+4. **Follow the green arrow.** Once your rider is on, the arrow turns green and points to the drop-off. The mini-map in the corner and the column of light over the destination help too.
 5. **Stop in the green ring.** Your rider gets off, pays the fare and the tip, and a new customer appears.
 6. **Hit the goal.** Keep going until the clock runs out. Reach the goal for one star, 1.5 times the goal for two, and twice the goal for three.
 
-![The Morning Commute level card showing a 75,000 VND goal, a 1:45 shift and three challenges](/screenshots/level-intro.jpg)
+![The countdown before Morning Commute: the driver waits on his green motorbike and the screen shows the goal of 75,000 VND](/screenshots/level-intro.jpg)
 
 ## How are fares and tips paid?
 
@@ -43,7 +43,7 @@ Money in Honk Saigon is Vietnamese dong (VND). Every drop-off pays two things.
 - **The fare** starts at 12,000 VND and the meter adds 150 VND for every metre you drive. Long rides pay more.
 - **The tip** depends on how much of the ride timer is left when you arrive. Arrive with most of the time left and the tip is big. Arrive at the last second and it is close to nothing.
 
-Each rider has a ride timer, and the bar under the meter shows how much patience they have left. If it runs out, the rider walks off and you get no fare and no tip.
+Each rider has a ride timer, and the bar under their name shows how much patience they have left. If it runs out, the rider walks off and you get no fare and no tip.
 
 Arriving early also adds time to the shift clock. Drop a rider off with at least a quarter of their timer left and you get 5 extra seconds, rising to 15 seconds if you arrive with three quarters left. Fast rides keep the whole shift alive.
 

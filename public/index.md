@@ -24,7 +24,7 @@ Five levels, each with its own time limit, earnings goal, traffic, weather and m
 | Neon Night | 155 seconds | 210,000 VND | Police checkpoint |
 | Festival Eve | 155 seconds | 255,000 VND | Lion dance |
 
-![Honk Saigon gameplay on Festival Eve: a motorbike taxi passes a red scooter at night and a Near Miss x1 counter pops up](https://honksaigon.fun/screenshots/festival-eve.jpg)
+![Honk Saigon gameplay on Festival Eve: a motorbike taxi takes Aunty Lan past two dancing lions and their flag bearers under strings of red lanterns](https://honksaigon.fun/screenshots/festival-eve.jpg)
 
 Night Shift is an endless mode that unlocks after Festival Eve: traffic and impatience keep rising, and you play to beat your best. Daily Shift is one seeded shift per day, the same for every player. Only your first run counts, and a Share button copies your result and streak.
 

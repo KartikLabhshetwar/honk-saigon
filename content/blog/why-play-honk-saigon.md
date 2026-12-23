@@ -4,7 +4,7 @@ description: Honk Saigon is a free browser game about driving a motorbike taxi t
 published: 2026-12-23
 updated: 2026-12-23
 image: /screenshots/festival-eve.jpg
-imageAlt: A motorbike taxi weaves past a red scooter on a festival night in Saigon while a Near Miss x1 counter pops up on screen
+imageAlt: A motorbike taxi carries a woman in a conical hat past two dancing lions on a festival night in Saigon, under strings of red lanterns
 ---
 Honk Saigon is a free 3D browser game where you drive a motorbike taxi, a "xe om", through rush-hour Saigon. You pick up customers from the sidewalk, thread through the scooter swarm, and drop them off before their patience runs out. A shift lasts under three minutes, it runs on a phone or a laptop with nothing to install, and every rider you carry has a name and a story. If you want a game that fits in a coffee break and still has something to chase tomorrow, this is the pitch.
 
@@ -18,7 +18,7 @@ That length is the point. You can play one shift while the kettle boils, and a b
 
 ## 2. There is nothing to install and nothing to sign up for
 
-Open [honksaigon.fun](/) and press Start. There is no download, no account and no app store. Your progress, stars, savings and story chapters are saved in your own browser.
+Open [honksaigon.fun](/) and press Ride. There is no download, no account and no app store. Your progress, stars, savings and story chapters are saved in your own browser.
 
 It plays on desktop with the keyboard and on phones and tablets with touch controls that appear by themselves, in landscape or portrait. The game uses WebGPU when your browser has it and falls back to WebGL 2 when it does not, so most modern browsers can run it.
 
@@ -32,7 +32,7 @@ The game rewards you for riding like a local:
 - **The horn is a tool.** Press H and the scooters ahead of you shuffle aside. In Saigon the horn means "I am here", and in the game it clears your lane.
 - **Crashes are forgiving.** A rider you bump swerves out of your way and drives on, so you never get stuck in a pile-up. You just lose part of the tip.
 
-![A rainy Monsoon Hour street with a banner warning that a street ahead is flooded](/screenshots/monsoon-hour.jpg)
+![A rainy Monsoon Hour street: Priya rides on the back with her green backpack, the sky and the shops mirrored in the standing water](/screenshots/monsoon-hour.jpg)
 
 ## 4. Your passengers are people, not parcels
 
@@ -61,7 +61,7 @@ About one ride in three comes with a twist:
 
 Levels add street events too. Monsoon Hour floods a street and slows you to a crawl. Neon Night sets up a police checkpoint that fines you for speeding through. Festival Eve sends a lion dance across the road.
 
-![A Neon Night street with lit windows, an orange arrow and the headlight of the bike on the road](/screenshots/neon-night.jpg)
+![A Neon Night street with lit shops mirrored in the wet road and a warning that a police checkpoint is ahead](/screenshots/neon-night.jpg)
 
 ## 6. A new challenge every day, the same for everyone
 
@@ -79,7 +79,7 @@ Clear Festival Eve and Night Shift unlocks. There is no goal. Traffic and impati
 
 ## 9. It is free, open source and made with care
 
-Honk Saigon is made by one developer, [Kartik Labhshetwar](https://x.com/code_kartik), and the [source code is on GitHub](https://github.com/KartikLabhshetwar/honk-saigon) under the Apache-2.0 license. The characters and bikes are modelled in Blender, the city is generated, the music is by Komiku, and the sounds are recordings from Freesound, such as a real scooter horn and busy street traffic. All of it is CC0.
+Honk Saigon is made by one developer, [Kartik Labhshetwar](https://x.com/code_kartik), and the [source code is on GitHub](https://github.com/KartikLabhshetwar/honk-saigon) under the Apache-2.0 license. The city is generated. The people start from MakeHuman bodies and clothes, and the skies, road surfaces and many street props are photo scans from Poly Haven. The music is by Komiku, and the sounds are recordings from Freesound, such as a real scooter horn and busy street traffic. All of these sources are CC0.
 
 There are no ads to skip before you play and no paywall in front of the later levels.
 
