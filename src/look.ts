@@ -143,15 +143,22 @@ const mirror = Fn(() => {
     const off: any = (mod as any)(q.add(half), CELL).sub(half).toVar();
     const flatRay: any = ray.xz.add(vec2(0.0001, 0.00013));
     const until: any = flatRay.sign().mul(wallAt).sub(off).div(flatRay);
-    const hitX: any = q.y.add(flatRay.y.mul(until.x));
-    const hitZ: any = q.x.add(flatRay.x.mul(until.y));
-    const meets = (hit: any, across: any) => abs((mod as any)(hit, CELL).sub(half)).lessThan(LOT).and(abs(across).lessThan(wallAt + 0.5));
-    const toX: any = select(meets(hitX, off.x), until.x.max(0), float(900));
-    const toZ: any = select(meets(hitZ, off.y), until.y.max(0), float(900));
-    const reach: any = toX.min(toZ).toVar();
-    const far: any = select(toX.lessThan(toZ), hitX, hitZ);
+    const inBlock = (at: any) => abs((mod as any)(at, CELL).sub(half)).lessThan(LOT);
+    /** How far the first wall is for a ray that starts in a street: one of its own houses or, past a corner, one of the street it crosses. */
+    const first = (from: any, along: any, wall: any, across: any) => {
+      const own = inBlock(from.add(along.mul(wall)));
+      const node = floor(from.add(along.mul(wall)).div(CELL).add(0.5)).mul(CELL);
+      const reach = select(own, wall, node.add(along.sign().mul(wallAt)).sub(from).div(along)).max(0);
+      return { own, reach: select(abs(across).lessThan(wallAt + 0.5), reach, float(900)) as any };
+    };
+    const x = first(q.y, flatRay.y, until.x, off.x);
+    const z = first(q.x, flatRay.x, until.y, off.y);
+    const reach: any = x.reach.min(z.reach).toVar();
+    const hit: any = q.add(flatRay.mul(reach));
+    const sideways: any = select(x.reach.lessThan(z.reach), x.own, (z.own as any).not());
+    const far: any = select(sideways, hit.y, hit.x);
     const high: any = ray.y.max(0.002).mul(reach).toVar();
-    const lot: any = vec2(floor(far.div(4.37)), select(toX.lessThan(toZ), floor(q.x.div(half)), floor(q.y.div(half)).add(91)));
+    const lot: any = vec2(floor(far.div(4.37)), select(sideways, floor(hit.x.div(half)), floor(hit.y.div(half)).add(91)));
     const door: any = mx_cell_noise_float(vec3(lot, 71));
     const dice: any = mx_cell_noise_float(vec3(lot, floor(high.sub(4.3).div(3.4))));
     const paint = mix(mix(vec3(1, 0.16, 0.09), vec3(0.12, 0.7, 0.5), step(0.4, door)), mix(vec3(1, 0.75, 0.35), vec3(0.25, 0.45, 1), step(0.86, door)), step(0.62, door));
