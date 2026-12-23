@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, Loop, abs, asin, atan, attribute, cameraPosition, cameraViewMatrix, convertToTexture, cos, dFdx, dFdy, deltaTime, exp, float, floor, fog, frameId, frontFacing, hash, instanceIndex, int, interleavedGradientNoise, log2, mix, mod, mrt, normalLocal, normalWorld,
-  max, mx_cell_noise_float, mx_noise_float, normalGeometry, normalMap, normalWorldGeometry, output, pass, positionGeometry, positionLocal, positionPrevious, positionView, positionWorld, reflect, renderOutput, rotate, screenCoordinate, screenSize, screenUV, select, sin, smoothstep, step, texture, time, uint, uniform, uv, vec2, vec3, vec4, velocity, vogelDiskSample,
+  max, mx_cell_noise_float, mx_noise_float, normalGeometry, normalMap, normalView, normalWorldGeometry, output, pass, positionGeometry, positionLocal, positionPrevious, positionView, positionViewDirection, positionWorld, reflect, renderOutput, rotate, screenCoordinate, screenSize, screenUV, select, sin, smoothstep, step, texture, time, uint, uniform, uv, varying, vec2, vec3, vec4, velocity, vogelDiskSample,
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
@@ -324,6 +324,14 @@ const stand = (wind: (at: any, t: any) => any = (at) => at) =>
     return wind(at, time);
   })();
 
+/** The vehicles' picture sheet. The player's number plate is the first of eight in a column, and everyone else takes the upper line of one of the others and the lower line of another. */
+function plated(map: THREE.Texture, seed: any) {
+  const at: any = uv();
+  const lines: any = varying((floor((vec2(hash(seed), hash(seed.add(97))) as any).mul(7)) as any).add(1).div(8));
+  const plate = step(0.49, at.x).mul(step(at.y, 0.126));
+  return texture(map, at.add(vec2(0, mix(lines.x, lines.y, step(0.0625, at.y)).mul(plate)))).grad(dFdx(at), dFdy(at));
+}
+
 /** Lacquer, chrome, rubber and glass of vehicles: `tone` holds colour and how open a point is to the sky, `look` roughness, metal, how much of the `dye` it takes and how much it shines. */
 export function machineMaterial(map: THREE.Texture, use: 'one' | 'many' | 'parked') {
   const m = new THREE.MeshStandardNodeMaterial();
@@ -335,14 +343,17 @@ export function machineMaterial(map: THREE.Texture, use: 'one' | 'many' | 'parke
   const low: any = smoothstep(0.62, 0.02, positionWorld.y);
   const speck: any = mx_noise_float(at.mul(23)).mul(0.5).add(mx_noise_float(at.mul(7)).mul(0.5));
   const dust = low.mul(speck.mul(0.5).add(0.42)).clamp(0, 1).mul(0.62);
-  const paint: any = tone.rgb.mul(texture(map).rgb).mul(mix(vec3(1), dye, look.z));
+  const lot: any = attribute('place', 'vec4');
+  const image: any = use === 'one' ? texture(map) : plated(map, use === 'many' ? float(instanceIndex).add(dye.x.mul(4096)) : lot.x.mul(7).add(lot.z.mul(13)).abs());
+  const paint: any = tone.rgb.mul(image.rgb).mul(mix(vec3(1), dye, look.z));
   const film = dust.mul(look.y.mul(0.5).oneMinus());
   m.colorNode = mix(paint, vec3(0.17, 0.135, 0.1), film).mul(tone.w.mul(0.45).add(0.55));
   m.roughnessNode = look.x.add(speck.mul(0.07)).add(dust.mul(0.55)).clamp(0.03, 1);
   m.metalnessNode = look.y.mul(film.oneMinus());
   m.aoNode = tone.w;
   const lamp = mix(own('brake', 0).mul(4).add(mood.night.mul(1.4)).add(0.16), mood.night.mul(7).add(0.05), step(0.8, look.w));
-  m.emissiveNode = tone.rgb.mul(look.w).mul(use === 'parked' ? float(0) : lamp).add((m.colorNode as any).mul(lamplight));
+  const bulb = (normalView as any).dot(positionViewDirection).max(0).pow(3).mul(1.1).add(0.35);
+  m.emissiveNode = tone.rgb.mul(look.w).mul(use === 'parked' ? float(0) : lamp.mul(bulb)).add((m.colorNode as any).mul(lamplight));
   return m;
 }
 

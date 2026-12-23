@@ -85,9 +85,9 @@ def blinker(x, y, z, back=False):
 
 
 def rear_view(x, y, z, tilt=6):
-    """A round mirror on a bent stalk that looks back."""
+    """A round mirror on a bent stalk that looks back; its glass is domed, so it shows some sky and some road."""
     top = (x + 0.075, y + 0.175, z - 0.02)
-    head = [lathe([(0.0, 0.024), (0.03, 0.02), (0.05, 0.008), (0.054, -0.002), (0.051, -0.006)], CHROME, 24, axis="z"), lathe([(0.0495, -0.0045), (0.0, -0.0055)], MIRROR, 24, axis="z")]
+    head = [lathe([(0.0, 0.024), (0.03, 0.02), (0.05, 0.008), (0.054, -0.002), (0.051, -0.006)], CHROME, 24, axis="z"), lathe([(0.0495, -0.0045), (0.04, -0.0063), (0.028, -0.0079), (0.014, -0.0091), (0.0, -0.0095)], MIRROR, 24, axis="z")]
     return [tube([(x, y, z), (x + 0.012, y + 0.075, z), (x + 0.05, y + 0.145, z - 0.008), top], 0.005, CHROME, 7), *[p.turned(yaw=-tilt).moved(*top) for p in head]]
 
 
