@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu';
 import { collideCity, groundHeight } from './city';
-import type { Assets } from './assets';
+import { PAINTS } from './garage';
+import type { Assets, Machine } from './assets';
 import { CUB_SEAT, PILLION_SEAT, Seated, Spring, type Drive } from './motion';
 import { PERSONAS, type Mood, type PersonaId } from './personas';
-import { present, type Rig } from './rig';
+import { present, Rig } from './rig';
 
 interface Rider {
   rig: Rig;
@@ -54,20 +55,42 @@ export class Input {
   }
 }
 
+/** What moves the bike: the player's hands, or a script. */
+export interface Controls {
+  readonly throttle: number;
+  readonly steer: number;
+  readonly brake: boolean;
+}
+
 const MAX = 19;
 const ACCEL = 11;
 const RADIUS = 0.7;
-const WHEEL_R = 0.31;
+const WHEEL_R = 0.275;
 const CRASH_T = 0.9;
-const STEER_AXIS = new THREE.Vector3(0, 0.67, -0.14).normalize();
+const STEER_AXIS = new THREE.Vector3(0, 2, -1).normalize();
 const PARKED_LEAN = 0.075;
-const PAINT = new THREE.Color(0x2a9d8f);
+/** Real paint is darker than the swatch it is sold by. */
+const LACQUER = 0.68;
 const OPENING = [
-  { eye: new THREE.Vector3(0.95, 1.95, 2.3), look: new THREE.Vector3(-0.1, 1.5, 0), fov: 40 },
-  { eye: new THREE.Vector3(1.5, 1.55, 1.9), look: new THREE.Vector3(0, 1.4, 0), fov: 42 },
-  { eye: new THREE.Vector3(3.9, 1.5, -1.6), look: new THREE.Vector3(0, 1.3, 0.5), fov: 52 },
+  { eye: new THREE.Vector3(0.7, 1.62, 1.9), look: new THREE.Vector3(-0.08, 1.38, 0), fov: 34 },
+  { eye: new THREE.Vector3(1.35, 1.2, 1.7), look: new THREE.Vector3(0, 1.12, 0), fov: 42 },
+  { eye: new THREE.Vector3(3.3, 1.2, -1.5), look: new THREE.Vector3(0, 1.05, 0.45), fov: 52 },
 ];
 const OPENING_CUTS = [0, 0.34, 0.68, 1];
+
+/** Puts a vehicle together so that the front wheel turns with the handlebar. */
+function parts(machine: Machine, material: THREE.Material, userData: object) {
+  const made = Object.fromEntries(
+    Object.entries(machine).map(([name, { geometry, at }]) => {
+      const mesh = Object.assign(new THREE.Mesh(geometry, material), { name, userData });
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.position.copy(at);
+      return [name, mesh];
+    }),
+  );
+  made.Fork.attach(made.WheelF);
+  return made;
+}
 
 export type Reaction = 'cheer' | 'flinch' | 'bounce';
 export type Pause = 'wait' | 'ready' | 'win';
@@ -88,6 +111,7 @@ export class Bike {
   crashT = 0;
   accelMul = 1;
   topMul = 1;
+  dust = 0;
   private drive: Drive = { speed: 0, pace: 0, steer: 0, bank: 0, surge: 0, planted: 1 };
   private time = 0;
   private prevSpeed = 0;
@@ -112,7 +136,7 @@ export class Bike {
   private wheels: THREE.Object3D[];
   private fork: THREE.Object3D;
   private grips = CUB_SEAT.grips!.map((g) => g.clone()) as [THREE.Vector3, THREE.Vector3];
-  private painted: { colors: THREE.BufferAttribute; ids: number[] }[];
+  private finish = { dye: new THREE.Color(), brake: 0 };
   private camYaw = 0;
   private camAim = new THREE.Vector3();
   private camShove = new THREE.Vector3();
@@ -124,29 +148,22 @@ export class Bike {
   private turnQ = new THREE.Quaternion();
 
   constructor(scene: THREE.Scene, assets: Assets) {
-    const bike = assets.bike.clone();
-    this.wheels = ['WheelF', 'WheelR'].map((n) => bike.getObjectByName(n)!);
-    this.fork = bike.getObjectByName('Fork')!;
-    this.painted = ['Body', 'Fork'].map((name) => {
-      const part = bike.getObjectByName(name) as THREE.Mesh;
-      part.geometry = part.geometry.clone();
-      const colors = part.geometry.getAttribute('color') as THREE.BufferAttribute;
-      const ids = [];
-      for (let i = 0; i < colors.count; i++) if (Math.abs(colors.getX(i) - PAINT.r) + Math.abs(colors.getY(i) - PAINT.g) + Math.abs(colors.getZ(i) - PAINT.b) < 0.01) ids.push(i);
-      return { colors, ids };
-    });
-    const driverRig = assets.rig(assets.driver);
+    const { Body, Fork, WheelF, WheelR } = parts(assets.bike, assets.metal, this.finish);
+    this.wheels = [WheelF, WheelR];
+    this.fork = Fork;
+    const driverRig = new Rig(assets.driver);
     this.driver = { rig: driverRig, body: new Seated(driverRig, CUB_SEAT) };
-    this.lean.add(bike, driverRig.group);
+    this.lean.add(Body, Fork, WheelR, driverRig.group);
     for (const p of PERSONAS) {
-      const rig = assets.rig(assets.personas[p.id]);
+      const rig = new Rig(assets.personas[p.id]);
       if (rig.prop) rig.prop.visible = false;
       this.seats.set(p.id, { rig, body: new Seated(rig, PILLION_SEAT) });
     }
     this.setPassenger(null);
-    this.headlight = new THREE.SpotLight(0xfff1c8, 0, 45, 0.55, 0.6, 1.2);
-    this.headlight.position.set(0, 1.2, 0.7);
-    this.headlight.target.position.set(0, 0, 12);
+    this.setPaint(PAINTS[0].color);
+    this.headlight = new THREE.SpotLight(0xfff1c8, 0, 55, 0.5, 1, 1.3);
+    this.headlight.position.set(0, 0.9, 0.6);
+    this.headlight.target.position.set(0, 0.2, 14);
     this.group.add(this.headlight, this.headlight.target);
     this.group.add(this.lean);
     scene.add(this.group);
@@ -189,7 +206,7 @@ export class Bike {
 
   /** World position of the pillion seat at ground level. */
   seatPos(out: THREE.Vector3) {
-    return out.set(this.pos.x - Math.sin(this.yaw) * 0.6, 0, this.pos.z - Math.cos(this.yaw) * 0.6);
+    return out.set(this.pos.x - Math.sin(this.yaw) * 0.5, 0, this.pos.z - Math.cos(this.yaw) * 0.5);
   }
 
   reset(pos: THREE.Vector3, yaw: number) {
@@ -203,7 +220,7 @@ export class Bike {
     this.shakeAmt = 0;
     this.prevSpeed = this.stopped = 0;
     for (const s of [this.bank, this.squat, this.heave, this.bars, this.wobble, this.fishtail, this.ride]) s.set(0);
-    this.kerb = 0;
+    this.kerb = this.dust = 0;
     this.planted.set(1);
     this.camYaw = yaw;
     this.watch = null;
@@ -213,25 +230,21 @@ export class Bike {
 
   /** Repaints the bike body panels. */
   setPaint(hex: number) {
-    const c = new THREE.Color(hex);
-    for (const { colors, ids } of this.painted) {
-      for (const i of ids) colors.setXYZ(i, c.r, c.g, c.b);
-      colors.needsUpdate = true;
-    }
+    this.finish.dye.setHex(hex).multiplyScalar(LACQUER);
   }
 
   setHeadlight(on: boolean) {
-    this.headlight.intensity = on ? 60 : 0;
+    this.headlight.intensity = on ? 130 : 0;
   }
 
   forward(out = this.fwd) {
     return out.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
   }
 
-  update(dt: number, input: Input, grip: number) {
+  update(dt: number, input: Controls, grip: number) {
     const thr = input.throttle;
-    if (thr > 0) this.speed += ACCEL * this.accelMul * dt * (this.speed < 0 ? 2.5 : 1);
-    else if (thr < 0) this.speed -= (this.speed > 0 ? 22 : 6) * dt;
+    if (thr > 0) this.speed += ACCEL * thr * this.accelMul * dt * (this.speed < 0 ? 2.5 : 1);
+    else if (thr < 0) this.speed += (this.speed > 0 ? 22 : 6) * thr * dt;
     if (input.brake) this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 26 * dt);
     this.speed -= this.speed * (thr === 0 ? 0.6 : 0.15) * dt;
     this.speed = THREE.MathUtils.clamp(this.speed, -5, MAX * this.topMul);
@@ -282,7 +295,11 @@ export class Bike {
       this.driver.body.jolt(knock * 1.6);
       this.rider?.body.jolt(knock * 2.2);
       this.kerb = kerb;
+      this.dust += knock * 4;
     }
+    const biting = drive.surge < -11 && speed > 3 ? 1 : drive.surge > 5 && speed < 8 ? 0.7 : drive.pace > 0.55 && Math.abs(this.steer) > 0.75 ? 0.45 : 0;
+    this.dust += biting * 24 * dt;
+    this.finish.brake += ((drive.surge < -5 || speed < 0.4 ? 1 : 0) - this.finish.brake) * Math.min(1, dt * 14);
     const wobble = this.wobble.to(0, dt);
     const fishtail = this.fishtail.to(0, dt);
     const roll = this.bank.to(this.steer * Math.min(1, speed / 9) * 0.5, dt) + wobble + drive.planted * PARKED_LEAN;
@@ -328,15 +345,33 @@ export class Bike {
     this.animate(dt);
   }
 
-  /** Slow turn around the bike with the subject held left of centre on wide screens. */
-  portraitShot(camera: THREE.PerspectiveCamera, t: number) {
+  /** Low camera at the rear wheel that looks up the street past the driver, for the start screen. */
+  titleShot(camera: THREE.PerspectiveCamera, dt: number, snap = false) {
+    const tall = Math.max(0, 1 - camera.aspect);
+    const t = this.time;
+    if (snap) this.camYaw = this.yaw;
+    this.camYaw += angleTo(this.camYaw, this.yaw * 0.4) * (1 - Math.exp(-dt * 1.6));
+    const sx = Math.sin(this.camYaw);
+    const sz = Math.cos(this.camYaw);
+    const back = 2.95 + Math.sin(t * 0.21) * 0.2 + tall * 7.5;
+    const side = (tall ? tall * -2.1 : 0.5) + Math.sin(t * 0.16) * 0.12;
+    const turn = tall ? 0 : 0.3;
+    camera.position.set(this.pos.x - sx * back + sz * side, 1.06 + Math.sin(t * 1.7) * 0.01 + tall * 0.55, this.pos.z - sz * back - sx * side);
+    this.look.set(this.pos.x + sx * 9 + sz * (side + turn), 1.5 - tall * 6.3 + Math.sin(t * 1.1) * 0.02, this.pos.z + sz * 9 - sx * (side + turn));
+    camera.lookAt(this.look);
+    camera.fov = 50 + tall * 16;
+    camera.updateProjectionMatrix();
+  }
+
+  /** Slow turn around the bike; on wide screens it stands on one side of the picture, -1 for left and 1 for right. */
+  portraitShot(camera: THREE.PerspectiveCamera, t: number, side: number) {
     const a = this.yaw + 0.55 + Math.sin(t * 0.22) * 0.32;
     const wide = camera.aspect > 1;
-    const far = wide ? 4.6 : 6.4;
-    camera.position.set(this.pos.x + Math.sin(a) * far, 1.75, this.pos.z + Math.cos(a) * far);
+    const far = wide ? 3.9 : 5.4;
+    camera.position.set(this.pos.x + Math.sin(a) * far, 1.45, this.pos.z + Math.cos(a) * far);
     collideCity(camera.position, 0.4);
-    camera.lookAt(this.pos.x, wide ? 1.2 : 0.1, this.pos.z);
-    if (wide) camera.translateX(1.35);
+    camera.lookAt(this.pos.x, wide ? 1.0 : 0.1, this.pos.z);
+    if (wide) camera.translateX(-1.15 * side);
     camera.fov = 44;
     camera.updateProjectionMatrix();
   }
@@ -352,6 +387,7 @@ export class Bike {
       const side = this.steer > 0.1 ? -1 : this.steer < -0.1 ? 1 : Math.random() < 0.5 ? -1 : 1;
       this.wobble.v += side * 7;
       this.fishtail.v -= side * 6;
+      this.dust += 7;
       this.heave.v += 2.2;
       this.squat.v += 2.4;
       this.driver.body.hit(1, side);
@@ -388,20 +424,21 @@ export class Bike {
       this.shakeAmt = 0;
     }
     this.camYaw += angleTo(this.camYaw, this.yaw) * (1 - Math.exp(-dt * 4.6));
-    const push = this.camPush.to(THREE.MathUtils.clamp(this.drive.surge * 0.045, -0.6, 0.5), dt);
+    const push = this.camPush.to(THREE.MathUtils.clamp(this.drive.surge * 0.045, -0.35, 0.5), dt);
     const rise = this.camRise.to(this.heave.x * 0.5, dt);
     const roll = this.camRoll.to(this.bank.x * 0.13, dt);
-    const back = (4.35 + fast * 0.042 + push) * (1 + tall * 0.95);
+    const rest = Math.max(0, 1 - fast / 7);
+    const back = (4.05 + fast * 0.018 + push) * (1 + tall * 0.95);
     const sx = Math.sin(this.camYaw);
     const sz = Math.cos(this.camYaw);
     const drift = 0.012 + 0.0016 * fast;
-    camera.position.set(this.pos.x - sx * back, 2.42 + tall * 2.1 + fast * 0.012 + rise + Math.sin(t * 1.9) * drift, this.pos.z - sz * back);
+    camera.position.set(this.pos.x - sx * back, 1.98 + tall * 1.9 + fast * 0.01 + rise + Math.sin(t * 1.9) * drift, this.pos.z - sz * back);
     this.camAim.copy(camera.position);
     collideCity(this.camAim, 0.4);
     this.camShove.lerp(this.camAim.sub(camera.position), snap ? 1 : 1 - Math.exp(-dt * 7));
     camera.position.add(this.camShove);
     const ahead = 5;
-    this.look.set(this.pos.x + sx * ahead, 1.32 - tall * 2.5 + Math.sin(t * 2.6 + 1) * drift * 0.7, this.pos.z + sz * ahead);
+    this.look.set(this.pos.x + sx * ahead, 1.12 - tall * 2.2 - rest * 0.38 + Math.sin(t * 2.6 + 1) * drift * 0.7, this.pos.z + sz * ahead);
     const hold = Math.sin(t * 1.3 + 2) * drift * 1.4 + Math.sin(t * 3.1) * drift * 0.5;
     this.look.x += sz * hold;
     this.look.z -= sx * hold;

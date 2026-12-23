@@ -1,11 +1,16 @@
 import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 
 const range = (n) => Array.from({ length: n }, (_, i) => i);
 
-/** Reads every joint position out of a character's GLB. */
-function joints(THREE, name) {
-  const file = readFileSync(new URL(`../../../public/models/${name}.glb`, import.meta.url));
-  const { nodes, scenes } = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString());
+/** Reads the description at the front of a model file. */
+export function model(name) {
+  const file = gunzipSync(readFileSync(new URL(`../../../public/models/${name}.glb.gz`, import.meta.url)));
+  return JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString());
+}
+
+/** Where every node of a model stands. */
+function places(THREE, { nodes, scenes }) {
   const out = {};
   const walk = (i, from) => {
     const at = new THREE.Vector3(...(nodes[i].translation ?? [0, 0, 0])).add(from);
@@ -16,38 +21,44 @@ function joints(THREE, name) {
   return out;
 }
 
-/** Game assets with the real skeletons and one-triangle meshes, for checks that run without a browser. */
+/** Game assets with the real skeletons, grips and wheel places but one-triangle meshes, for checks that run without a browser. */
 export async function testAssets(vite) {
   const THREE = await vite.ssrLoadModule('three/webgpu');
-  const { Rig } = await vite.ssrLoadModule('/src/rig.ts');
   const { PERSONAS } = await vite.ssrLoadModule('/src/personas.ts');
-  const shape = () => {
+  const { Rig } = await vite.ssrLoadModule('/src/rig.ts');
+  const shape = (extra = []) => {
     const g = new THREE.BufferGeometry();
-    for (const [key, size, value] of [['position', 3, 0], ['normal', 3, 1], ['color', 3, 1], ['skinIndex', 4, 0], ['skinWeight', 4, 0.25]]) {
+    for (const [key, size, value] of [['position', 3, 0], ['normal', 3, 1], ['uv', 2, 0], ['look', 4, 0], ['tone', 4, 1], ...extra]) {
       g.setAttribute(key, new THREE.BufferAttribute(new Float32Array(3 * size).fill(value), size));
     }
     return g;
   };
-  const spinner = () => ({ geometry: shape(), at: new THREE.Vector3(0, 0.3, 0) });
-  const person = (name) => ({ skin: shape(), joints: joints(THREE, name), faces: [], prop: null });
+  const skin = () => shape([['skinIndex', 4, 0], ['skinWeight', 4, 0.25]]);
   const plain = new THREE.Material();
-  const bike = new THREE.Group();
-  const part = (name) => Object.assign(new THREE.Mesh(shape(), plain), { name });
-  const fork = part('Fork');
-  fork.position.set(0, 0.98, 0.48);
-  bike.add(part('Body'), fork, part('WheelR'));
-  fork.add(part('WheelF'));
+  const machine = (name) => Object.fromEntries(Object.entries(places(THREE, model(name))).map(([part, at]) => [part, { geometry: shape(), at }]));
+  const person = (name) => {
+    const file = model(`people/${name}`);
+    const joints = places(THREE, file);
+    const grips = ['HandL', 'HandR'].map((hand) => {
+      const [at, across, along] = file.scenes[0].extras.grips[hand].map((v) => new THREE.Vector3(...v));
+      return { at: at.sub(joints[hand]), across, along };
+    });
+    return { skin: skin(), far: skin(), joints, grips, prop: joints.Prop ? shape() : null, cloth: plain, crowd: plain };
+  };
   return {
-    bike,
-    scooter: shape(),
-    parked: shape(),
-    cyclo: { body: shape(), pedals: spinner(), wheels: range(3).map(spinner) },
+    bike: machine('cub'),
+    scooters: ['cub_far', 'scooter'].map(machine),
+    cyclo: machine('cyclo'),
+    metal: plain,
+    fleet: plain,
+    asleep: plain,
+    parked: [],
     driver: person('driver'),
     cyclist: person('cyclist'),
     fare: person('fare'),
-    riders: range(3).map((i) => person(`rider_${i}`)),
-    pedestrians: range(4).map((i) => person(`ped_${i}`)),
-    personas: Object.fromEntries(PERSONAS.map((p) => [p.id, person(`person_${p.id}`)])),
-    rig: (who) => new Rig(who, { cloth: plain, face: plain, plain }),
+    riders: range(5).map((i) => person(`rider_${i}`)),
+    pedestrians: range(6).map((i) => person(`ped_${i}`)),
+    personas: Object.fromEntries(PERSONAS.map((p) => [p.id, person(p.id)])),
+    rig: (who) => new Rig(who),
   };
 }

@@ -3,9 +3,9 @@ import { collideCity, nearestDoor, randomSpot, type Spot } from './city';
 import type { Bike } from './bike';
 import type { Assets } from './assets';
 import { Figure, turn } from './anim';
-import { glow } from './look';
 import { Regulars } from './regulars';
 import { DRIVER, PERSONAS, type Mood, type Persona, type PersonaId } from './personas';
+import { Waypoint } from './waypoint';
 import { CARGO, MODIFIER_TAG, RUSH_TIME, STOP_TIME, modifyTip, rollModifier, type Modifier } from './modifiers';
 
 const PLACES = ['Ben Thanh Market', 'the Opera House', 'Bui Vien Street', 'the Flower Market', 'the River Ferry', 'the Old Post Office', 'the Jade Pagoda', 'the Night Market', 'the Bus Station', 'the Fabric Market', 'the Riverside Park', 'Chinatown'];
@@ -27,8 +27,9 @@ const THOUGHT_GAP = 14;
 const FAST = 14;
 const DAWDLE = 4;
 const CALL_TIP = 1.5;
-const CALL_COLOR = 0xff5fa2;
-const PICK_COLOR = 0xffb020;
+const CALL_COLOR = 0xff6fa8;
+const PICK_COLOR = 0xffab3d;
+const DROP_COLOR = 0x4fe39a;
 
 export type FareEvent = 'pickup' | 'stop' | 'drop' | 'fail' | 'slow';
 
@@ -73,9 +74,7 @@ export class Fares {
   private customer = new THREE.Group();
   private figure: Figure;
   private leaver: Figure;
-  private marker: THREE.Mesh;
-  private ring: THREE.Mesh;
-  private beacon: THREE.Mesh;
+  private waypoint: Waypoint;
   private bike: Bike | null = null;
   private clock = 0;
   private hintCooldown = 0;
@@ -119,13 +118,8 @@ export class Fares {
     this.customer.add(this.figure.group);
     this.showCustomer(this.persona.id);
 
-    this.marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.55), new THREE.MeshBasicNodeMaterial({ color: PICK_COLOR, fog: false }));
-    this.marker.position.y = 3;
-    this.customer.add(this.marker);
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(4.2, 5, 40).rotateX(-Math.PI / 2), glow(0xffb020, 0.75));
-    this.beacon = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 40, 32, 1, true).translate(0, 20, 0), glow(0x35e0a0, 0.22, { side: THREE.DoubleSide }));
-    this.ring.position.y = 0.05;
-    scene.add(this.customer, this.leaver.group, this.ring, this.beacon);
+    this.waypoint = new Waypoint(scene);
+    scene.add(this.customer, this.leaver.group);
   }
 
   get name() {
@@ -258,7 +252,6 @@ export class Fares {
     this.persona = PERSONAS.find((p) => p.id === caller) ?? PERSONAS[index];
     this.requested = caller !== null;
     this.ping = this.requested ? `Phone ping! ${this.persona.name} called you for a ride` : '';
-    (this.marker.material as THREE.MeshBasicMaterial).color.setHex(this.requested ? CALL_COLOR : PICK_COLOR);
     this.showCustomer(this.persona.id);
     this.queue.length = 0;
     this.board = 0;
@@ -266,15 +259,12 @@ export class Fares {
     this.customer.position.copy(this.pickup.pos);
     this.customer.rotation.y = this.pickup.facing;
     this.customer.visible = true;
-    this.marker.visible = true;
-    this.ring.visible = true;
-    this.ring.position.set(this.pickup.curb.x, 0.05, this.pickup.curb.z);
-    (this.ring.material as THREE.MeshBasicMaterial).color.setHex(PICK_COLOR);
-    this.beacon.visible = false;
+    this.markTarget();
   }
 
   hideMarkers() {
-    this.customer.visible = this.ring.visible = this.beacon.visible = this.leaver.group.visible = false;
+    this.customer.visible = this.leaver.group.visible = false;
+    this.waypoint.hide();
     this.board = this.leave = 0;
   }
 
@@ -283,9 +273,7 @@ export class Fares {
   }
 
   private markTarget() {
-    const t = this.target();
-    this.ring.position.set(t.x, 0.05, t.z);
-    this.beacon.position.set(t.x, 0, t.z);
+    this.waypoint.show(this.target(), this.phase === 'riding' ? DROP_COLOR : this.requested ? CALL_COLOR : PICK_COLOR);
   }
 
   private midStop() {
@@ -400,8 +388,6 @@ export class Fares {
       return;
     }
 
-    this.marker.rotation.y += dt * 2.5;
-    this.marker.position.y = 3 + Math.sin(t * 3) * 0.25;
     const dx = bike.pos.x - c.x;
     const dz = bike.pos.z - c.z;
     const near = dx * dx + dz * dz < 45 * 45;
@@ -417,7 +403,6 @@ export class Fares {
     const stage = this.stage;
     this.phase = 'riding';
     this.board = BOARD_T;
-    this.marker.visible = false;
     this.promoted = false;
     do this.dest = randomSpot(this.rand);
     while (this.dest.curb.distanceTo(this.pickup.curb) < 110 || this.dest.curb.distanceTo(this.pickup.curb) > 280);
@@ -441,8 +426,6 @@ export class Fares {
     this.story = m.rides + Math.floor(Math.random() * p.lines.stories.length);
     this.chapter = this.regulars.nextChapter(p.id);
     this.markTarget();
-    (this.ring.material as THREE.MeshBasicMaterial).color.setHex(0x35e0a0);
-    this.beacon.visible = true;
     this.queue.length = 0;
     this.talk(tier(p.lines.greet, stage).map((l) => l.replace('{place}', this.place).replace(/^./, (ch) => ch.toUpperCase())), 3.6);
     if (this.modifier === 'rush') this.queue.push('I am so late. Double tip if you fly!');
@@ -541,7 +524,6 @@ export class Fares {
       this.line(this.queue.shift()!, 3.4);
       this.queueGap = 0.5;
     }
-    this.ring.scale.setScalar(1 + Math.sin(this.clock * 4) * 0.04);
     this.animate(dt, bike);
     const slow = Math.abs(bike.speed) < STOP_SPEED;
 

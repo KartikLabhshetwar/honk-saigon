@@ -15,6 +15,7 @@ try {
   const scene = { add() {} };
   const dt = 1 / 60;
   const bone = (rig, name) => rig.skin.getObjectByName(name).getWorldPosition(new THREE.Vector3());
+  const fist = (who, rig, k) => rig.skin.getObjectByName(['HandL', 'HandR'][k]).localToWorld(who.grips[k].at.clone());
   const finite = (rig, what) => rig.skin.traverse((o) => assert.ok(o.matrixWorld.elements.every(Number.isFinite), `${what} stays finite`));
 
   for (const [hz, damp] of [[5, 0.17], [0.75, 0.75], [2.3, 0.34]]) {
@@ -36,7 +37,7 @@ try {
     if (i % 400 === 399) seated.hit(1, i % 800 === 399 ? 1 : -1);
     seated.update(dt, drive);
     driver.group.updateMatrixWorld(true);
-    ['HandL', 'HandR'].forEach((h, k) => (slip = Math.max(slip, bone(driver, h).distanceTo(CUB_SEAT.grips[k]))));
+    CUB_SEAT.grips.forEach((grip, k) => (slip = Math.max(slip, fist(assets.driver, driver, k).distanceTo(grip))));
     thrown = Math.max(thrown, seated.pose.turn.hips.x + seated.pose.turn.spine.x + seated.pose.turn.chest.x);
     finite(driver, 'driver');
   }

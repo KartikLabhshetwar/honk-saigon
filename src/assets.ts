@@ -1,134 +1,153 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { clothMaterial, faceMaterial, paint } from './look';
-import { vertexMat } from './mesh';
-import { MOODS, PERSONAS, type PersonaId } from './personas';
-import { BONES, Rig, type Bone, type Person } from './rig';
+import { clothMaterial, machineMaterial, paint, relief } from './look';
+import { PERSONAS, type PersonaId } from './personas';
+import { BONES, FACES, type Person } from './rig';
 
-/** A vehicle piece that turns about its own axle. */
-export interface Spinner {
+/** One part of a vehicle and the point it turns about. */
+export interface Piece {
   geometry: THREE.BufferGeometry;
   at: THREE.Vector3;
 }
 
+/** A vehicle as separate parts: the body and whatever turns on it. */
+export type Machine = Record<string, Piece>;
+
 export interface Assets {
-  bike: THREE.Object3D;
-  scooter: THREE.BufferGeometry;
-  parked: THREE.BufferGeometry;
-  cyclo: { body: THREE.BufferGeometry; pedals: Spinner; wheels: Spinner[] };
+  bike: Machine;
+  scooters: Machine[];
+  cyclo: Machine;
+  metal: THREE.Material;
+  fleet: THREE.Material;
+  /** Parked bikes, seen from close and from far away. */
+  parked: { near: THREE.BufferGeometry; far: THREE.BufferGeometry }[];
+  asleep: THREE.Material;
   driver: Person;
   personas: Record<PersonaId, Person>;
   riders: Person[];
   pedestrians: Person[];
   cyclist: Person;
   fare: Person;
-  rig: (person: Person) => Rig;
 }
 
-const RIDERS = 3;
-const PEDESTRIANS = 4;
-const TRUNK: Bone[] = ['Hips', 'Spine', 'Chest'];
+/** Lacquer seen on motorbikes here. */
+export const COATS = [0x17191d, 0xd8d5cc, 0x7d1518, 0x16284a, 0x4d5157, 0x8f959b, 0x1d3a31, 0x4a2019, 0x23262b, 0xb09a6c, 0x5f1f2c, 0x27465e].map((hex) => new THREE.Color(hex));
+
+const RIDERS = 5;
+const PEDESTRIANS = 6;
+const files = new THREE.FileLoader().setResponseType('arraybuffer');
 const loader = new GLTFLoader();
-const material = vertexMat();
-const load = (name: string) => loader.loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb`).then((gltf) => gltf.scene);
+const GZIP = 0x1f;
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
-/** Merges everything under root into one vertex-coloured geometry, keeping the named attributes. */
-function flatten(root: THREE.Object3D, keep: string[] = []) {
-  root.updateWorldMatrix(true, true);
-  const inverse = root.matrixWorld.clone().invert();
-  const parts: THREE.BufferGeometry[] = [];
-  root.traverse((o) => {
-    const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    const g = new THREE.BufferGeometry();
-    g.setIndex(mesh.geometry.index);
-    g.setAttribute('position', mesh.geometry.attributes.position.clone());
-    g.setAttribute('normal', mesh.geometry.attributes.normal.clone());
-    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inverse, mesh.matrixWorld));
-    const c = (mesh.material as THREE.MeshStandardMaterial).color;
-    const colors = new Float32Array(g.attributes.position.count * 3);
-    for (let i = 0; i < colors.length; i += 3) colors.set([c.r, c.g, c.b], i);
-    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    for (const name of keep) g.setAttribute(name, mesh.geometry.attributes[name].clone());
-    parts.push(g);
-  });
-  return mergeGeometries(parts);
+/** Joins parts of a vehicle into one geometry, each where it belongs. */
+export const joined = (pieces: Piece[]) => mergeGeometries(pieces.map(({ geometry, at }) => geometry.clone().translate(at.x, at.y, at.z)));
+
+/** Reads a model, which is squeezed with gzip unless the server has already opened it. */
+async function model(name: string) {
+  const file = (await files.loadAsync(`${import.meta.env.BASE_URL}models/${name}.glb.gz`)) as ArrayBuffer;
+  const squeezed = new Uint8Array(file, 0, 1)[0] === GZIP;
+  return loader.parseAsync(squeezed ? await new Response(new Blob([file]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : file, '');
 }
 
-function vehicle(scene: THREE.Object3D) {
-  const out = new THREE.Group();
-  for (const node of scene.children) {
-    const mesh = new THREE.Mesh(flatten(node), material);
-    mesh.name = node.name;
-    mesh.position.copy(node.position);
-    mesh.castShadow = mesh.receiveShadow = true;
-    out.add(mesh);
+export async function machine(name: string): Promise<Machine> {
+  const { scene } = await model(name);
+  const extras = scene.userData as Extras;
+  return Object.fromEntries((scene.children as THREE.Mesh[]).map((node) => [node.name, { geometry: unpack(node.geometry, extras), at: node.position.clone() }]));
+}
+
+/** Everything that stands along the street, by name and distance: `bakery_near`, `pots_near_leaf` and so on. */
+export async function streetParts(): Promise<Record<string, THREE.BufferGeometry>> {
+  const { scene } = await model('street');
+  return Object.fromEntries((scene.children as THREE.Mesh[]).map((node) => [node.name, unpack(node.geometry, scene.userData as Extras, true)]));
+}
+
+interface Extras {
+  low: number[];
+  size: number[];
+  grips: Record<'HandL' | 'HandR', number[][]>;
+  reach?: number;
+  moods?: Record<(typeof FACES)[number], [number, number]>;
+}
+
+/** Turns a model's whole-number vertices back into metres. */
+function unpack(source: THREE.BufferGeometry, { low, size }: Extras, small = false) {
+  const out = new THREE.BufferGeometry();
+  out.setIndex(source.index);
+  const { position, normal, uv, _look, color, skinIndex, skinWeight } = source.attributes;
+  const read = (from: THREE.BufferAttribute, wide: number, change = (v: number, _axis: number) => v) => {
+    const data = new Float32Array(from.count * wide);
+    for (let i = 0; i < from.count; i++) for (let k = 0; k < wide; k++) data[i * wide + k] = change(from.getComponent(i, k), k);
+    return new THREE.BufferAttribute(data, wide);
+  };
+  out.setAttribute('position', read(position as THREE.BufferAttribute, 3, (v, k) => ((v * 32767 + 32768) / 65535) * size[k] + low[k]));
+  out.setAttribute('normal', read(normal as THREE.BufferAttribute, 3));
+  if (small) {
+    for (const [name, data] of Object.entries({ uv, look: _look, tone: color })) out.setAttribute(name, data);
+    return out;
   }
-  out.getObjectByName('Fork')!.attach(out.getObjectByName('WheelF')!);
+  out.setAttribute('uv', read(uv as THREE.BufferAttribute, 2));
+  out.setAttribute('look', read(_look as THREE.BufferAttribute, 4));
+  if (color) out.setAttribute('tone', read(color as THREE.BufferAttribute, 4));
+  if (skinIndex) {
+    const ids = new Uint16Array(skinIndex.count * 4);
+    for (let i = 0; i < ids.length; i++) ids[i] = skinIndex.getComponent(i >> 2, i & 3);
+    out.setAttribute('skinIndex', new THREE.BufferAttribute(ids, 4));
+    out.setAttribute('skinWeight', read(skinWeight as THREE.BufferAttribute, 4));
+  }
   return out;
 }
 
-/** Marks how freely each vertex flaps in the wind: the back and hem of the shirt, not the limbs. */
-function loosen(skin: THREE.BufferGeometry, joints: Person['joints']) {
-  const { position, normal, skinIndex, skinWeight } = skin.attributes;
-  const trunk = new Set(TRUNK.map((b) => BONES.indexOf(b)));
-  const loose = new Float32Array(position.count);
-  const hem = joints.Hips.y - 0.1;
-  const collar = joints.UpperArmL.y;
-  for (let i = 0; i < loose.length; i++) {
-    let held = 0;
-    for (let k = 0; k < 4; k++) if (trunk.has(skinIndex.getComponent(i, k))) held += skinWeight.getComponent(i, k);
-    const y = position.getY(i);
-    if (held < 0.99 || y < hem || y > collar) continue;
-    const back = THREE.MathUtils.smoothstep(0.55 - normal.getZ(i), 0, 1);
-    loose[i] = back * Math.sin(Math.PI * Math.min(1, ((collar - y) / (collar - hem)) * 0.72));
-  }
-  skin.setAttribute('loose', new THREE.BufferAttribute(loose, 1));
-  return skin;
-}
-
-function person(scene: THREE.Object3D): Person {
+/** Reads a character and its photographs. */
+export async function person(name: string): Promise<Person> {
+  const [gltf, map, bump] = await Promise.all([model(`people/${name}`), paint(`people/${name}.webp`), relief(`people/${name}_n.webp`)]);
+  const { scene, parser } = gltf;
+  const extras = scene.userData as Extras;
   scene.updateWorldMatrix(true, true);
   const joints = Object.fromEntries(BONES.map((b) => [b, scene.getObjectByName(b)!.getWorldPosition(new THREE.Vector3())])) as Person['joints'];
-  const node = scene.getObjectByName('Skin')!;
-  const skinned: THREE.SkinnedMesh[] = [];
-  node.traverse((o) => (o as THREE.SkinnedMesh).isSkinnedMesh && skinned.push(o as THREE.SkinnedMesh));
-  const order = skinned[0].skeleton.bones.map((b) => BONES.indexOf(b.name as Bone));
-  const skin = flatten(node, ['skinIndex', 'skinWeight']);
-  const index = skin.attributes.skinIndex;
-  for (let i = 0; i < index.array.length; i++) index.array[i] = order[index.array[i]];
-  const piece = (name: string, keep?: string[]) => {
-    const found = scene.getObjectByName(name);
-    return found ? flatten(found, keep) : null;
+  const piece = (part: string) => {
+    const found = scene.getObjectByName(part) as THREE.Mesh | undefined;
+    return found ? unpack(found.geometry, extras) : null;
   };
-  return { skin: loosen(skin, joints), joints, faces: MOODS.map((m) => piece(`Face_${m}`, ['uv'])).filter((g) => g !== null), prop: piece('Prop') };
-}
-
-function cyclo(scene: THREE.Object3D): Assets['cyclo'] {
-  const spinner = (name: string) => {
-    const node = scene.getObjectByName(name)!;
-    return { geometry: flatten(node), at: node.position.clone() };
-  };
-  return { body: flatten(scene.getObjectByName('Cyclo')!), pedals: spinner('Pedals'), wheels: ['WheelL', 'WheelR', 'WheelB'].map(spinner) };
+  const skin = piece('Skin')!;
+  if (extras.moods) {
+    const count = skin.attributes.position.count;
+    const morphs = await Promise.all(FACES.map((face) => Promise.all(extras.moods![face].map((i) => parser.getDependency('accessor', i) as Promise<THREE.BufferAttribute>))));
+    const spread = (from: THREE.BufferAttribute, scale: number) => {
+      const data = new Float32Array(count * 3);
+      for (let i = 0; i < from.count; i++) for (let k = 0; k < 3; k++) data[i * 3 + k] = from.getComponent(i, k) * scale;
+      return new THREE.BufferAttribute(data, 3);
+    };
+    skin.morphTargetsRelative = true;
+    skin.morphAttributes.position = morphs.map(([move]) => spread(move, extras.reach!));
+    skin.morphAttributes.normal = morphs.map(([, turn]) => spread(turn, 2));
+  }
+  const grips = (['HandL', 'HandR'] as const).map((hand) => {
+    const [at, across, along] = extras.grips[hand].map((v) => new THREE.Vector3(...v));
+    return { at: at.sub(joints[hand]), across, along };
+  }) as Person['grips'];
+  const prop = piece('Prop');
+  return { skin, far: piece('Far')!, joints, grips, prop, cloth: clothMaterial(map, bump), crowd: clothMaterial(map, bump, true) };
 }
 
 export async function loadAssets(): Promise<Assets> {
-  const faces = await paint('faces.webp');
-  faces.flipY = false;
-  const paints = { cloth: clothMaterial(), face: faceMaterial(faces), plain: material };
-  const people = (names: string[]) => Promise.all(names.map((n) => load(n).then(person)));
-  const [bike, scooter, parked, trike, [driver, cyclist, fare], riders, pedestrians, regulars] = await Promise.all([
-    load('cub').then(vehicle),
-    load('scooter').then((s) => flatten(s)),
-    load('parked').then((s) => flatten(s)),
-    load('cyclo').then(cyclo),
+  const people = (names: string[]) => Promise.all(names.map(person));
+  const [bike, cub, cubLow, scooter, scooterLow, cyclo, sheet, [driver, cyclist, fare], riders, pedestrians, regulars] = await Promise.all([
+    machine('cub'),
+    machine('cub_far'),
+    machine('cub_low'),
+    machine('scooter'),
+    machine('scooter_low'),
+    machine('cyclo'),
+    paint('machines.webp'),
     people(['driver', 'cyclist', 'fare']),
     people(range(RIDERS).map((i) => `rider_${i}`)),
     people(range(PEDESTRIANS).map((i) => `ped_${i}`)),
-    people(PERSONAS.map((p) => `person_${p.id}`)),
+    people(PERSONAS.map((p) => p.id)),
   ]);
+  sheet.flipY = false;
   const personas = Object.fromEntries(PERSONAS.map((p, i) => [p.id, regulars[i]])) as Assets['personas'];
-  return { bike, scooter, parked, cyclo: trike, driver, cyclist, fare, riders, pedestrians, personas, rig: (who) => new Rig(who, paints) };
+  const parked = [[cub, cubLow], [scooter, scooterLow]].map(([near, far]) => ({ near: joined(Object.values(near)), far: joined(Object.values(far)) }));
+  return { bike, scooters: [cub, scooter], parked, cyclo, metal: machineMaterial(sheet, 'one'), fleet: machineMaterial(sheet, 'many'), asleep: machineMaterial(sheet, 'parked'), driver, cyclist, fare, riders, pedestrians, personas };
 }

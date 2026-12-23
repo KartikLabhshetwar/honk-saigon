@@ -55,6 +55,8 @@ class Whim {
 export interface Seat {
   hips: THREE.Vector3;
   grips: [THREE.Vector3, THREE.Vector3] | null;
+  /** The way the left grip runs, first finger to last. */
+  bar: THREE.Vector3 | null;
   pegs: [THREE.Vector3, THREE.Vector3];
   knees: THREE.Vector3;
   lean: number;
@@ -62,11 +64,11 @@ export interface Seat {
 
 const pair = (x: number, y: number, z: number): [THREE.Vector3, THREE.Vector3] => [new THREE.Vector3(x, y, z), new THREE.Vector3(-x, y, z)];
 
-export const CUB_SEAT: Seat = { hips: new THREE.Vector3(0, 1.02, -0.07), grips: pair(0.335, 1.215, 0.46), pegs: pair(0.19, 0.415, 0.14), knees: new THREE.Vector3(0.34, 0.45, 1), lean: 0.26 };
-export const PILLION_SEAT: Seat = { hips: new THREE.Vector3(0, 1.02, -0.58), grips: null, pegs: pair(0.23, 0.43, -0.3), knees: new THREE.Vector3(0.42, 0.45, 1), lean: 0.06 };
-export const SCOOTER_SEAT: Seat = { hips: new THREE.Vector3(0, 0.95, -0.2), grips: pair(0.31, 1.13, 0.4), pegs: pair(0.12, 0.44, 0.12), knees: new THREE.Vector3(0.3, 0.45, 1), lean: 0.2 };
-export const CYCLIST_SEAT: Seat = { hips: new THREE.Vector3(0, 1.24, -0.84), grips: pair(0.26, 1.33, -0.42), pegs: pair(0.13, 0.59, -0.52), knees: new THREE.Vector3(0.12, 0.3, 1), lean: 0.3 };
-export const FARE_SEAT: Seat = { hips: new THREE.Vector3(0, 0.72, 0.42), grips: null, pegs: pair(0.15, 0.41, 0.95), knees: new THREE.Vector3(0.1, 1, 0.3), lean: -0.16 };
+export const CUB_SEAT: Seat = { hips: new THREE.Vector3(0, 0.875, -0.15), grips: pair(0.3, 0.98, 0.258), bar: new THREE.Vector3(0.9, -0.1, -0.42), pegs: pair(0.185, 0.365, 0.0), knees: new THREE.Vector3(0.3, 0.5, 1), lean: 0.16 };
+export const PILLION_SEAT: Seat = { hips: new THREE.Vector3(0, 0.905, -0.5), grips: null, bar: null, pegs: pair(0.19, 0.405, -0.33), knees: new THREE.Vector3(0.42, 0.5, 1), lean: 0.05 };
+export const SCOOTER_SEAT: Seat = { hips: new THREE.Vector3(0, 0.885, -0.2), grips: pair(0.3, 1.032, 0.302), bar: new THREE.Vector3(0.9, -0.08, -0.4), pegs: pair(0.105, 0.37, 0.09), knees: new THREE.Vector3(0.22, 0.5, 1), lean: 0.12 };
+export const CYCLIST_SEAT: Seat = { hips: new THREE.Vector3(0, 1.2, -0.86), grips: pair(0.278, 1.176, -0.42), bar: new THREE.Vector3(0.1, -0.05, -1), pegs: pair(0.13, 0.505, -0.62), knees: new THREE.Vector3(0.12, 0.3, 1), lean: 0.24 };
+export const FARE_SEAT: Seat = { hips: new THREE.Vector3(0, 0.69, 0.24), grips: null, bar: null, pegs: pair(0.12, 0.45, 0.8), knees: new THREE.Vector3(0.1, 1, 0.3), lean: -0.2 };
 
 /** What the vehicle under a rider is doing: left is positive, surge is forward acceleration in m/s2. */
 export interface Drive {
@@ -78,7 +80,9 @@ export interface Drive {
   planted: number;
 }
 
-const GROUND_REACH = 0.33;
+const GROUND_REACH = 0.27;
+/** How far a palm sits beyond the wrist. */
+const PALM = 0.05;
 
 /** A seated body carried by springs: hips follow the bike first, then the chest, then the head and arms. */
 export class Seated {
@@ -115,6 +119,7 @@ export class Seated {
   private side = 1;
   private t = Math.random() * 40;
   private v = new THREE.Vector3();
+  private pull = new THREE.Vector3();
 
   constructor(rig: Rig, seat: Seat) {
     this.rig = rig;
@@ -164,7 +169,7 @@ export class Seated {
   update(dt: number, drive: Drive, grips = this.seat.grips, around: Seated | null = null) {
     const { rig, seat, pose } = this;
     const { hips, spine, chest, head } = pose.turn;
-    const scale = rig.legLength / 0.89;
+    const scale = rig.legLength / 0.83;
     const t = (this.t += dt);
     const { pace, bank, steer, surge } = drive;
     const calm = 1 - pace;
@@ -220,47 +225,61 @@ export class Seated {
     pose.turn.tail.set(clamp(0.1 + pace * 0.55 + this.tail[0].to(-this.nod.v * 0.05 - heave * 2, dt) + Math.sin(t * 11) * 0.09 * pace, -0.3, 1.3), 0, this.tail[1].to(-this.look.v * 0.09 + roll * 0.5, dt) + Math.sin(t * 8.3) * 0.12 * pace);
 
     rig.trunk(pose);
-    for (let k = 0; k < 3 && grips; k++) {
-      const stretch = Math.max(...SIDE.map((s, i) => i === 0 && (raise > 0.2 || lap > 0.2) ? 0 : rig.onChest(rig.joints.UpperArmL.x * s, rig.joints.UpperArmL.y, rig.joints.UpperArmL.z, this.v).distanceTo(grips[i])));
-      const over = stretch - 0.545 * scale;
-      if (over <= 0) break;
+    for (let k = 0; k < 4 && grips; k++) {
+      let over = 0;
+      SIDE.forEach((s, i) => {
+        if (i === 0 && (raise > 0.2 || lap > 0.2)) return;
+        const { x, y, z } = rig.joints.UpperArmL;
+        rig.onChest(x * s, y, z, this.v).sub(grips[i]);
+        const far = this.v.length() - (rig.armLength * 0.97 + PALM);
+        if (far > over) this.pull.copy(this.v).setLength((over = far));
+      });
+      if (!over) break;
       spine.x += over * 1.1;
       chest.x += over * 0.7;
       head.x -= over * 1.4;
+      pose.hips.x -= this.pull.x * 0.6;
+      pose.hips.y = Math.max(seat.hips.y + Math.min(heave, 0), pose.hips.y - this.pull.y);
       pose.hips.z += over * 0.35;
       rig.trunk(pose);
     }
 
     SIDE.forEach((s, i) => {
       const hand = pose.hands[i];
-      if (grips) hand.set(grips[i].x, grips[i].y, grips[i].z, s * (0.75 + 0.25 * pace), -0.62 - spread * 0.2, -0.45);
+      if (grips) hand.set(grips[i].x, grips[i].y, grips[i].z, s * (0.75 + 0.25 * pace), -0.75 - spread * 0.2, -0.3).hold(s * seat.bar!.x, seat.bar!.y, seat.bar!.z);
       else {
-        const thigh = { x: 0.17, y: 0.13, z: 0.27 };
-        hand.set(pose.hips.x + s * thigh.x * scale, pose.hips.y + thigh.y, pose.hips.z + thigh.z * scale, s * 0.9, -0.2, -0.55);
+        hand.set(pose.hips.x + s * 0.15 * scale, pose.hips.y + 0.1, pose.hips.z + 0.27 * scale, s * 0.9, -0.3, -0.55).hold(s, 0.12, -0.25);
+        hand.lay.set(-s * 0.4, -0.5, 3).multiplyScalar(1 - Math.min(1, cheer));
         if (around && grab > 0.001) {
-          const wrap = lerp(0.19, 0.07, hug);
           const target = around.pose.hips;
-          this.v.set(target.x + s * wrap, target.y + lerp(0.17, 0.2, hug), target.z + lerp(0.02, 0.17, hug));
+          this.v.set(target.x + s * lerp(0.17, 0.085, hug), target.y + lerp(0.13, 0.17, hug), target.z + lerp(0.03, 0.16, hug));
           hand.at.lerp(this.v, grab);
-          hand.bend.lerp(this.v.set(s, -0.35, -0.2), grab);
+          hand.bend.lerp(this.v.set(s, -0.45, -0.25), grab);
+          hand.across.lerp(this.v.set(0, -1, 0.15), grab);
+          hand.lay.multiplyScalar(1 - grab);
         }
       }
       if (cheer > 0.001) {
         const wave = Math.sin(t * 13 + i * 1.9);
-        rig.onChest(s * (0.36 + 0.09 * wave), rig.joints.UpperArmL.y + (0.44 + 0.05 * Math.cos(t * 13 + i)) * scale, 0.04, this.v);
-        hand.at.lerp(this.v, Math.min(1, cheer) * (1 - firm));
-        hand.bend.lerp(this.v.set(s, 0.1, -0.35), Math.min(1, cheer) * (1 - firm));
+        const free = Math.min(1, cheer) * (1 - firm);
+        rig.onChest(s * (0.34 + 0.08 * wave), rig.joints.UpperArmL.y + (0.46 + 0.04 * Math.cos(t * 13 + i)) * scale, 0.04, this.v);
+        hand.at.lerp(this.v, free);
+        hand.bend.lerp(this.v.set(s, 0.1, -0.35), free);
+        hand.firm *= 1 - free;
       }
       if (i === 0 && raise > 0.001) {
-        rig.onChest(0.4, rig.joints.UpperArmL.y + (0.26 + 0.2 * Math.max(0, Math.sin(t * 9))) * scale, 0.14, this.v);
+        rig.onChest(0.34, rig.joints.UpperArmL.y + (0.3 + 0.16 * Math.max(0, Math.sin(t * 9))) * scale, 0.12, this.v);
         hand.at.lerp(this.v, Math.min(1, raise));
         hand.bend.lerp(this.v.set(1, 0, 0.1), Math.min(1, raise));
+        hand.firm *= 1 - Math.min(1, raise);
       }
       if (i === 0 && lap > 0.001) {
-        this.v.set(pose.hips.x + 0.2, pose.hips.y + 0.14, pose.hips.z + 0.27);
+        this.v.set(pose.hips.x + 0.16, pose.hips.y + 0.1, pose.hips.z + 0.26);
         hand.at.lerp(this.v, lap);
-        hand.at.y += Math.sin(lap * Math.PI) * 0.12;
-        hand.bend.lerp(this.v.set(1, 0.1, -0.5), lap);
+        hand.at.y += Math.sin(lap * Math.PI) * 0.1;
+        hand.bend.lerp(this.v.set(1, -0.1, -0.5), lap);
+        hand.across.lerp(this.v.set(1, 0.12, -0.25), lap);
+        hand.lay.lerp(this.v.set(-0.4, -0.5, 3), lap);
       }
 
       const foot = pose.feet[i];
@@ -280,8 +299,8 @@ export class Seated {
       const foot = pose.feet[0];
       const c = Math.cos(bank);
       const n = Math.sin(bank);
-      const y = rig.ankle + 0.045;
-      this.v.set(GROUND_REACH * c - y * n, GROUND_REACH * n + y * c, seat.pegs[0].z - 0.1);
+      const y = rig.ankle + 0.035;
+      this.v.set(GROUND_REACH * c - y * n, GROUND_REACH * n + y * c, seat.pegs[0].z - 0.06);
       foot.at.lerp(this.v, k);
       foot.at.y += Math.sin(k * Math.PI) * 0.07;
       foot.bend.lerp(this.v.set(0.5, 0.1, 1), k);
@@ -345,7 +364,7 @@ export class Upright {
     const { rig, pose } = this;
     const { hips, spine, chest, head, tail } = pose.turn;
     const t = (this.t += dt);
-    const size = rig.legLength / 0.89;
+    const size = rig.legLength / 0.83;
     const v = Math.max(0, this.go.to(this.speed, dt)) / size;
     const move = smoothstep(v, 0.05, 0.7);
     const run = smoothstep(v, 1.8, RUN + 1);
@@ -386,7 +405,7 @@ export class Upright {
       const hand = pose.hands[i];
       const wrist = rig.hang;
       const flex = run * laden;
-      rig.onChest(s * (wrist.x - run * 0.06), wrist.y + flex * 0.2 * size + Math.max(0, swing) * lerp(0.05, 0.12, run) * laden, wrist.z + swing * lerp(0.2, 0.27, run) * laden * size + flex * 0.1, hand.at);
+      rig.onChest(s * (wrist.x + (laden < 1 ? 0.035 : 0) - run * 0.04), wrist.y + flex * 0.2 * size + Math.max(0, swing) * lerp(0.05, 0.12, run) * laden, wrist.z + swing * lerp(0.2, 0.27, run) * laden * size + flex * 0.1, hand.at);
       hand.at.x += s * breath * 0.004 * still;
       hand.bend.set(s * 0.35, -0.1, -1);
       hand.pitch = hand.yaw = 0;
@@ -496,7 +515,7 @@ export class Upright {
     SIDE.forEach((s, i) => {
       const hand = pose.hands[i];
       hand.at.lerp(this.v.set(pose.hips.x + s * 0.17, pose.hips.y + 0.13, 0.27), settle);
-      hand.at.lerp(this.v.set(s * 0.15, 1.4, 0.44), smoothstep(lean, 0, 0.7) * (1 - settle));
+      hand.at.lerp(this.v.set(s * 0.16, 1.34, 0.3), smoothstep(lean, 0, 0.7) * (1 - settle));
       hand.bend.lerp(this.v.set(s, -0.4, -0.4), smoothstep(k, 0, 0.3));
     });
     rig.apply(pose);

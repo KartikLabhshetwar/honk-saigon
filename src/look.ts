@@ -1,231 +1,511 @@
 import * as THREE from 'three/webgpu';
 import {
-  abs, atan, attribute, cameraPosition, float, floor, fract, hash, instanceIndex, mix, mod, mrt, normalGeometry, normalLocal, normalView, normalWorldGeometry, output, pass,
-  positionGeometry, positionLocal, positionView, positionWorld, rotate, screenSize, screenUV, select, sin, smoothstep, step, texture, time, uniform, uv, vec2, vec3, vec4,
+  Fn, If, Loop, abs, asin, atan, attribute, cameraPosition, cameraViewMatrix, convertToTexture, cos, dFdx, dFdy, deltaTime, exp, float, floor, fog, frameId, hash, instanceIndex, int, interleavedGradientNoise, log2, mix, mod, mrt, normalLocal, normalWorld,
+  max, mx_cell_noise_float, mx_noise_float, normalGeometry, normalMap, normalWorldGeometry, output, pass, positionGeometry, positionLocal, positionPrevious, positionWorld, reflect, renderOutput, rotate, screenCoordinate, screenSize, screenUV, select, sin, smoothstep, step, texture, time, uint, uniform, uv, vec2, vec3, vec4, velocity, vogelDiskSample,
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { traa } from 'three/addons/tsl/display/TRAANode.js';
+import { CELL, LOT, ORIGIN } from './city';
 import type { Level } from './levels';
-
-export const INK = 0x2a1430;
-const BRUSH = 256;
 
 export const mood = {
   wet: uniform(0),
+  rain: uniform(0),
   night: uniform(0),
-  horizon: uniform(new THREE.Color(0xffd9a0)),
+  density: uniform(0.006),
+  sunDir: uniform(new THREE.Vector3(0.2, 0.3, 1).normalize()),
+  sunLight: uniform(new THREE.Color()),
 };
 
-function brushData() {
-  const f = new Float32Array(BRUSH * BRUSH).fill(0.5);
-  for (let n = 0; n < 2600; n++) {
-    const x0 = Math.random() * BRUSH;
-    const y0 = Math.random() * BRUSH;
-    const len = 12 + Math.random() * 90;
-    const thick = 1 + Math.random() * 3;
-    const tone = (Math.random() - 0.5) * 0.22;
-    const slope = (Math.random() - 0.5) * 0.12;
-    for (let s = 0; s < len; s++) {
-      const fade = Math.sin((s / len) * Math.PI);
-      for (let t = 0; t < thick; t++) {
-        const i = (Math.floor(y0 + t + s * slope + BRUSH) % BRUSH) * BRUSH + (Math.floor(x0 + s) % BRUSH);
-        f[i] += tone * fade;
-      }
-    }
-  }
-  const out = new Uint8Array(BRUSH * BRUSH * 4);
-  f.forEach((v, i) => out.set([Math.max(0, Math.min(255, v * 255 + (Math.random() - 0.5) * 26)), 0, 0, 255], i * 4));
-  return out;
-}
+const loader = new THREE.TextureLoader();
 
-let brushTexture: THREE.DataTexture | undefined;
-function brush() {
-  if (brushTexture) return brushTexture;
-  brushTexture = new THREE.DataTexture(brushData(), BRUSH, BRUSH);
-  brushTexture.wrapS = brushTexture.wrapT = THREE.RepeatWrapping;
-  brushTexture.minFilter = THREE.LinearMipmapLinearFilter;
-  brushTexture.magFilter = THREE.LinearFilter;
-  brushTexture.generateMipmaps = true;
-  brushTexture.needsUpdate = true;
-  return brushTexture;
-}
-
-let rampTexture: THREE.DataTexture | undefined;
-function ramp() {
-  if (rampTexture) return rampTexture;
-  const steps = [0, 0, 0, 0, 0.5, 1, 1, 1];
-  rampTexture = new THREE.DataTexture(new Uint8Array(steps.flatMap((v) => [v * 255, v * 255, v * 255, 255])), steps.length, 1);
-  rampTexture.needsUpdate = true;
-  return rampTexture;
-}
-
-const facing = (p: any, n: any) => select(abs(n.y).greaterThan(0.6), p.xz, select(abs(n.x).greaterThan(abs(n.z)), p.zy, p.xy));
-
-/** Dry-brush brightness around 1, projected in world space or, for things that move, in object space. */
-export const strokes = (moving = false, scale = 0.16, amount = 0.34) => {
-  const at: any = moving ? facing(positionGeometry, normalGeometry).mul(scale * 5) : facing(positionWorld, normalWorldGeometry).mul(scale);
-  return texture(brush(), at).r.sub(0.5).mul(amount).add(1);
-};
-
-export interface ToonOptions {
-  moving?: boolean;
-  vertexColors?: boolean;
-  side?: THREE.Side;
-}
-
-/** Hard-banded painted material shared by everything in the world. */
-export function toon({ moving = false, vertexColors = false, side = THREE.FrontSide }: ToonOptions = {}) {
-  const m = new THREE.MeshToonNodeMaterial({ gradientMap: ramp(), vertexColors, side });
-  m.colorNode = vec3(strokes(moving));
-  return m;
-}
-
-/** Toon paint for skinned people whose shirt flaps with the `wind` in the mesh's userData. */
-export function clothMaterial() {
-  const m = toon({ vertexColors: true, moving: true });
-  const wind: any = uniform(0).onObjectUpdate(({ object }: any) => object?.userData.wind ?? 0);
-  const rest: any = positionGeometry;
-  const ripple = sin(rest.y.mul(27).add(time.mul(21)).add(rest.x.mul(9))).mul(0.45).add(sin(rest.y.mul(15).sub(time.mul(13)).add(rest.x.mul(-16))).mul(0.55));
-  const loose: any = attribute('loose', 'float');
-  m.positionNode = (positionLocal as any).add((normalLocal as any).mul(loose.mul(wind).mul(ripple.mul(0.013).add(0.02))));
-  return m;
-}
-
-/** Painted expressions laid over the model's own skin colour. */
-export function faceMaterial(map: THREE.Texture) {
-  const m = toon({ vertexColors: true, moving: true });
-  const drawn: any = texture(map);
-  m.vertexColors = false;
-  m.colorNode = mix(attribute('color', 'vec3') as any, drawn.rgb, drawn.a).mul(strokes(true));
-  return m;
-}
-
-/** Keeps a see-through material from drawing over the ink buffer. */
-export function noInk<T extends THREE.NodeMaterial>(m: T) {
-  m.mrtNode = mrt({ ink: vec4(0) });
-  return m;
-}
-
-/** Makes an always-on-top material hide the ink behind it and wear its own outline. */
-export function ownInk<T extends THREE.NodeMaterial>(m: T) {
-  m.mrtNode = mrt({ ink: vec4(0, 0, 0, 1) });
-  return m;
-}
-
-/** Unlit translucent material for markers, water and weather. */
-export const glow = (color: number, opacity = 1, extra: Partial<THREE.MeshBasicNodeMaterialParameters> = {}) =>
-  noInk(new THREE.MeshBasicNodeMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false, ...extra }));
-
-const atlasLoader = new THREE.TextureLoader();
-
-/** Loads a painted colour texture. */
+/** Loads a colour texture from public/art. */
 export async function paint(path: string) {
-  const t = await atlasLoader.loadAsync(`${import.meta.env.BASE_URL}art/${path}`);
+  const t = await loader.loadAsync(`${import.meta.env.BASE_URL}art/${path}`);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
 }
 
-/** Atlas lookup driven by the per-instance `cell` attribute (u, v, width, height). */
-export const cellColor = (map: THREE.Texture) => {
+/** Loads a normal map from public/art. */
+export async function relief(path: string) {
+  const t = await loader.loadAsync(`${import.meta.env.BASE_URL}art/${path}`);
+  t.flipY = false;
+  t.anisotropy = 4;
+  return t;
+}
+
+export interface Surface {
+  grey: THREE.Texture;
+  bump: THREE.Texture;
+}
+
+/** Loads a photographed surface: grey detail around one half, and its normal map. */
+export async function surface(name: string): Promise<Surface> {
+  const [grey, bump] = await Promise.all([`${name}.webp`, `${name}_n.webp`].map((n) => loader.loadAsync(`${import.meta.env.BASE_URL}art/surface/${n}`)));
+  for (const t of [grey, bump]) {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+  }
+  return { grey, bump };
+}
+
+const facing = (n: any, onY: any, onX: any, onZ: any) => select(abs(n.y).greaterThan(0.6), onY, select(abs(n.x).greaterThan(abs(n.z)), onX, onZ));
+
+/** Lays a photographed surface over the world, `size` metres to a tile. */
+export function lay({ grey, bump }: Surface, size: number, depth = 1) {
+  const n: any = normalWorldGeometry;
+  const p: any = positionWorld;
+  const at: any = facing(n, p.xz, p.zy, p.xy).div(size);
+  const across = facing(n, vec3(1, 0, 0), vec3(0, 0, 1), vec3(1, 0, 0));
+  const up = facing(n, vec3(0, 0, 1), vec3(0, 1, 0), vec3(0, 1, 0));
+  const tilt: any = texture(bump, at).xy.mul(2).sub(1).mul(depth);
+  const bent = n.add(across.mul(tilt.x)).add(up.mul(tilt.y)).normalize();
+  return { tone: texture(grey, at).r.mul(2) as any, normal: (cameraViewMatrix as any).transformDirection(bent) };
+}
+
+/** Metres from the middle of the nearest street (x) and metres along it (y), with a number of its own for every street (z). */
+export function onStreet() {
+  const q: any = (positionWorld as any).xz.sub(ORIGIN);
+  const half = CELL / 2;
+  const off: any = (mod as any)(q.add(half), CELL).sub(half);
+  const id: any = floor(q.add(half).div(CELL));
+  const along = abs(off.x).lessThan(abs(off.y));
+  return select(along, vec3(off.x, q.y, id.x), vec3(off.y, q.x, id.y.add(57))) as any;
+}
+
+/** Where lamps hang over a street that runs along z: metres across from its middle and along from the middle of the block. */
+const LAMPPOSTS = [[-4.3, -17.3], [-4.3, 0], [4.3, 17.3], [-4.3, 30.7], [4.3, -30.7]];
+const LAMP_Y = 8;
+const SODIUM = new THREE.Vector3(1, 0.64, 0.3);
+
+/** Light that street lamps and open shops throw at night, as the glow of a white surface at this point. */
+export const lamplight = Fn(() => {
+  const light: any = vec3(0).toVar();
+  If(mood.night.greaterThan(0.01), () => {
+    const p: any = positionWorld;
+    const n: any = normalWorld;
+    const q: any = p.xz.sub(ORIGIN);
+    const half = CELL / 2;
+    const off: any = (mod as any)(q.add(half), CELL).sub(half).toVar();
+    const at: any = (mod as any)(q, CELL).sub(half).toVar();
+    const shine = (to: any) => {
+      const far: any = to.length();
+      const way: any = to.div(far);
+      return way.dot(n).mul(0.85).add(0.15).max(0).mul(way.y.max(0).pow(1.8)).mul(LAMP_Y * LAMP_Y).div(far.mul(far));
+    };
+    If(abs(off.x).lessThan(13), () => {
+      for (const [across, along] of LAMPPOSTS) light.addAssign(shine(vec3(off.x.negate().add(across), p.y.negate().add(LAMP_Y), at.y.negate().add(along))));
+    });
+    If(abs(off.y).lessThan(13), () => {
+      for (const [across, along] of LAMPPOSTS) light.addAssign(shine(vec3(at.x.negate().sub(along), p.y.negate().add(LAMP_Y), off.y.negate().add(across))));
+    });
+    light.assign(light.mul(SODIUM).mul(0.95));
+    const wide = abs(at.x).greaterThan(abs(at.y));
+    const out: any = max(abs(at.x), abs(at.y)).sub(LOT);
+    const block: any = floor(q.div(CELL));
+    const side: any = select(wide, at.x.sign(), at.y.sign().mul(2));
+    const seed: any = vec3(select(wide, at.y, at.x).mul(0.27), block.x.mul(3.7).add(side), block.y.mul(5.1).add(side));
+    const open = smoothstep(-0.35, 0.35, mx_noise_float(seed));
+    const tint = mix(vec3(1, 0.6, 0.28), vec3(1, 0.86, 0.68), smoothstep(-0.4, 0.4, mx_noise_float(seed.add(19))));
+    const wall = select(wide, vec3(at.x.sign().negate(), 0, 0), vec3(0, 0, at.y.sign().negate())) as any;
+    const spill: any = exp(out.max(0).mul(-0.36)).mul(step(-0.4, out)).mul(smoothstep(6, 1.5, p.y)).mul(wall.dot(n).mul(0.55).add(n.y.mul(0.2)).add(0.42).max(0));
+    light.addAssign((tint as any).mul(open).mul(spill).mul(0.9));
+    light.mulAssign(mood.night);
+  });
+  return light;
+})();
+
+/** What wet ground mirrors: the houses across the street, and at night their signs, windows and the lamps. The last number says how much of the sky they hide. */
+const mirror = Fn(() => {
+  const light: any = vec4(0).toVar();
+  If(mood.wet.greaterThan(0.01), () => {
+    const p: any = positionWorld;
+    const look: any = p.sub(cameraPosition).normalize();
+    const ray: any = reflect(look, normalWorld).toVar();
+    const q: any = p.xz.sub(ORIGIN);
+    const half = CELL / 2;
+    const wallAt = half - LOT;
+    const off: any = (mod as any)(q.add(half), CELL).sub(half).toVar();
+    const flatRay: any = ray.xz.add(vec2(0.0001, 0.00013));
+    const until: any = flatRay.sign().mul(wallAt).sub(off).div(flatRay);
+    const hitX: any = q.y.add(flatRay.y.mul(until.x));
+    const hitZ: any = q.x.add(flatRay.x.mul(until.y));
+    const meets = (hit: any, across: any) => abs((mod as any)(hit, CELL).sub(half)).lessThan(LOT).and(abs(across).lessThan(wallAt + 0.5));
+    const toX: any = select(meets(hitX, off.x), until.x.max(0), float(900));
+    const toZ: any = select(meets(hitZ, off.y), until.y.max(0), float(900));
+    const reach: any = toX.min(toZ).toVar();
+    const far: any = select(toX.lessThan(toZ), hitX, hitZ);
+    const high: any = ray.y.max(0.002).mul(reach).toVar();
+    const lot: any = vec2(floor(far.div(4.37)), select(toX.lessThan(toZ), floor(q.x.div(half)), floor(q.y.div(half)).add(91)));
+    const door: any = mx_cell_noise_float(vec3(lot, 71));
+    const dice: any = mx_cell_noise_float(vec3(lot, floor(high.sub(4.3).div(3.4))));
+    const paint = mix(mix(vec3(1, 0.16, 0.09), vec3(0.12, 0.7, 0.5), step(0.4, door)), mix(vec3(1, 0.75, 0.35), vec3(0.25, 0.45, 1), step(0.86, door)), step(0.62, door));
+    const board = smoothstep(3.1, 3.4, high).mul(smoothstep(4.3, 3.9, high)).mul(step(0.35, door)).mul(paint);
+    const shop = smoothstep(3.3, 2.7, high).mul(step(0.3, door)).mul(vec3(1, 0.72, 0.42));
+    const pane = step(4.4, high).mul(smoothstep(0.48, 0.3, abs(far.div(4.37).fract().sub(0.5))));
+    const rooms = pane.mul(step(0.62, dice)).mul(vec3(0.5, 0.36, 0.2)).mul(smoothstep(16, 11, high));
+    const night: any = (shop as any).add(board.mul(1.5)).add(rooms).toVar();
+    const level: any = flatRay.length();
+    const heading: any = flatRay.div(level);
+    const at: any = (mod as any)(q, CELL).sub(half);
+    const streak = (to: any) => {
+      const near: any = to.length();
+      const miss = abs(ray.y.max(0.002).div(level).sub(float(LAMP_Y).div(near)));
+      night.addAssign(vec3(1, 0.68, 0.36).mul(smoothstep(0.9975, 0.99995, heading.dot(to.div(near)))).mul(exp(miss.mul(-5))).mul(2.4));
+    };
+    for (const [across, along] of LAMPPOSTS) {
+      If(abs(off.x).lessThan(11), () => streak(vec2(off.x.negate().add(across), at.y.negate().add(along))));
+      If(abs(off.y).lessThan(11), () => streak(vec2(at.x.negate().sub(along), off.y.negate().add(across))));
+    }
+    const wall = mix(vec3(0.42, 0.36, 0.28), vec3(0.3, 0.38, 0.38), door).mul(pane.mul(-0.55).add(1)).mul(step(3.2, high).mul(0.6).add(0.4)).add((board as any).mul(0.35));
+    const day = wall.mul(skyLight(vec3(0, 1, 0), 7)).mul(0.75);
+    const covered = smoothstep(1.2, -1.2, high.sub(door.mul(6)).sub(8)).mul(smoothstep(170, 90, reach));
+    const bend: any = float(1).sub(look.negate().dot(normalWorld).max(0)).pow(4).mul(0.7).add(0.03);
+    light.assign(vec4(mix((day as any).mul(covered), night.mul(exp(reach.mul(-0.012))), mood.night).mul(bend), covered));
+  });
+  return light;
+})().toVar();
+
+/** Light from the houses in wet ground that shines by `amount`, and how open that ground is to the sky it mirrors. */
+export const mirrored = (amount: any) => ({ light: mirror.rgb.mul(amount), open: mirror.a.mul(amount).mul(0.85).oneMinus() });
+
+/** Rings that rain drops draw on wet ground, as a slope to add to its normal. */
+export const ripples = Fn(() => {
+  const slope: any = vec2(0).toVar();
+  If(mood.rain.greaterThan(0.05), () => {
+    for (const [size, pace] of [[2.6, 1.5], [3.7, 1.9]]) {
+      const q: any = (positionWorld as any).xz.mul(size).add(size * 7);
+      const cell: any = floor(q);
+      const beat: any = (time as any).mul(pace).add(mx_cell_noise_float(vec3(cell, 3)));
+      const turn = floor(beat);
+      const middle = vec2(mx_cell_noise_float(vec3(cell, turn.mul(2.3))), mx_cell_noise_float(vec3(cell, turn.mul(3.1).add(50)))).mul(0.5).add(0.25);
+      const away: any = q.sub(cell).sub(middle);
+      const wide: any = away.length();
+      const ring: any = wide.sub(beat.fract().mul(0.42));
+      slope.addAssign(away.div(wide.max(0.01)).mul(sin(ring.mul(60)).mul(smoothstep(0.09, 0, abs(ring))).mul(beat.fract().oneMinus())));
+    }
+  });
+  return slope.mul(mood.rain).mul(0.2);
+})();
+
+export interface SolidOptions {
+  vertexColors?: boolean;
+  side?: THREE.Side;
+  roughness?: number;
+  metalness?: number;
+}
+
+/** Plain lit material for everything without a photographed surface. */
+export const solid = ({ vertexColors = false, side = THREE.FrontSide, roughness = 0.82, metalness = 0 }: SolidOptions = {}) =>
+  new THREE.MeshStandardNodeMaterial({ vertexColors, side, roughness, metalness });
+
+const WHITE = new THREE.Color(1, 1, 1);
+
+/** Skin, cloth and hair of one person: `look` holds roughness, metal, how much of the `dye` in the mesh's userData a point takes, and how freely it flaps with `wind`. */
+export function clothMaterial(map: THREE.Texture, bump: THREE.Texture, crowd = false) {
+  map.flipY = false;
+  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.5 });
+  const look: any = attribute('look', 'vec4');
+  const dye: any = crowd ? attribute('dye', 'vec3') : uniform(WHITE).onObjectUpdate(({ object }: any) => object?.userData.dye ?? WHITE);
+  const image: any = texture(map);
+  m.colorNode = vec4(image.rgb.mul(mix(vec3(1), dye, look.z)), image.a);
+  m.normalNode = normalMap(texture(bump));
+  m.roughnessNode = look.x;
+  m.metalnessNode = look.y;
+  m.emissiveNode = (m.colorNode as any).rgb.mul(lamplight);
+  if (crowd) return m;
+  const rest: any = positionGeometry;
+  const wind: any = uniform(0).onObjectUpdate(({ object }: any) => object?.userData.wind ?? 0);
+  const ripple = sin(rest.y.mul(27).add(time.mul(21)).add(rest.x.mul(9))).mul(0.45).add(sin(rest.y.mul(15).sub(time.mul(13)).add(rest.x.mul(-16))).mul(0.55));
+  m.positionNode = (positionLocal as any).add((normalLocal as any).mul(look.w.mul(wind).mul(ripple.mul(0.013).add(0.02))));
+  return m;
+}
+
+/** Stands a copy where its `place` and `size` say. Only the camera and the wind count as motion, so copies can change places in the buffer. */
+const stand = (wind: (at: any, t: any) => any = (at) => at) =>
+  Fn((builder: any) => {
+    const place: any = attribute('place', 'vec4');
+    const size: any = attribute('size', 'vec3');
+    const c: any = cos(place.w);
+    const s: any = sin(place.w);
+    const turned = (v: any) => vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s)));
+    normalLocal.assign(turned((normalLocal as any).div(size)).normalize());
+    const at: any = turned((positionLocal as any).mul(size)).add(place.xyz).toVar();
+    if (builder.needsPreviousData()) positionPrevious.assign(wind(at, (time as any).sub(deltaTime)));
+    return wind(at, time);
+  })();
+
+/** Lacquer, chrome, rubber and glass of vehicles: `tone` holds colour and how open a point is to the sky, `look` roughness, metal, how much of the `dye` it takes and how much it shines. */
+export function machineMaterial(map: THREE.Texture, use: 'one' | 'many' | 'parked') {
+  const m = new THREE.MeshStandardNodeMaterial();
+  if (use === 'parked') m.positionNode = stand();
+  const look: any = attribute('look', 'vec4');
+  const tone: any = attribute('tone', 'vec4');
+  const own = (key: string, rest: unknown) => (uniform(rest as any) as any).onObjectUpdate(({ object }: any) => object?.userData[key] ?? rest);
+  const dye: any = use === 'one' ? own('dye', WHITE) : attribute('dye', 'vec3');
+  const at: any = positionGeometry;
+  const low: any = smoothstep(0.62, 0.02, positionWorld.y);
+  const speck: any = mx_noise_float(at.mul(23)).mul(0.5).add(mx_noise_float(at.mul(7)).mul(0.5));
+  const dust = low.mul(speck.mul(0.5).add(0.42)).clamp(0, 1).mul(0.62);
+  const paint: any = tone.rgb.mul(texture(map).rgb).mul(mix(vec3(1), dye, look.z));
+  const film = dust.mul(look.y.mul(0.5).oneMinus());
+  m.colorNode = mix(paint, vec3(0.17, 0.135, 0.1), film).mul(tone.w.mul(0.45).add(0.55));
+  m.roughnessNode = look.x.add(speck.mul(0.07)).add(dust.mul(0.55)).clamp(0.03, 1);
+  m.metalnessNode = look.y.mul(film.oneMinus());
+  m.aoNode = tone.w;
+  const lamp = mix((own('brake', 0) as any).mul(4).add(mood.night.mul(1.4)).add(0.16), mood.night.mul(7).add(0.05), step(0.8, look.w));
+  m.emissiveNode = tone.rgb.mul(look.w).mul(use === 'parked' ? float(0) : lamp).add((m.colorNode as any).mul(lamplight));
+  return m;
+}
+
+/** Branches swing slowly in the wind and leaves shake on them. */
+function breeze(at: any, t: any) {
+  const loose: any = (attribute('look', 'vec4') as any).z;
+  const beat: any = t.mul(1.1).add(at.x.mul(0.21)).add(at.z.mul(0.17));
+  const swing = sin(beat).mul(0.6).add(sin(beat.mul(2.3).add(1)).mul(0.4)).mul(0.07);
+  const shake = sin(t.mul(7).add(at.x.mul(5)).add(at.y.mul(7))).mul(0.014);
+  return at.add(vec3(swing.add(shake), shake.mul(0.7), swing.mul(0.6).sub(shake)).mul(loose));
+}
+
+/** A hanging wire is never thinner than about a pixel, so far ones stay whole lines. */
+const taut = (at: any) => at.add((normalLocal as any).mul(at.distance(cameraPosition).mul(0.0005)));
+
+/** How bright shop lamps look by day and by night. */
+const LAMPS = [0.75, 4.6];
+
+/** How many times a picture is halved before it is drawn here: far leaves need more cover, or they thin out to nothing. */
+function shrunk(map: THREE.Texture) {
+  const { width, height } = map.image as HTMLImageElement;
+  const at: any = uv().mul(vec2(width, height));
+  const [across, down]: any[] = [dFdx(at), dFdy(at)];
+  return log2(across.dot(across).max(down.dot(down)).max(1)).mul(0.5);
+}
+
+/** Everything built along the street. `tone` holds colour and how open a point is to the sky, both as square roots; `look` holds roughness, metal, how much of the `dye` it takes and how much it shines. A negative `lamp` burns only at night. */
+export function streetMaterial(map: THREE.Texture, bump: THREE.Texture, use: 'solid' | 'leaf' | 'wire' = 'solid') {
+  const leaf = use === 'leaf';
+  const m = new THREE.MeshStandardNodeMaterial({ side: leaf ? THREE.DoubleSide : THREE.FrontSide, alphaTest: leaf ? 0.5 : 0 });
+  const root: any = attribute('tone', 'vec4');
+  const tone = root.mul(root);
+  const look: any = attribute('look', 'vec4');
+  const dye: any = attribute('dye', 'vec3');
+  const colour: any = attribute('lamp', 'vec3');
+  const lamp = abs(colour).mul(mix(step(0, colour.x).mul(LAMPS[0]), float(LAMPS[1]), mood.night));
+  const image: any = leaf ? texture(map).bias(float(-0.7)) : texture(map);
+  const shape: any = texture(bump);
+  const p: any = positionWorld;
+  const speck: any = mx_noise_float(p.mul(9)).mul(0.5).add(mx_noise_float(p.mul(2.3)).mul(0.5));
+  m.positionNode = leaf ? stand(breeze) : use === 'wire' ? stand(taut) : stand();
+  if (use === 'wire') m.castShadowPositionNode = stand();
+  const paint = tone.rgb.mul(image.rgb).mul(leaf ? vec3(0.84, 0.84, 0.66) : mix(vec3(1), dye, look.z)).mul(speck.mul(look.y.mul(0.8).oneMinus()).mul(0.16).add(0.97));
+  m.colorNode = leaf ? vec4(paint, image.a.mul(shrunk(map).mul(0.1).add(1))) : paint;
+  const tilt = shape.xy.mul(2).sub(1);
+  const frond = vec3(tilt.x, tilt.y.mul(0.6), tilt.x.sub(tilt.y).mul(0.7)).mul(1.7);
+  m.normalNode = leaf ? (cameraViewMatrix as any).transformDirection(normalWorldGeometry.add(frond)).normalize() : normalMap(vec3(shape.xy, tilt.dot(tilt).oneMinus().max(0).sqrt().mul(0.5).add(0.5)));
+  const brushed: any = mx_noise_float(p.mul(vec3(160, 5, 160))).mul(0.05).mul(look.y);
+  m.roughnessNode = leaf ? float(0.82) : shape.z.mul(look.x).add(speck.mul(0.06)).add(brushed).clamp(0.04, 1);
+  m.metalnessNode = look.y;
+  m.aoNode = tone.w;
+  if (leaf) {
+    const through = (positionWorld as any).sub(cameraPosition).normalize().dot(mood.sunDir).max(0).pow(2).mul(0.5).add(0.12);
+    m.emissiveNode = paint.mul(vec3(1.05, 1.1, 0.4)).mul(mood.sunLight).mul(through.mul(tone.w).mul(0.16)).add(paint.mul(lamplight).mul(tone.w));
+    return m;
+  }
+  m.emissiveNode = tone.rgb.mul(image.rgb).mul(look.w.mul(look.w)).mul(lamp).add(paint.mul(lamplight).mul(tone.w));
+  return m;
+}
+
+/** A signboard: both big faces show one picture of the sheet, and the box lights up at night. */
+export function boardMaterial(map: THREE.Texture) {
+  const m = solid();
   const cell: any = attribute('cell', 'vec4');
-  return texture(map, cell.xy.add(uv().mul(cell.zw)));
-};
+  const face: any = step(0.5, abs(normalGeometry.z));
+  const image: any = texture(map, cell.xy.add(uv().mul(cell.zw)));
+  const p: any = positionWorld;
+  const grime: any = mx_noise_float(p.mul(vec3(3, 0.6, 3))).mul(0.5).add(mx_noise_float(p.mul(1.1)).mul(0.5));
+  m.colorNode = mix(vec3(0.16, 0.165, 0.17), image.rgb.mul(grime.mul(0.22).add(0.86)), face);
+  m.roughnessNode = mix(float(0.5), grime.mul(0.2).add(0.42), face);
+  m.emissiveNode = image.rgb.mul(face).mul(attribute('glow', 'float')).mul(mood.night).mul(1.35).add((m.colorNode as any).mul(lamplight));
+  return m;
+}
 
-const CLOUDS = 11;
+/** Unlit translucent material for markers, water and weather. */
+export function glow(color: number, opacity = 1, extra: Partial<THREE.MeshBasicNodeMaterialParameters> = {}) {
+  const m = new THREE.MeshBasicNodeMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false, ...extra });
+  m.mrtNode = mrt({ velocity: vec4(0) });
+  return m;
+}
 
-/** Painted sky dome with banded colour, a sun or moon, stars, clouds and the far city. */
+/** How the skies in public/art/sky are stored: see tools/art/skies.py. */
+const SKY_TOP = 24;
+const SKY_TALL = 0.56;
+const SKY_WIDE = 4096;
+const skyPicture = texture(new THREE.DataTexture(new Uint8Array([90, 90, 90, 255]), 1, 1));
+const skyView = { turn: uniform(0), lift: uniform(1), light: uniform(1), rain: uniform(new THREE.Color()), seen: uniform(1), halved: uniform(0) };
+/** How much of the sky's light reaches the lens, as through a graduated filter, so that clouds keep their shape above a shaded street. */
+const FILTER = 0.55;
+skyPicture.value.needsUpdate = true;
+
+/** The light that comes from one direction of the photographed sky; `blur` picks a softer copy. */
+function skyLight(dir: any, blur: number) {
+  const height: any = asin(dir.y.clamp(-1, 1));
+  const at = vec2(atan(dir.x, dir.z).div(Math.PI * 2).add(skyView.turn), float(0.5).sub(height.mul(mix(skyView.lift, float(1), smoothstep(0, 0.9, height))).div(Math.PI)).div(SKY_TALL).clamp(0.002, 0.995));
+  const stored: any = (skyPicture as any).sample(at).level(float(blur).sub(skyView.halved).max(0)).rgb;
+  const squeezed = stored.mul(stored).div(1 + 1 / SKY_TOP);
+  const light = squeezed.div(squeezed.x.max(squeezed.y).max(squeezed.z).oneMinus()).mul(skyView.light);
+  return mix(light, skyView.rain.mul(light.dot(vec3(0.3, 0.5, 0.2)).mul(0.5).add(skyView.light.mul(0.16))), mood.rain.mul(0.9));
+}
+
+/** The colour of lit air along a direction: the sky just above the horizon there, warmer toward the sun. */
+export function air(dir: any) {
+  const toward: any = dir.dot(mood.sunDir).max(0);
+  return skyLight(vec3(dir.x, 0.05, dir.z).normalize(), 5).mul(skyView.seen).mul(mix(vec3(0.92, 0.97, 1.05), vec3(1, 0.8, 0.52), toward.pow(6).mul(mood.night.oneMinus())));
+}
+
+/** Stands two rows of far towers in the haze at the foot of the sky, with some windows lit at night. */
+function skyline(dir: any, sky: any) {
+  const around: any = atan(dir.x, dir.z).div(Math.PI * 2).add(0.5);
+  const misty: any = exp(mood.density.mul(-900)).oneMinus();
+  const rows = [
+    { count: 150, low: 0.026, high: 0.088, clear: 0.2, seed: 3 },
+    { count: 210, low: 0.012, high: 0.046, clear: 0.42, seed: 1071 },
+  ];
+  return rows.reduce((behind: any, { count, low, high, clear, seed }) => {
+    const at: any = around.mul(count);
+    const own: any = floor(at).add(seed);
+    const off: any = at.fract();
+    const tall: any = mix(float(low), float(high), hash(own).pow(2.6));
+    const wide: any = mix(float(0.28), float(0.5), hash(own.add(500)));
+    const cover = smoothstep(tall.add(0.0007), tall.sub(0.0007), dir.y).mul(smoothstep(wide.add(0.018), wide.sub(0.018), off.sub(0.5).abs()));
+    const pane = hash(own.mul(97).add(floor(off.mul(10)).mul(13)).add(floor(dir.y.max(0).mul(270)).mul(7)));
+    const lamp = vec3(1, 0.66, 0.34).mul(step(0.84, pane)).mul(mood.night).mul(clear * 0.5);
+    return mix(behind, air(dir).mul(mix(float(1 - clear), float(1), misty.mul(0.6))).add(lamp), cover);
+  }, sky);
+}
+
+/** Air that thickens with distance and lies low over the street. */
+export function haze() {
+  const ray: any = (positionWorld as any).sub(cameraPosition);
+  const thick: any = exp(ray.length().mul(mood.density).negate()).oneMinus();
+  return fog(air(ray.normalize()), thick.mul(exp((positionWorld.y as any).max(0).mul(-0.01))).min(0.97));
+}
+
+/** A photographed sky around the city, and the light it casts on everything below. */
 export class Sky {
-  private group = new THREE.Group();
-  private ring = new THREE.Group();
-  private zenith = uniform(new THREE.Color());
-  private disc = uniform(new THREE.Color());
-  private cloudTint = uniform(new THREE.Color());
-  private sunDir = uniform(new THREE.Vector3(0.5, 0.35, 0.6).normalize());
+  private dome: THREE.Mesh;
+  private room = new THREE.Scene();
+  private calm = uniform(SKY_TOP);
+  private baker: THREE.PMREMGenerator;
+  private baked: THREE.RenderTarget | null = null;
+  private bakedWet = 0;
+  private scene: THREE.Scene;
+  private pictures = new Map<string, Promise<THREE.Texture>>();
+  private shown = '';
 
-  constructor(scene: THREE.Scene, clouds: THREE.Texture[], skyline: THREE.Texture) {
+  constructor(scene: THREE.Scene, renderer: THREE.WebGPURenderer) {
+    this.scene = scene;
+    this.baker = new THREE.PMREMGenerator(renderer);
     const dir: any = positionLocal.normalize();
-    const wobble = texture(brush(), vec2(atan(dir.x, dir.z).mul(1.3), dir.y.mul(1.1))).r.sub(0.5).mul(0.16);
-    const h = smoothstep(-0.02, 0.62, dir.y.add(wobble.mul(0.35)));
-    const banded = mix(h, floor(h.mul(7)).div(6.2), 0.55).clamp(0, 1);
-    const base = mix(mood.horizon, this.zenith, banded);
-    const near = dir.dot(this.sunDir);
-    const disc = smoothstep(0.9935, 0.9942, near);
-    const halo = smoothstep(0.93, 1, near.add(wobble.mul(0.05))).mul(0.4);
-    const grid: any = dir.mul(340);
-    const star = step(0.9988, hash(floor(grid.x).add(floor(grid.y).mul(311)).add(floor(grid.z).mul(1741)) as any)).mul(mood.night).mul(smoothstep(0.12, 0.4, dir.y));
-    const dome = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
-    dome.colorNode = mix(base, this.disc, disc.add(halo).clamp(0, 1)).add(star.mul(0.8));
-    dome.mrtNode = mrt({ ink: vec4(0, 0, 0, 0.0028) });
-    const domeMesh = new THREE.Mesh(new THREE.SphereGeometry(360, 32, 20), dome);
-    domeMesh.renderOrder = -10;
-    this.group.add(domeMesh);
-
-    for (let i = 0; i < CLOUDS; i++) {
-      const map = clouds[i % clouds.length];
-      const image = map.image as { width: number; height: number };
-      const m = noInk(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false }));
-      const c: any = texture(map);
-      m.colorNode = vec4(c.rgb.mul(this.cloudTint), c.a);
-      const w = 70 + ((i * 37) % 60);
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, (w * image.height) / image.width), m);
-      const a = (i / CLOUDS) * Math.PI * 2 + (i % 3) * 0.22;
-      mesh.position.set(Math.sin(a) * 330, 78 + ((i * 53) % 90), Math.cos(a) * 330);
-      mesh.lookAt(0, 40, 0);
-      mesh.renderOrder = -9;
-      this.ring.add(mesh);
-    }
-    const far = noInk(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false }));
-    const s: any = texture(skyline);
-    far.colorNode = vec4(mix(s.rgb.mul(mix(float(1), float(0.35), mood.night)), mood.horizon, 0.62), s.a.mul(smoothstep(0.16, 0.42, uv().y)));
-    for (let i = 0; i < 4; i++) {
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(190, 156), far);
-      const a = (i / 4) * Math.PI * 2 + 0.12;
-      mesh.position.set(Math.sin(a) * 300, 52, Math.cos(a) * 300);
-      mesh.lookAt(0, 52, 0);
-      mesh.renderOrder = -8;
-      this.group.add(mesh);
-    }
-    this.group.add(this.ring);
-    scene.add(this.group);
+    const above = skyline(dir, skyLight(dir, 0).min(this.calm).mul(skyView.seen));
+    const ground = mood.sunLight.mul(mood.sunDir.y.max(0)).mul(0.055).add(skyLight(vec3(dir.x, 0.4, dir.z).normalize(), 7).mul(0.2));
+    const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
+    m.colorNode = mix(ground, above, smoothstep(-0.04, 0.004, dir.y));
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(420, 48, 32), m);
+    this.dome.renderOrder = -10;
+    this.dome.frustumCulled = false;
+    scene.add(this.dome);
   }
 
-  /** Blends the sky between the level's dry and wet palettes. */
-  tint(level: Level, wet: number, scratch = new THREE.Color()) {
-    this.zenith.value.setHex(level.zenith).lerp(scratch.setHex(level.wetSky), wet * 0.8);
-    this.disc.value.setHex(level.night ? 0xfff0c4 : 0xfff3cf).lerp(mood.horizon.value, wet);
-    this.cloudTint.value.setHex(level.night ? 0x6a5a9a : 0xffffff).lerp(scratch.setHex(level.night ? 0x2f3350 : 0x8a97a3), wet);
+  private picture(name: string) {
+    if (!this.pictures.has(name)) {
+      this.pictures.set(name, loader.loadAsync(`${import.meta.env.BASE_URL}art/sky/${name}.webp`).then((t) => {
+        t.flipY = false;
+        t.wrapS = THREE.RepeatWrapping;
+        return t;
+      }));
+    }
+    return this.pictures.get(name)!;
   }
 
-  follow(p: THREE.Vector3, dt: number) {
-    this.group.position.set(p.x, 0, p.z);
-    this.ring.rotation.y += dt * 0.004;
+  /** Loads and sets the sky for a level, then bakes the light it casts. */
+  async set(level: Level, wet = 0) {
+    this.shown = level.sky.picture;
+    const picture = await this.picture(level.sky.picture);
+    if (this.shown !== level.sky.picture) return;
+    const [turn, height] = level.sunAt.map(THREE.MathUtils.degToRad);
+    mood.sunDir.value.set(Math.sin(turn) * Math.cos(height), Math.sin(height), Math.cos(turn) * Math.cos(height));
+    mood.sunLight.value.setHex(level.sun).multiplyScalar(level.sunIntensity);
+    mood.density.value = level.haze;
+    skyPicture.value = picture;
+    skyView.halved.value = Math.log2(SKY_WIDE / (picture.image as HTMLImageElement).width);
+    skyView.turn.value = level.sky.sun[0] / 360 - level.sunAt[0] / 360;
+    skyView.lift.value = level.sky.sun[1] / level.sunAt[1];
+    skyView.light.value = level.sky.light;
+    skyView.rain.value.setHex(level.wetSky);
+    mood.wet.value = Math.max(wet, level.damp);
+    this.bake(wet);
+  }
+
+  private bake(wet: number) {
+    this.bakedWet = mood.rain.value = wet;
+    this.calm.value = 5;
+    skyView.seen.value = 1;
+    this.room.add(this.dome);
+    this.dome.position.set(0, 0, 0);
+    const next = this.baker.fromScene(this.room, 0.02, 1, 900);
+    this.scene.add(this.dome);
+    this.calm.value = SKY_TOP;
+    skyView.seen.value = FILTER;
+    this.scene.environment = next.texture;
+    this.baked?.dispose();
+    this.baked = next;
+  }
+
+  /** Thickens the air in the rain and follows a change of weather with new light. */
+  weather(level: Level, wet: number) {
+    mood.wet.value = Math.max(wet, level.damp);
+    mood.rain.value = wet;
+    mood.density.value = level.haze * (1 + wet * 0.9);
+    if (this.baked && Math.abs(wet - this.bakedWet) > 0.6) this.bake(Math.round(wet));
+  }
+
+  follow(p: THREE.Vector3) {
+    this.dome.position.set(p.x, 0, p.z);
   }
 }
 
-/** Flame-tree and apricot petals that drift around the camera. */
+/** Leaves and petals that drift around the camera and catch the light. */
 export class Petals {
   private mesh: THREE.InstancedMesh;
-  private a = uniform(new THREE.Color(0xf0502a));
-  private b = uniform(new THREE.Color(0xffa43a));
+  private a = uniform(new THREE.Color(0xc8622a));
+  private b = uniform(new THREE.Color(0xd9a441));
 
   constructor(scene: THREE.Scene, count: number) {
     const shape = new THREE.Shape();
-    shape.moveTo(0, -0.09);
-    shape.quadraticCurveTo(0.075, 0, 0, 0.1);
-    shape.quadraticCurveTo(-0.075, 0, 0, -0.09);
-    const m = noInk(new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }));
+    shape.moveTo(0, -0.05);
+    shape.quadraticCurveTo(0.032, 0, 0, 0.055);
+    shape.quadraticCurveTo(-0.032, 0, 0, -0.05);
+    const m = solid({ side: THREE.DoubleSide });
     const i = float(instanceIndex);
-    const t: any = time;
     const seed: any = vec3(hash(i), hash(i.add(711)), hash(i.add(1931)));
     const box = vec3(44, 15, 44);
-    const sway: any = sin(t.mul(0.9).add(seed.x.mul(6.283)));
-    const drift: any = vec3(t.mul(1.5).add(sway.mul(0.9)), t.mul(seed.y.mul(0.6).add(0.55)).negate(), t.mul(0.7).add(sway.mul(0.6)));
     const cam = vec3(cameraPosition.x, 0, cameraPosition.z);
     const half = vec3(22, 0, 22);
-    const p = (mod as any)(seed.mul(box).add(drift).sub(cam).add(half), box).sub(half).add(cam);
-    const spin = vec3(t.mul(seed.x.mul(2).add(1)), t.mul(seed.y.mul(2.4)), seed.z.mul(6.283)) as any;
-    m.positionNode = (rotate as any)(positionLocal.mul(seed.z.mul(0.7).add(0.7)).mul(smoothstep(1.6, 4.5, p.sub(cameraPosition).length())), spin).add(p);
-    m.colorNode = mix(this.a, this.b, step(0.6, seed.y)).mul(mix(float(1), float(0.5), mood.night));
+    const blown = (t: any) => {
+      const sway: any = sin(t.mul(0.9).add(seed.x.mul(6.283)));
+      const drift: any = vec3(t.mul(1.5).add(sway.mul(0.9)), t.mul(seed.y.mul(0.6).add(0.55)).negate(), t.mul(0.7).add(sway.mul(0.6)));
+      const at = (mod as any)(seed.mul(box).add(drift).sub(cam).add(half), box).sub(half).add(cam);
+      const spin = vec3(t.mul(seed.x.mul(2).add(1)), t.mul(seed.y.mul(2.4)), seed.z.mul(6.283)) as any;
+      return (rotate as any)(positionGeometry.mul(seed.z.mul(0.7).add(0.7)).mul(smoothstep(1.6, 4.5, at.sub(cameraPosition).length())), spin).add(at);
+    };
+    m.positionNode = Fn((builder: any) => {
+      if (builder.needsPreviousData()) positionPrevious.assign(blown((time as any).sub(deltaTime)));
+      return blown(time);
+    })();
+    m.colorNode = mix(this.a, this.b, step(0.6, seed.y));
     this.mesh = new THREE.InstancedMesh(new THREE.ShapeGeometry(shape, 3), m, count);
     this.mesh.frustumCulled = false;
     const identity = new THREE.Matrix4();
@@ -233,67 +513,209 @@ export class Petals {
     scene.add(this.mesh);
   }
 
-  set(level: Level, wet: number) {
+  set(wet: number) {
     this.mesh.visible = wet < 0.4;
-    this.a.value.setHex(level.track === 'festival' ? 0xffc93a : 0xf0502a);
-    this.b.value.setHex(level.track === 'festival' ? 0xffe58a : 0xffa43a);
   }
 }
 
-/** Final image: ink outlines from depth and normals, manga speed lines, night bloom, paper grain and vignette. */
+/** Falling rain: thin streaks around the camera, and splashes where drops hit the ground. */
+export class Rain {
+  private meshes: THREE.InstancedMesh[];
+  private rush = uniform(new THREE.Vector3());
+  private last = new THREE.Vector3();
+
+  constructor(scene: THREE.Scene, count: number) {
+    const i = float(instanceIndex);
+    const t: any = time;
+    const cam: any = vec3(cameraPosition.x, 0, cameraPosition.z);
+    const wrap = (at: any, box: number) => (mod as any)(at.sub(cam.xz).add(box / 2), box).sub(box / 2).add(cam.xz);
+    const light = (at: any) => air(at.sub(cameraPosition).normalize()).mul(1.5).add(vec3(0.07, 0.075, 0.085));
+
+    const streak = glow(0xffffff, 1, { side: THREE.DoubleSide });
+    const seed: any = vec3(hash(i), hash(i.add(3701)), hash(i.add(9133)));
+    const speed: any = seed.z.mul(2.5).add(8.5);
+    const ground: any = wrap(seed.xy.mul(30).add(vec2(1.1, 0.5).mul(t)), 30);
+    const drop: any = vec3(ground.x, (mod as any)(hash(i.add(577)).mul(14).sub(speed.mul(t)), 14), ground.y).toVar();
+    const fall: any = vec3(1.1, speed.negate(), 0.5).sub(this.rush);
+    const side: any = fall.normalize().cross(drop.sub(cameraPosition).normalize()).normalize();
+    const away: any = drop.sub(cameraPosition).length();
+    streak.positionNode = drop.add(fall.mul((positionGeometry as any).y.mul(0.034))).add(side.mul((positionGeometry as any).x.mul(away.mul(0.0016).add(0.005))));
+    const edge = (uv().x as any).mul(2).sub(1).abs().oneMinus().mul(sin((uv().y as any).mul(Math.PI)));
+    streak.colorNode = light(positionWorld);
+    streak.opacityNode = edge.mul(smoothstep(0.7, 3.2, away)).mul(smoothstep(15, 9, away)).mul(mood.rain).mul(0.8);
+
+    const splash = glow(0xffffff, 1, { side: THREE.DoubleSide });
+    const beat: any = t.mul(hash(i.add(41)).mul(1.5).add(3)).add(hash(i.add(97)));
+    const age: any = beat.fract();
+    const turn: any = floor(beat);
+    const spot: any = wrap(vec2(hash(i.add(turn.mul(131))), hash(i.add(turn.mul(173)).add(7))).mul(22), 22);
+    const off: any = (mod as any)(spot.sub(ORIGIN), CELL).sub(CELL / 2);
+    const floorAt: any = select(max(abs(off.x), abs(off.y)).lessThan(LOT + 3), float(0.23), float(0.012));
+    const toEye: any = cameraPosition.sub(vec3(spot.x, floorAt, spot.y));
+    const right: any = vec3(toEye.z, 0, toEye.x.negate()).normalize();
+    const size: any = age.mul(0.09).add(0.03);
+    splash.positionNode = vec3(spot.x, floorAt, spot.y).add(right.mul((positionGeometry as any).x.mul(size))).add(vec3(0, (positionGeometry as any).y.add(0.5).mul(size).mul(0.8), 0));
+    const c: any = uv().sub(vec2(0.5, 0));
+    const crown = smoothstep(0.12, 0, abs(c.length().sub(0.42))).mul(smoothstep(0.1, 0.3, abs(sin(atan(c.x, c.y).mul(5)))));
+    splash.colorNode = light(positionWorld);
+    splash.opacityNode = crown.mul(age.oneMinus().pow(1.5)).mul(mood.rain).mul(0.55);
+
+    const quad = new THREE.PlaneGeometry(1, 1);
+    const still = new THREE.Matrix4();
+    this.meshes = ([[streak, count], [splash, count / 4]] as const).map(([material, n]) => {
+      const mesh = new THREE.InstancedMesh(quad, material, n);
+      for (let k = 0; k < n; k++) mesh.setMatrixAt(k, still);
+      mesh.frustumCulled = false;
+      scene.add(mesh);
+      return mesh;
+    });
+  }
+
+  update(camera: THREE.Camera, dt: number) {
+    if (dt > 0) this.rush.value.lerp(this.last.subVectors(camera.position, this.last).divideScalar(dt).clampLength(0, 25), 0.3);
+    this.last.copy(camera.position);
+    for (const m of this.meshes) m.visible = mood.rain.value > 0.04;
+  }
+}
+
+const LENS = 0.009;
+const SHUTTER = 0.4;
+const LONGEST = 0.05;
+const JUMP = 0.12;
+const GOLDEN = 0.618034;
+
+/** Noise from pixel to pixel that also turns from frame to frame, so that frames laid over each other smooth it out. */
+const restless: any = interleavedGradientNoise(screenCoordinate.xy).add(float(frameId.mod(uint(64))).mul(GOLDEN)).fract();
+
+/** Gives a light a soft shadow edge without the dots that a standing noise leaves in it. */
+export function soften(shadow: THREE.LightShadow) {
+  shadow.filterNode = Fn(({ depthTexture, shadowCoord }: any) => {
+    const tap = (i: number): any => (texture(depthTexture, shadowCoord.xy.add((vogelDiskSample as any)(int(i), int(5), restless.mul(Math.PI * 2)).mul(shadow.radius / shadow.mapSize.x))) as any).compare(shadowCoord.z);
+    return tap(0).add(tap(1), tap(2), tap(3), tap(4)).div(5);
+  }) as any;
+}
+
+/** How far each point of the picture is from the camera, in metres. */
+const metres = (depth: any, { near, far }: THREE.PerspectiveCamera) => (at: any): any => float(near * far).div(float(far).sub(depth.sample(at).r.mul(far - near)));
+
+/** Evens out the grain of the contact shading, but not over the edge of something nearer or farther. */
+function calmed(shade: any, away: (at: any) => any) {
+  return Fn(() => {
+    const here = away(screenUV).toVar();
+    const sum: any = vec2(0).toVar();
+    for (const x of [-1, 0, 1]) {
+      for (const y of [-1, 0, 1]) {
+        const at: any = screenUV.add(vec2(x * 3.4, y * 3.4).div(screenSize));
+        const near = exp(away(at).sub(here).abs().div(here.mul(0.03).add(0.04)).negate());
+        sum.addAssign(vec2(shade.sample(at).r.mul(near), near));
+      }
+    }
+    return sum.x.div(sum.y);
+  })();
+}
+
+/** Softens what the lens is not focused on. Sharp things in front do not bleed into the soft street behind them. */
+function throughLens(image: any, away: (at: any) => any, focus: any, open: any) {
+  const taps = 44;
+  const soft = (d: any): any => d.sub(focus).abs().sub(0.9).max(0).div(d).min(1).mul(open);
+  return Fn(() => {
+    const sum: any = vec4(image.sample(screenUV).rgb, 1).toVar();
+    If(open.greaterThan(0.01), () => {
+      const here = away(screenUV).toVar();
+      const mine = soft(here).toVar();
+      const pixel = float(1).div(screenSize.y.mul(LENS));
+      Loop({ start: int(0), end: int(taps), type: 'int', condition: '<' }, ({ i }: any) => {
+        const r = float(i).add(0.5).div(taps).sqrt().toVar();
+        const turn = float(i).mul(2.39996);
+        const at: any = screenUV.add(vec2(cos(turn).mul(screenSize.y).div(screenSize.x), sin(turn)).mul(r.mul(LENS)));
+        const d = away(at).toVar();
+        const theirs = soft(d);
+        const weight = smoothstep(r.sub(pixel), r.add(pixel), select(d.greaterThan(here), theirs.min(mine), theirs));
+        sum.addAssign(vec4(image.sample(at).rgb.mul(weight), weight));
+      });
+    });
+    return vec4(sum.rgb.div(sum.a), 1);
+  })();
+}
+
+/** Final image, as if filmed: contact shadow, a lens that can focus, motion blur, glow around bright light, film curve, grain and a soft vignette. */
 export class Finish {
-  readonly speed = uniform(0);
-  private bloomPower = uniform(0);
+  private glare = uniform(0.2);
+  private glareFrom = uniform(3);
+  private exposure = uniform(1);
+  private colour = uniform(1.12);
+  private punch = uniform(0.4);
+  private shutter = uniform(SHUTTER);
+  private focus = uniform(4);
+  private open = uniform(0);
+  private sight = new THREE.Vector3();
   private pipeline: THREE.RenderPipeline;
 
   constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, coarse: boolean) {
-    const scenePass = pass(scene, camera);
-    const targets = mrt({ output, ink: vec4(normalView, float(1).div(positionView.z.negate().max(0.05))) });
-    targets.setBlendMode('ink', new THREE.BlendMode(THREE.MaterialBlending));
-    scenePass.setMRT(targets);
-    const image: any = scenePass.getTextureNode('output');
-    const ink: any = scenePass.getTextureNode('ink');
-
-    const width = coarse ? 0.9 : 1.15;
-    const px: any = vec2(width).div(screenSize).mul(screenSize.y.div(900).max(1));
-    const at = (x: number, y: number) => ink.sample(screenUV.add(px.mul(vec2(x, y))));
-    const c = ink.sample(screenUV);
-    const n1 = at(1, 0);
-    const n2 = at(-1, 0);
-    const n3 = at(0, 1);
-    const n4 = at(0, -1);
-    const invZ = c.w.max(0.001);
-    const bend = abs(n1.w.add(n2.w).sub(c.w.mul(2))).add(abs(n3.w.add(n4.w).sub(c.w.mul(2)))).div(invZ);
-    const crease = n1.xyz.sub(n2.xyz).length().add(n3.xyz.sub(n4.xyz).length());
-    const dist = float(1).div(invZ);
-    const reach = smoothstep(130, 18, dist);
-    const edge = smoothstep(0.045, 0.13, bend).max(smoothstep(0.7, 1.15, crease).mul(0.75)).mul(reach);
-    const inkColor = mix(new THREE.Color(INK), mood.horizon.mul(0.35), smoothstep(30, 130, dist));
-    let color: any = mix(image.rgb, inkColor, edge.mul(0.86));
-
-    if (!coarse) color = color.add(bloom(image, this.bloomPower as any, 0.55, 0.62).rgb);
-
-    const centred: any = screenUV.sub(0.5).mul(vec2(screenSize.x.div(screenSize.y), 1));
-    const r = centred.length();
-    const cell = atan(centred.y, centred.x).mul(17).add(hash(floor(time.mul(14))).mul(40));
-    const spike = smoothstep(0.62, 1.15, r).mul(hash(floor(cell).add(floor(time.mul(14)).mul(7))).sub(0.45).max(0));
-    const line = step(abs(fract(cell).sub(0.5)).mul(2), spike.mul(this.speed));
-    color = mix(color, vec3(1, 0.95, 0.83), line.mul(0.42).mul(this.speed));
-
-    const paper = texture(brush(), screenUV.mul(screenSize).div(BRUSH * 1.4)).r.sub(0.5).mul(0.13);
-    const boil = hash(floor(screenUV.x.mul(screenSize.x)).add(floor(screenUV.y.mul(screenSize.y)).mul(4099)).add(floor(time.mul(12)).mul(977))).sub(0.5).mul(0.09);
-    color = color.mul(paper.add(boil).add(1));
-    color = mix(color, color.mul(vec3(0.52, 0.4, 0.62)), smoothstep(0.62, 1.15, r).mul(0.6));
-
+    const scenePass = pass(scene, camera, { samples: coarse ? 4 : 0 });
+    scenePass.setMRT(mrt({ output, velocity: vec4(velocity, 0, 1) }).setBlendMode('velocity', new THREE.BlendMode(THREE.MaterialBlending)));
+    const moved: any = scenePass.getTextureNode('velocity');
+    let image: any = scenePass.getTextureNode('output');
+    if (!coarse) {
+      const depth = scenePass.getTextureNode('depth');
+      const contact = ao(depth, null as any, camera);
+      contact.resolutionScale = 0.5;
+      contact.radius.value = 0.9;
+      contact.thickness.value = 1.2;
+      contact.samples.value = 12;
+      contact.useTemporalFiltering = true;
+      const away = metres(depth, camera as THREE.PerspectiveCamera);
+      const open = calmed(contact.getTextureNode(), away);
+      const shaded = vec4(image.rgb.mul(mix(float(1), open, smoothstep(2.4, 0.7, image.r))), 1);
+      image = convertToTexture(throughLens((traa(shaded as any, depth, moved, camera) as any).getTextureNode(), away, this.focus, this.open));
+    }
+    const taps = coarse ? 5 : 8;
+    const smear = (from: any, reach: number): any => Fn(() => {
+      const mine: any = moved.sample(screenUV).xy.mul(vec2(0.5, -0.5)).mul(this.shutter).toVar();
+      const speed: any = mine.length().toVar();
+      mine.mulAssign(float(LONGEST).div(speed.max(LONGEST)).mul(step(speed, JUMP)).mul(reach));
+      const sum: any = vec4(0).toVar();
+      Loop({ start: int(0), end: int(taps), type: 'int', condition: '<' }, ({ i }: any) => {
+        const at: any = screenUV.add(mine.mul(float(i).add(0.5).div(taps).sub(0.5)));
+        const theirs = moved.sample(at).xy.mul(vec2(0.5, -0.5)).mul(this.shutter).length();
+        const weight = theirs.add(0.0004).div(speed.add(0.0004)).clamp(0.02, 1);
+        sum.addAssign(vec4(from.sample(at).rgb.mul(weight), weight));
+      });
+      return vec4(sum.rgb.div(sum.a), 1);
+    })();
+    const filmed = smear(convertToTexture(smear(image, 1)), 1 / taps);
+    let color: any = filmed.rgb;
+    if (!coarse) color = color.add(bloom(image, this.glare as any, 0.75, this.glareFrom as any).rgb);
+    const film: any = renderOutput(vec4(color.mul(this.exposure), 1), THREE.ACESFilmicToneMapping, THREE.SRGBColorSpace);
+    const grey = film.rgb.dot(vec3(0.3, 0.59, 0.11));
+    let graded: any = mix(vec3(grey), film.rgb, this.colour);
+    graded = mix(graded, graded.mul(graded).mul(graded.mul(-2).add(3)), this.punch);
+    graded = mix(vec3(0.012, 0.014, 0.022), vec3(1, 0.985, 0.955), graded);
+    const r = (screenUV as any).sub(0.5).mul(vec2(screenSize.x.div(screenSize.y), 1)).length();
+    graded = graded.mul(smoothstep(1.35, 0.4, r).mul(0.2).add(0.8));
+    if (!coarse) graded = (fxaa(vec4(graded, 1) as any) as any).rgb;
+    const speck = hash(floor(screenCoordinate.x).add(floor(screenCoordinate.y).mul(4099)).add(floor(time.mul(24)).mod(89).mul(977))).sub(0.5);
+    graded = graded.add(speck.mul(0.028));
     this.pipeline = new THREE.RenderPipeline(renderer);
-    this.pipeline.outputNode = vec4(color, 1);
+    this.pipeline.outputColorTransform = false;
+    this.pipeline.outputNode = vec4(graded, 1);
   }
 
   set(level: Level) {
-    this.bloomPower.value = level.night ? 0.42 : 0.06;
+    this.glare.value = level.night ? 0.4 : 0.1;
+    this.glareFrom.value = level.night ? 1 : 3;
+    this.exposure.value = level.exposure;
   }
 
-  render() {
+  /** Focuses the lens on a place; the street behind it is soft at 1 and sharp at 0. */
+  aim(camera: THREE.Camera, at: THREE.Vector3, soft: number) {
+    camera.getWorldDirection(this.sight);
+    this.focus.value = this.sight.dot(at) - this.sight.dot(camera.position);
+    this.open.value = soft;
+  }
+
+  render(dt: number) {
+    this.shutter.value = dt > 0 ? SHUTTER * Math.min(2, 1 / 60 / dt) : 0;
     this.pipeline.render();
   }
 }

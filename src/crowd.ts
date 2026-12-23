@@ -3,16 +3,13 @@ import type { Assets } from './assets';
 import type { Bike } from './bike';
 import { recast } from './cast';
 import { HALF_BLOCK, KERB, LOT } from './city';
-import { vertexMat } from './mesh';
 import { Upright } from './motion';
-import { bake, present, type Rig } from './rig';
+import { bake, DYES, present, Rig } from './rig';
 
-const SHIRTS = [0xf2a9b8, 0x9cc3e6, 0xf4d47c, 0xb9dfa6, 0xf6f1e4, 0xe07a5f, 0xe9b7d8, 0x6fa8a0];
-const SHIRTS_EACH = 2;
 const NEAR = 42;
 const SEEN = 120;
 const RECAST = 0.3;
-const WALL = LOT + 0.35;
+const WALL = LOT + 1.5;
 const LIP = HALF_BLOCK - 0.15;
 const SHOULDER = 0.32;
 const DODGE = 1.9;
@@ -43,6 +40,7 @@ interface Walker extends Passer {
   dir: number;
   pace: number;
   drift: number;
+  dye: THREE.Color;
   pos: THREE.Vector3;
 }
 
@@ -56,18 +54,7 @@ interface Look {
   people: Walker[];
   actors: Actor[];
   far: THREE.InstancedMesh;
-}
-
-/** The same skin with its white shirt dyed. */
-function dyed(skin: THREE.BufferGeometry, hex: number) {
-  const out = new THREE.BufferGeometry();
-  out.setIndex(skin.index);
-  for (const [name, attribute] of Object.entries(skin.attributes)) out.setAttribute(name, attribute);
-  const colors = skin.attributes.color.clone() as THREE.BufferAttribute;
-  const c = new THREE.Color(hex);
-  for (let i = 0; i < colors.count; i++) if (Math.min(colors.getX(i), colors.getY(i), colors.getZ(i)) > 0.98) colors.setXYZ(i, c.r, c.g, c.b);
-  out.setAttribute('color', colors);
-  return out;
+  dyes: THREE.InstancedBufferAttribute;
 }
 
 /** People on the pavements: the closest ones walk, look around and jump clear of the bike, the rest stand still. */
@@ -80,35 +67,37 @@ export class Crowd {
 
   constructor(scene: THREE.Scene, passers: Passer[], assets: Assets, coarse: boolean) {
     this.scene = scene;
-    const mat = vertexMat();
-    const styles = assets.pedestrians.flatMap((who, i) =>
-      Array.from({ length: SHIRTS_EACH }, (_, k) => ({ ...who, skin: dyed(who.skin, SHIRTS[(i * SHIRTS_EACH + k) % SHIRTS.length]) })));
+    const styles = assets.pedestrians;
     const people = passers.map((p): Walker => ({
       ...p,
-      n: this.clear(p.on, p.n, p.t, 0),
+      n: this.clear(p.on, Math.max(p.n, WALL), p.t, 0),
       lane: THREE.MathUtils.clamp(p.n, WALL + 0.2, LIP - 0.3),
       dir: p.n > (WALL + LIP) / 2 ? 1 : -1,
       pace: 1.05 + Math.random() * 0.5,
       drift: 0,
+      dye: DYES[Math.floor(Math.random() * DYES.length)],
       pos: new THREE.Vector3(),
     }));
     for (const p of people) this.place(p);
     this.looks = styles.map((who, k) => {
       const mine = people.filter((p) => p.look % styles.length === k);
-      const actors = Array.from({ length: coarse ? 2 : 4 }, (): Actor => {
-        const rig = assets.rig(who);
+      const actors = Array.from({ length: coarse ? 2 : 5 }, (): Actor => {
+        const rig = new Rig(who);
         present(rig.group, scene, false);
         return { rig, body: new Upright(rig), on: null };
       });
       const { body } = actors[0];
       for (let i = 0; i < 40; i++) body.solve(1 / 30);
-      const far = new THREE.InstancedMesh(bake(who, body.pose), mat, Math.max(1, mine.length));
+      const shape = bake(who, body.pose);
+      const dyes = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, mine.length) * 3), 3);
+      shape.setAttribute('dye', dyes);
+      const far = new THREE.InstancedMesh(shape, who.crowd, Math.max(1, mine.length));
       far.castShadow = true;
       far.receiveShadow = true;
       far.frustumCulled = false;
       far.count = 0;
       scene.add(far);
-      return { people: mine, actors, far };
+      return { people: mine, actors, far, dyes };
     });
   }
 
@@ -183,12 +172,13 @@ export class Crowd {
     this.wait = RECAST;
     bike.forward(this.fwd);
     const m = this.dummy;
-    for (const { people, actors, far } of this.looks) {
+    for (const { people, actors, far, dyes } of this.looks) {
       recast(
         actors, people, NEAR,
         (p) => p.pos.distanceTo(eye) * ((p.pos.x - bike.pos.x) * this.fwd.x + (p.pos.z - bike.pos.z) * this.fwd.z < -6 ? 2 : 1),
         (a, p) => {
           a.on = p;
+          a.rig.skin.userData.dye = p.dye;
           present(a.rig.group, this.scene, true);
           a.rig.group.position.copy(p.pos);
           a.rig.group.rotation.y = p.walks ? this.heading(p) : p.yaw;
@@ -208,10 +198,11 @@ export class Crowd {
         m.position.copy(p.pos);
         m.rotation.y = p.walks ? this.heading(p) : p.yaw;
         m.updateMatrix();
+        dyes.setXYZ(count, p.dye.r, p.dye.g, p.dye.b);
         far.setMatrixAt(count++, m.matrix);
       }
       far.count = count;
-      far.instanceMatrix.needsUpdate = true;
+      far.instanceMatrix.needsUpdate = dyes.needsUpdate = true;
     }
   }
 

@@ -3,7 +3,7 @@ import type { Assets } from './assets';
 import { groundHeight } from './city';
 import { PILLION_SEAT, Upright } from './motion';
 import { PERSONAS, type Mood, type PersonaId } from './personas';
-import { present, type Rig } from './rig';
+import { present, Rig } from './rig';
 
 interface Actor {
   rig: Rig;
@@ -29,7 +29,7 @@ export class Figure {
 
   constructor(assets: Assets) {
     for (const p of PERSONAS) {
-      const rig = assets.rig(assets.personas[p.id]);
+      const rig = new Rig(assets.personas[p.id]);
       this.actors.set(p.id, { rig, body: new Upright(rig) });
     }
     this.show(PERSONAS[0].id);

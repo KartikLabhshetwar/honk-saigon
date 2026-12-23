@@ -1,506 +1,383 @@
 import * as THREE from 'three/webgpu';
-import { abs, attribute, float, floor, fract, hash, luminance, mix, mx_noise_float, positionWorld, normalWorldGeometry, smoothstep, step, uv, vec3 } from 'three/tsl';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Assets } from './assets';
-import { CELL, GRID, HALF_BLOCK, LOT, ORIGIN, ROAD, SIDES, addSolid, blockCenter, makeRng, nodePos } from './city';
+import { abs, attribute, cameraViewMatrix, float, floor, mix, mx_cell_noise_float, mx_noise_float, mx_worley_noise_vec2, normalGeometry, positionWorld, smoothstep, step, vec3, vec4 } from 'three/tsl';
+import { COATS, streetParts, type Assets } from './assets';
+import { CELL, GRID, HALF_BLOCK, KERB, LOT, ORIGIN, ROAD, SIDES, addSolid, blockCenter, makeRng, nodePos } from './city';
 import { Crowd, type Passer, type Pavement } from './crowd';
-import { cellColor, mood, paint, strokes, toon } from './look';
-import { Boxes, bx, cyl, model, sph, vertexMat, type Part } from './mesh';
+import { boardMaterial, lamplight, lay, mirrored, mood, onStreet, paint, relief, ripples, solid, streetMaterial, surface, type Surface } from './look';
+import { Boxes } from './mesh';
+import { Scenery, type Spot } from './scenery';
 
-const WALLS = [0xf6e7c7, 0xf5bb3e, 0xa2ccbf, 0xec8167, 0xa7d7c7, 0x517e92];
-const AWNINGS = [0xc8202f, 0x1f8f74, 0x1c4fa1, 0xf0a11e, 0xc8202f, 0x2b7f9a];
-const PARKED = [0xc8202f, 0x1c4fa1, 0xf4efe2, 0x1f8f74, 0xf0a11e, 0x3a2b45];
-const NEON = [0xff4a3d, 0xffb43a, 0x3fd0ff, 0x58f0b0, 0xff6fae];
-const SIGN_PAINT: [string, string][] = [['#c8202f', '#ffe9bd'], ['#1c4fa1', '#fff3d6'], ['#1f8f74', '#fff3d6'], ['#ffb020', '#5a1420'], ['#fff1d6', '#c8202f'], ['#2a1430', '#ffb020']];
-const SHOP_SIGNS = [
-  ['BÁNH MÌ LAN', 'BÁNH MÌ 37'],
-  ['TRÁI CÂY TƯƠI', 'SINH TỐ MÁT'],
-  ['CÀ PHÊ SÀI GÒN', 'CÀ PHÊ SỮA ĐÁ'],
-  ['PHỞ BẢO', 'PHỞ GÀ NGON'],
-  ['SỬA XE TUẤN', 'RỬA XE'],
-  ['VẢI LỤA HOA', 'MAY ÁO DÀI'],
-  ['ĐÈN LỒNG', 'QUÀ TẾT'],
-  ['TẠP HÓA MAI', 'TẠP HÓA TÚ'],
-];
-const BLADES = ['PHỞ', 'CÀ PHÊ', 'KARAOKE', 'BIA HƠI', 'LẨU', 'CHÈ', 'HỚT TÓC', 'KHÁCH SẠN'];
-const SHOP_H = 3.7;
+const colors = (...hex: number[]) => hex.map((h) => new THREE.Color(h));
+const PAINTS = colors(0xe6d6a8, 0xdfbf6a, 0xded8c6, 0xd3c6a4, 0xabcbb4, 0x9fc0cf, 0xd99a7a, 0xdeb3a2, 0xb7b2a6, 0x7fb0a6, 0xd2983c, 0xcfae84, 0xc0cf9f, 0xece4d2, 0xe9dfc6, 0xe3c98a, 0xc46f52, 0x8fb3c9);
+const SHUTTERS = colors(0x2f5d4e, 0x3c6f73, 0x2f4f6e, 0x5b3a28, 0xd8d4c8, 0x7a7f80, 0x7d2a22, 0x9a8a5a);
+const CLOTHS = colors(0x9c1f22, 0x1f6b55, 0x24508a, 0xb9781d, 0x2e7d8c, 0x7c2b3c, 0xa33a1e);
+const BULBS = colors(0xffb867, 0xffd19a, 0xffe6c4, 0xe3ecff);
+const SODIUM = new THREE.Color(1, 0.7, 0.38);
+const WHITE = new THREE.Color(1, 1, 1);
+const DARK = new THREE.Color(0, 0, 0);
+/** In the order of the pictures in signs.webp. */
+const SHOPS = ['bakery', 'orchard', 'coffee', 'noodles', 'garage', 'tailor', 'lanterns', 'grocery', 'shut', 'clinic'];
+const OPEN = [0, 1, 2, 2, 3, 3, 4, 5, 6, 7, 7, 8, 9];
+const FRONTS = ['jade', 'french', 'caged', 'blossom', 'modern', 'narrow', 'glassy', 'sheeted'];
+const AWNINGS = ['blind', 'canopy', 'tarp', 'blind'];
+const GROUND_H = 3.27;
+const SHOP_H = 4.1;
 const FLOOR_H = 3.4;
+const ROOM = 3.75;
+const CORNER = 3.85;
 const EDGE = HALF_BLOCK - 0.7;
+const TREES = EDGE - 0.35;
+const SIGN_W = 683 / 2048;
+const SIGN_H = 153 / 2048;
 
-type Cell = [number, number, number, number];
+/** Where a named picture sits in signs.webp: wide boards on top, tall ones along the bottom. */
+const board = (kind: number, k: number) => [((kind * 3 + k) % 3) * SIGN_W, 1 - (kind + 1) * SIGN_H, SIGN_W - 0.001, SIGN_H - 0.001];
+const blade = (k: number) => [k / 16, 0, 1 / 16, 0.25];
 
-function cellOf(cols: number, rows: number, i: number, flip = false): Cell {
-  const pad = 0.0015;
-  const u = (i % cols) / cols + pad;
-  const v = 1 - (Math.floor(i / cols) + 1) / rows + pad;
-  const w = 1 / cols - pad * 2;
-  return flip ? [u + w, v, -w, 1 / rows - pad * 2] : [u, v, w, 1 / rows - pad * 2];
-}
-
-/** Collects instanced panels that each show one cell of a painted atlas. */
-class Panels {
-  private boxes = new Boxes();
-  private cells: number[] = [];
-  private tones: number[] = [];
-
-  add(x: number, y: number, z: number, w: number, h: number, yaw: number, cell: Cell, tone: number, tint = 0xffffff) {
-    this.boxes.add(x, y, z, w, h, 1, tint, yaw);
-    this.cells.push(...cell);
-    this.tones.push(tone);
-  }
-
-  build(scene: THREE.Scene, material: THREE.Material, geometry: THREE.BufferGeometry = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), shadow = false) {
-    return this.boxes.build(scene, shadow, material, geometry, { cell: { data: this.cells, size: 4 }, tone: { data: this.tones, size: 1 } });
-  }
-}
-
-function facade(map: THREE.Texture, kind: 'shop' | 'floor' | 'sign' | 'neon') {
-  const m = toon({ side: kind === 'neon' ? THREE.DoubleSide : THREE.FrontSide });
-  const c: any = cellColor(map);
-  const tone: any = attribute('tone', 'float');
-  m.colorNode = c.rgb.mul(strokes(false, 0.16, kind === 'floor' ? 0.2 : 0.08));
-  if (kind === 'shop') m.emissiveNode = c.rgb.mul(mix(float(0.26), tone.mul(0.55).add(0.35), mood.night));
-  else if (kind === 'sign') m.emissiveNode = c.rgb.mul(mix(float(0.1), tone.mul(0.8), mood.night));
-  else if (kind === 'neon') m.emissiveNode = c.rgb.mul(mix(float(0.12), float(1.35), mood.night));
-  else {
-    const pane = float(1).sub(smoothstep(0.012, 0.05, luminance(c.rgb)));
-    m.emissiveNode = vec3(1, 0.58, 0.2).mul(pane).mul(step(0.45, tone)).mul(mood.night).mul(0.9);
-  }
-  return m;
-}
-
-function lettering(rows: { text: string; back: string; front: string }[], cols: number, w: number, h: number, stacked: boolean) {
-  const cv = document.createElement('canvas');
-  const lines = Math.ceil(rows.length / cols);
-  cv.width = cols * w;
-  cv.height = lines * h;
-  const g = cv.getContext('2d')!;
-  rows.forEach((r, i) => {
-    const x = (i % cols) * w;
-    const y = Math.floor(i / cols) * h;
-    g.fillStyle = r.back;
-    g.fillRect(x, y, w, h);
-    g.strokeStyle = r.front;
-    g.lineWidth = 5;
-    g.strokeRect(x + 9, y + 9, w - 18, h - 18);
-    g.fillStyle = r.front;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    if (stacked) {
-      const letters = [...r.text.replace(' ', '')];
-      const step = Math.min((h - 50) / letters.length, w * 0.9);
-      g.font = `${step * 0.86}px Bungee`;
-      letters.forEach((ch, k) => g.fillText(ch, x + w / 2, y + h / 2 + (k - (letters.length - 1) / 2) * step + step * 0.06));
-    } else {
-      let size = h * 0.56;
-      g.font = `${size}px Bungee`;
-      size *= Math.min(1, (w - 60) / g.measureText(r.text).width);
-      g.font = `${size}px Bungee`;
-      g.fillText(r.text, x + w / 2, y + h / 2 + size * 0.05);
-    }
-  });
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
-
-const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
-
-function awningGeometry() {
-  const pos: number[] = [];
-  const uvs: number[] = [];
-  const put = (x: number, y: number, z: number) => {
-    pos.push(x - 0.5, y, z);
-    uvs.push(x, 0);
-  };
-  const quad = (a: number[], b: number[], c: number[], d: number[]) => [a, b, c, a, c, d].forEach(([x, y, z]) => put(x, y, z));
-  const steps = 24;
-  for (let i = 0; i < steps; i++) {
-    const a = i / steps;
-    const b = (i + 1) / steps;
-    quad([a, -0.55, 1.55], [b, -0.55, 1.55], [b, 0, 0], [a, 0, 0]);
-    const drop = (t: number) => -0.55 - 0.16 - Math.abs(Math.sin(t * Math.PI * 8)) * 0.17;
-    quad([a, drop(a), 1.58], [b, drop(b), 1.58], [b, -0.55, 1.55], [a, -0.55, 1.55]);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  g.computeVertexNormals();
-  return g;
-}
-
-function awningMaterial() {
-  const m = toon({ side: THREE.DoubleSide });
-  const dye: any = attribute('cell', 'vec4');
-  const stripe = step(0.5, fract(uv().x.mul(dye.w)));
-  m.colorNode = mix(dye.xyz, vec3(1, 0.88, 0.66), stripe).mul(strokes(false, 0.3, 0.2));
-  return m;
-}
-
-function treeGeometry(rng: () => number, dark: number, mid: number, light: number, blossom: boolean) {
-  const bark = 0x8a5c4c;
-  const parts: Part[] = [cyl(0.24, 2.6, bark, 0, 1.3, 0, 0, 0.03, 0.17), cyl(0.36, 0.5, bark, 0, 0.2, 0, 0, 0, 0.2)];
-  for (const [a, lean] of [[0.4, 0.55], [2.5, 0.6], [4.6, 0.5]]) {
-    const len = 2.6;
-    const g = new THREE.CylinderGeometry(0.07, 0.15, len, 7).translate(0, len / 2, 0).rotateZ(lean).rotateY(a);
-    parts.push({ g, c: bark, x: 0, y: 2.4, z: 0 });
-  }
-  const clump = (r: number, c: number, x: number, y: number, z: number) => parts.push({ g: new THREE.SphereGeometry(r, 9, 6).scale(1, 0.62, 1), c, x, y, z });
-  const ring = blossom ? 7 : 6;
-  for (let i = 0; i < ring; i++) {
-    const a = (i / ring) * Math.PI * 2 + rng() * 0.5;
-    const d = 1.75 + rng() * 0.6;
-    clump(1.15 + rng() * 0.35, dark, Math.cos(a) * d, 4.7 + rng() * 0.4, Math.sin(a) * d);
-    clump(0.85 + rng() * 0.4, mid, Math.cos(a + 0.4) * d * 0.95, 5.3 + rng() * 0.4, Math.sin(a + 0.4) * d * 0.95);
-  }
-  clump(1.9, mid, 0, 5.6, 0);
-  for (let i = 0; i < 5; i++) {
-    const a = rng() * Math.PI * 2;
-    clump(0.6 + rng() * 0.4, light, Math.cos(a) * 1.2, 6.2 + rng() * 0.35, Math.sin(a) * 1.2);
-  }
-  return model(parts);
-}
-
-function cartGeometry() {
-  const parts: Part[] = [
-    bx(1.7, 0.75, 1, 0x1f8f74, 0, 0.85, 0),
-    bx(1.8, 0.08, 1.1, 0xfff1d6, 0, 1.26, 0),
-    bx(1.5, 0.5, 0.7, 0x9fd6d2, 0, 1.55, 0),
-    bx(1.6, 0.07, 0.8, 0xc8202f, 0, 1.83, 0),
-    cyl(0.2, 0.34, 0xb8bec4, -0.45, 1.45, 0.1),
-    ...[-0.4, -0.1, 0.2, 0.5].map((x, i) => sph(0.13, [0xf0a11e, 0xc8202f, 0x7fb04a, 0xf0a11e][i], x, 1.4, 0.38)),
-    cyl(0.035, 2.4, 0x5a4636, 0.75, 1.9, -0.4),
-  ];
-  for (const x of [-0.62, 0.62]) for (const z of [-0.45, 0.45]) parts.push(cyl(0.26, 0.09, 0x2a2430, x, 0.28, z, Math.PI / 2, 0), cyl(0.1, 0.11, 0xfff1d6, x, 0.28, z, Math.PI / 2, 0));
-  const wedges = 10;
-  for (let i = 0; i < wedges; i++) {
-    const g = new THREE.ConeGeometry(1.65, 0.6, 2, 1, true, (i / wedges) * Math.PI * 2, (Math.PI * 2) / wedges);
-    parts.push({ g, c: i % 2 ? 0xfff1d6 : 0xc8202f, x: 0.2, y: 3.15, z: 0 });
-  }
-  for (const [x, z, c] of [[-1.5, 1.1, 0xc8202f], [-0.7, 1.5, 0x1c4fa1], [0.3, 1.4, 0xc8202f], [1.4, 1.1, 0x1f8f74]] as const) parts.push(cyl(0.24, 0.42, c, x, 0.21, z, 0, 0, 0.17));
-  return model(parts);
-}
-
-function tankGeometry() {
-  return model([
-    ...[-0.35, 0.35].flatMap((x) => [-0.35, 0.35].map((z) => bx(0.08, 0.6, 0.08, 0x5a5560, x, 0.3, z))),
-    cyl(0.62, 1.1, 0xc9d2d8, 0, 1.15, 0),
-    cyl(0.64, 0.08, 0x8f9aa3, 0, 1.4, 0),
-    { g: new THREE.SphereGeometry(0.62, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.45, 1), c: 0xc9d2d8, x: 0, y: 1.7, z: 0 },
-  ]);
-}
-
-function plantsGeometry(rng: () => number) {
-  const parts: Part[] = [];
-  for (let i = 0; i < 5; i++) {
-    const x = -1 + i * 0.5;
-    parts.push(cyl(0.16, 0.3, [0xc8202f, 0xb5653a, 0x1c4fa1][i % 3], x, 0.15, 0, 0, 0, 0.2));
-    parts.push({ g: new THREE.SphereGeometry(0.26 + rng() * 0.14, 6, 4).scale(1, 1.25, 1), c: [0x2f7f4f, 0x4f9a4a, 0x1f6f5a][i % 3], x, y: 0.55, z: 0 });
-  }
-  return model(parts);
-}
-
-const lanternGeometry = () =>
-  mergeGeometries([
-    new THREE.SphereGeometry(0.5, 9, 6).scale(1, 0.82, 1),
-    new THREE.CylinderGeometry(0.2, 0.2, 0.12, 6).translate(0, 0.44, 0),
-    new THREE.CylinderGeometry(0.2, 0.2, 0.12, 6).translate(0, -0.44, 0),
-    new THREE.CylinderGeometry(0.03, 0.06, 0.42, 4).translate(0, -0.7, 0),
-  ]);
-
-function asphalt() {
-  const m = toon();
+/** A road that has been used for years: tyre lanes, tar over old cuts, cracks, oil, and dirt along the kerb. */
+function asphalt(photo: Surface, dirt: Surface) {
+  const m = solid();
   const p: any = positionWorld;
-  const noise: any = mx_noise_float(p.mul(vec3(0.09, 1, 0.09)));
-  const patch: any = step(0.32, mx_noise_float(p.mul(vec3(0.05, 1, 0.05)).add(40)));
-  const grit = hash(floor(p.x.mul(14)).add(floor(p.z.mul(14)).mul(997))).sub(0.5).mul(0.1);
-  const base = mix(vec3(0.115, 0.1, 0.135), vec3(0.085, 0.072, 0.105), patch).mul(noise.mul(0.22).add(1)).mul(grit.add(1)).mul(strokes(false, 0.06, 0.4));
-  const pool = smoothstep(0.08, 0.16, noise).mul(mood.wet);
-  const shine = mix(mood.horizon.mul(0.75), vec3(0.5, 0.16, 0.3), mood.night.mul(0.55));
-  m.colorNode = mix(base.mul(mix(float(1), float(0.62), mood.wet)), shine, pool.mul(0.62));
-  m.emissiveNode = shine.mul(pool).mul(mood.night).mul(0.22);
+  const near = lay(photo, 3.2, 1.2);
+  const grain = near.tone.mul(0.62).add(lay(photo, 11.3).tone.mul(0.2)).add(lay(dirt, 17).tone.mul(0.18));
+  const at: any = onStreet();
+  const flat2 = vec3(p.x, 0, p.z);
+  const broad: any = mx_noise_float(flat2.mul(0.07));
+  const mid: any = mx_noise_float(flat2.mul(0.43));
+  const fine: any = mx_noise_float(flat2.mul(3.1));
+  const lane: any = abs(abs(at.x).sub(3.1)).sub(1.5);
+  const worn = smoothstep(0.7, -0.5, lane.add(mid.mul(0.8)));
+  const lot: any = floor(at.y.div(12));
+  const dice = (k: number): any => mx_cell_noise_float(vec3(lot, at.z, k));
+  const across: any = abs(at.x.sub(dice(3.5).mul(8).sub(4))).sub(dice(5.5).mul(1.3).add(0.3));
+  const long: any = abs(at.y.sub(lot.mul(12)).sub(6)).sub(dice(9.5).mul(4.2).add(0.7));
+  const rim: any = across.max(long).add(fine.mul(0.03));
+  const has = step(0.52, dice(11.5));
+  const cut = smoothstep(0.02, -0.02, rim).mul(has);
+  const seam = smoothstep(0.07, 0.02, abs(rim)).mul(has);
+  const bend: any = mx_noise_float(flat2.mul(1.4).add(9));
+  const web: any = mx_worley_noise_vec2(vec3(p.x.add(bend.mul(0.5)).add(fine.mul(0.1)), 0, p.z.add(mid.mul(0.9)).add(bend.mul(0.35))).mul(0.55));
+  const crack = smoothstep(0.022, 0.004, web.y.sub(web.x)).mul(smoothstep(0.12, 0.4, broad.add(mid.mul(0.55)).add(bend.mul(0.3)))).mul(cut.oneMinus());
+  const oil = smoothstep(0.35, 0.62, mid.add(fine.mul(0.25))).mul(worn).mul(0.35);
+  const gutter = smoothstep(4.9, 5.9, abs(at.x).add(mid.mul(0.5))).mul(smoothstep(-0.5, 0.5, fine.add(mid)).mul(0.5).add(0.5));
+  const base = mix(vec3(0.112, 0.107, 0.1), vec3(0.082, 0.079, 0.075), worn).mul(broad.mul(0.3).add(1)).mul(mid.mul(0.16).add(1));
+  const mended = mix(base, mix(vec3(0.052, 0.051, 0.05), vec3(0.108, 0.103, 0.095), step(0.7, dice(13.5))), cut.mul(0.85));
+  const dusty = mix(mended, vec3(0.17, 0.142, 0.108), gutter.mul(0.55));
+  const dark = seam.mul(0.5).max(crack.mul(0.6)).max(oil);
+  const pool = smoothstep(-0.02, 0.2, broad.add(gutter.mul(0.3))).mul(mood.wet);
+  m.colorNode = dusty.mul(grain.mul(0.85).add(0.15)).mul(dark.oneMinus()).mul(mix(float(1), float(0.45), mood.wet));
+  m.normalNode = (mix as any)(near.normal, (cameraViewMatrix as any).transformDirection(vec3(ripples.x, 1, ripples.y).normalize()), pool.mul(0.94)).normalize();
+  const shine = mirrored(mood.wet.mul(0.3).add(pool.mul(0.9)).min(1));
+  m.emissiveNode = (m.colorNode as any).mul(lamplight).add(shine.light);
+  m.aoNode = shine.open;
+  m.roughnessNode = mix(mix(float(0.8).sub(worn.mul(0.12)).sub(seam.mul(0.14)).sub(oil.mul(0.7)), float(0.4), mood.wet), float(0.05), pool);
   return m;
 }
 
-function paving() {
-  const m = toon();
+function paving(photo: Surface) {
+  const m = solid();
+  const { tone, normal } = lay(photo, 2.4, 1.2);
   const p: any = positionWorld;
-  const cell: any = p.xz.div(1.15);
-  const f: any = fract(cell);
-  const grout = step(0.045, f.x).mul(step(0.045, f.y));
-  const id: any = hash(floor(cell.x).add(500).add(floor(cell.y).add(500).mul(1013)));
-  const tile = mix(vec3(0.72, 0.42, 0.29), vec3(0.8, 0.56, 0.38), id).mul(mix(float(1), float(0.86), step(0.86, id)));
-  const flat = mix(vec3(0.3, 0.17, 0.16), tile, grout);
-  m.colorNode = mix(vec3(0.5, 0.42, 0.36), flat, step(0.6, abs(normalWorldGeometry.y))).mul(strokes(false, 0.2, 0.22)).mul(mix(float(1), float(0.72), mood.wet));
+  const worn = mx_noise_float(p.mul(vec3(0.35, 1, 0.35))).mul(0.14).add(0.95);
+  m.colorNode = vec3(0.34, 0.27, 0.215).mul(tone).mul(worn).mul(mix(float(1), float(0.55), mood.wet));
+  m.normalNode = normal;
+  const shine = mirrored(mood.wet.mul(0.22));
+  m.emissiveNode = (m.colorNode as any).mul(lamplight).add(shine.light);
+  m.aoNode = shine.open;
+  m.roughnessNode = mix(float(0.85), float(0.32), mood.wet);
   return m;
 }
 
-function kerbs() {
-  const m = toon();
+function kerbs(photo: Surface) {
+  const m = solid({ roughness: 0.9 });
   const p: any = positionWorld;
-  m.colorNode = mix(vec3(0.58, 0.02, 0.035), vec3(1, 0.87, 0.67), step(0.5, fract(p.x.add(p.z).mul(0.36)))).mul(strokes(false, 0.3, 0.26));
+  const { tone, normal } = lay(photo, 1.6);
+  const grime = smoothstep(0.2, 0.02, p.y).mul(0.5).add(mx_noise_float(p.mul(1.7)).mul(0.25));
+  m.colorNode = vec3(0.36, 0.345, 0.315).mul(tone).mul(grime.oneMinus()).mul(mix(float(1), float(0.55), mood.wet));
+  m.normalNode = normal;
+  m.emissiveNode = (m.colorNode as any).mul(lamplight);
+  return m;
+}
+
+/** Road paint, worn through by tyres. */
+function roadPaint(photo: Surface) {
+  const m = solid({ roughness: 0.7 });
+  const p: any = positionWorld;
+  const { tone } = lay(photo, 2.1);
+  const left = tone.mul(0.5).add(mx_noise_float(p.mul(1.3)).mul(0.28)).add(mx_noise_float(p.mul(6)).mul(0.12));
+  m.colorNode = vec4(vec3(0.6, 0.585, 0.55).mul(tone.mul(0.5).add(0.5)).mul(mix(float(1), float(0.6), mood.wet)), smoothstep(0.24, 0.36, left));
+  m.alphaTest = 0.5;
+  m.emissiveNode = (m.colorNode as any).rgb.mul(lamplight);
+  return m;
+}
+
+/** Painted plaster on the street side and bare cement on the others, stained by years of rain. */
+function walls(photo: Surface, dirt: Surface, allPainted = false) {
+  const m = solid({ roughness: 0.92 });
+  const p: any = positionWorld;
+  const { tone, normal } = lay(photo, 3.4, 0.8);
+  const stain = lay(dirt, 7).tone;
+  const paint: any = attribute('dye', 'vec3');
+  const drips: any = mx_noise_float(p.mul(vec3(2.4, 0.16, 2.4))).mul(0.6).add(mx_noise_float(p.mul(vec3(7, 0.4, 7))).mul(0.4));
+  const faded: any = mx_noise_float(p.mul(vec3(0.5, 0.3, 0.5)));
+  const splash = smoothstep(1.3, 0.2, p.y.add(drips.mul(0.5))).mul(0.45);
+  const front = allPainted ? float(1) : step(0.5, normalGeometry.z);
+  const bare = smoothstep(0.42, 0.54, faded.add(drips.mul(0.35))).mul(0.75);
+  const cement = vec3(0.36, 0.34, 0.31);
+  const coat = mix(cement, paint.mul(faded.mul(0.14).add(0.95)), front.mul(bare.oneMinus()));
+  m.colorNode = mix(coat.mul(drips.mul(0.3).add(0.92).min(1.02)).mul(tone.mul(0.45).add(0.55)).mul(stain.mul(0.45).add(0.55).min(1.08)), vec3(0.13, 0.115, 0.095), splash);
+  m.normalNode = normal;
+  m.emissiveNode = (m.colorNode as any).mul(lamplight);
   return m;
 }
 
 /** Builds every street, shophouse and prop, and returns the switches the levels use. */
 export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: boolean) {
-  const [shopMap, floorMap] = await Promise.all([paint('shops.webp'), paint('floors.webp'), document.fonts.load('40px Bungee', 'HONK'), document.fonts.load('40px Bungee', 'PHỞ ĐÁ')]);
+  const [parts, sheet, bump, pictures, tar, slab, wall, dirt] = await Promise.all([
+    streetParts(), paint('street.webp'), relief('street_n.webp'), paint('signs.webp'), ...['asphalt', 'paving', 'plaster', 'stain'].map(surface),
+  ] as const);
+  sheet.flipY = false;
   const rng = makeRng(7);
   const pick = <T,>(a: T[]) => a[Math.floor(rng() * a.length)];
+  const spots: Spot[] = [];
 
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), asphalt());
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), asphalt(tar, dirt));
   ground.receiveShadow = true;
   scene.add(ground);
 
   const walks = new Boxes();
   const kerb = new Boxes();
-  const houses = new Boxes();
-  const trim = new Boxes();
   const lines = new Boxes();
-  const roofs = new Boxes();
-  const tanks = new Boxes();
-  const plants = new Boxes();
-  const shops = new Panels();
-  const floors = new Panels();
-  const signs = new Panels();
-  const blades = new Panels();
-  const awnings = new Panels();
-  const tint = new THREE.Color();
-  const dye = new THREE.Color();
+  const houses = new Painted();
+  const trim = new Painted();
+  const signs = new Boxes();
+  const cells: number[] = [];
+  const glows: number[] = [];
+  const sign = (x: number, y: number, z: number, w: number, h: number, thick: number, yaw: number, cell: number[], glow: number) => {
+    signs.add(x, y, z, w, h, thick, 0xffffff, yaw);
+    cells.push(...cell);
+    glows.push(glow);
+  };
 
-  for (let i = 0; i <= GRID; i++) {
-    const a = nodePos(i, 0);
-    for (let k = 0; k < GRID; k++) {
-      for (let s = ROAD / 2 + 2; s < CELL - ROAD / 2 - 2; s += 5) {
-        const along = ORIGIN + k * CELL + s;
-        lines.add(a.x, 0.01, along, 0.2, 0.02, 2.2, 0xffe3ad);
-        lines.add(along, 0.01, a.x, 2.2, 0.02, 0.2, 0xffe3ad);
+  markRoads(lines);
+  for (let bi = -1; bi <= GRID; bi++) {
+    for (let bj = -1; bj <= GRID; bj++) {
+      const c = blockCenter(bi, bj);
+      walks.add(c.x, 0, c.z, HALF_BLOCK * 2 - 0.3, KERB, HALF_BLOCK * 2 - 0.3, 0xffffff);
+      houses.add(c.x, 0, c.z, LOT * 2 - 12, 5, LOT * 2 - 12, 0, PAINTS[8]);
+      for (const [nx, nz] of SIDES) {
+        const yaw = Math.atan2(nx, nz);
+        const at = (n: number, t: number) => [c.x + nx * n - nz * t, c.z + nz * n + nx * t] as const;
+        kerb.add(...flat(at(HALF_BLOCK - 0.15, 0), 0), HALF_BLOCK * 2, 0.25, 0.34, 0xffffff, yaw);
+        let s = -LOT;
+        while (s < LOT - CORNER - 1) {
+          const left = LOT - CORNER - s;
+          let w = 3.85 + rng() * 0.9;
+          if (left - w < 3.7) w = left > 5.2 ? left / 2 : left;
+          const corner = s === -LOT;
+          const mid = s + w / 2;
+          s += w;
+          const wide = w / 4;
+          const face = corner ? LOT : LOT - rng() * 0.28;
+          const depth = corner ? CORNER : 7 + rng() * 5;
+          const levels = 1 + Math.floor(rng() * 3.2) + (rng() < 0.12 ? 2 : 0);
+          const top = KERB + SHOP_H + levels * FLOOR_H;
+          const coat = pick(PAINTS).clone().multiplyScalar(0.86 + rng() * 0.18);
+          const [x, z] = at(face, mid);
+          const spot: Spot = { x: x + nx * 0.6, z: z + nz * 0.6, copies: [] };
+          spots.push(spot);
+          const put = (kind: string, y: number, dye = WHITE, lamp = DARK, across = wide) =>
+            spot.copies.push({ kind, data: [x, y, z, yaw, across, 1, 1, ...dye, ...lamp] });
+          const block = (into: Painted, n: number, t: number, y: number, sx: number, sy: number, sz: number) => into.add(...flat(at(n, t), y), sx, sy, sz, yaw, coat);
+
+          block(houses, face - depth / 2, mid, KERB + GROUND_H, w - 0.008, top - KERB - GROUND_H, depth);
+          for (const side of [-1, 1]) block(houses, face - ROOM / 2, mid + side * 1.968 * wide, 0, 0.06 * wide, KERB + GROUND_H, ROOM);
+          block(houses, (2 * face - ROOM - depth) / 2, mid, 0, w - 0.008, KERB + GROUND_H, depth - ROOM);
+
+          const kind = pick(OPEN);
+          const shut = SHOPS[kind] === 'shut';
+          put(SHOPS[kind], KERB, pick(SHUTTERS), shut ? DARK : pick(BULBS));
+          const blinds = pick(SHUTTERS);
+          const front = pick(FRONTS);
+          const lit = () => (rng() < 0.55 ? pick(BULBS).clone().multiplyScalar(-0.35 - rng() * 0.65) : DARK);
+          for (let f = 0; f < levels; f++) put(front, KERB + SHOP_H + f * FLOOR_H, blinds, lit());
+          if (rng() < 0.72) put(pick(AWNINGS), KERB, pick(CLOTHS));
+          if (rng() < 0.14) put('flag', KERB + 2.1, WHITE, DARK, 1);
+          if (rng() < 0.93) sign(...flat(at(face + 0.1, mid), KERB + 3.14), w * 0.95, 0.84, 0.16, yaw, board(kind, Math.floor(rng() * 3)), shut ? 0 : 0.35 + rng() * 0.65);
+          if (rng() < 0.36) {
+            const y = KERB + SHOP_H + 0.7 + rng() * 0.9;
+            const t = mid + (rng() < 0.5 ? -1 : 1) * w * 0.44;
+            sign(...flat(at(face + 0.62, t), y), 0.66, 2.64, 0.13, yaw + Math.PI / 2, blade(Math.floor(rng() * 16)), 1);
+            for (const up of [0.4, 2.2]) block(trim, face + 0.15, t, y + up, 0.04, 0.04, 0.3);
+          }
+          if (rng() < 0.6) for (let f = 0; f <= levels; f++) block(trim, face + 0.03, mid, KERB + SHOP_H + f * FLOOR_H - 0.12, w - 0.01, 0.1, 0.12);
+          block(trim, face - 0.08, mid, top, w - 0.01, 0.8, 0.16);
+          block(trim, face - 0.04, mid, top + 0.8, w, 0.07, 0.3);
+          const roof = rng();
+          if (roof < 0.24) spot.copies.push({ kind: 'tank', data: [...flat(at(face - 1.3, mid + rng() - 0.5), top), yaw + (rng() < 0.5 ? Math.PI / 2 : 0), 1, 1, 1, 1, 1, 1, 0, 0, 0] });
+          else if (roof < 0.42) spot.copies.push({ kind: 'shed', data: [...flat(at(face - 0.5, mid), top), yaw, wide, 1, 1, ...pick(CLOTHS), 0, 0, 0] });
+          else if (roof < 0.68) spot.copies.push({ kind: 'garden', data: [...flat(at(face - 0.55, mid), top), yaw, wide, 1, 1, 1, 1, 1, 0, 0, 0] });
+
+          if (!corner) continue;
+          const [gx, gz] = at(LOT - CORNER / 2, -LOT);
+          const gable: Spot = { x: gx + nz * 0.6, z: gz - nx * 0.6, copies: [] };
+          spots.push(gable);
+          const turned = Math.atan2(nz, -nx);
+          for (let f = 0; f < levels; f++) gable.copies.push({ kind: front, data: [gx, KERB + SHOP_H + f * FLOOR_H, gz, turned, CORNER / 4, 1, 1, ...blinds, ...lit()] });
+          houses.add(gx + nz * 0.01, 0, gz - nx * 0.01, CORNER, top, 0.03, turned, coat);
+          if (rng() < 0.6) sign(gx + nz * 0.07, KERB + 2 + rng(), gz - nx * 0.07, 3.1, 0.68, 0.07, turned, board(kind, Math.floor(rng() * 3)), 0.6);
+        }
       }
     }
   }
+
+  const passers = dress(spots, rng, coarse);
+  assets.parked.forEach(({ near, far }, i) => Object.assign(parts, { [`bike${i}_near`]: near, [`bike${i}_far`]: far }));
+  walks.build(scene, false, paving(slab));
+  kerb.build(scene, true, kerbs(dirt));
+  lines.build(scene, false, roadPaint(tar));
+  houses.build(scene, walls(wall, dirt));
+  trim.build(scene, walls(wall, dirt, true));
+  signs.build(scene, true, boardMaterial(pictures), new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), { cell: { data: cells, size: 4 }, glow: { data: glows, size: 1 } });
+  const shade = (kind: string, level: string) => (level === 'near' ? !SHOPS.includes(kind) : /^(tree|pole|cart|blind|canopy|tarp|bike)/.test(kind));
+  const wire = streetMaterial(sheet, bump, 'wire');
+  const own = { bike0: assets.asleep, bike1: assets.asleep, cables: wire, drops: wire };
+  const scenery = new Scenery(scene, { parts, solid: streetMaterial(sheet, bump), leaf: streetMaterial(sheet, bump, 'leaf'), own, shade }, spots, coarse ? 28 : 54);
+  const chunks = scene.children.filter((o) => o instanceof THREE.Group).flatMap((g) => g.children.filter((m) => m instanceof THREE.InstancedMesh));
+  return {
+    crowd: new Crowd(scene, passers, assets, coarse),
+    setFestival: (on: boolean) => (scenery.festival = on),
+    look: (camera: THREE.PerspectiveCamera, reach: number) => {
+      scenery.update(camera, reach);
+      for (const c of chunks) c.visible = c.boundingSphere!.distanceToPoint(camera.position) < reach;
+    },
+  };
+}
+
+const flat = ([x, z]: readonly [number, number], y: number) => [x, y, z] as const;
+
+/** Boxes that each carry the paint of their house. */
+class Painted {
+  private boxes = new Boxes();
+  private dye: number[] = [];
+
+  add(x: number, y: number, z: number, sx: number, sy: number, sz: number, yaw: number, paint: THREE.Color) {
+    this.boxes.add(x, y, z, sx, sy, sz, 0xffffff, yaw);
+    this.dye.push(...paint);
+  }
+
+  build(scene: THREE.Scene, material: THREE.Material) {
+    this.boxes.build(scene, true, material, undefined, { dye: { data: this.dye, size: 3 } });
+  }
+}
+
+/** Lane dashes and zebra crossings. */
+function markRoads(lines: Boxes) {
   for (let i = 0; i <= GRID; i++) {
+    const a = nodePos(i, 0);
+    for (let k = 0; k < GRID; k++) {
+      for (let s = ROAD / 2 + 4.6; s < CELL - ROAD / 2 - 3; s += 4.6) {
+        const along = ORIGIN + k * CELL + s;
+        lines.add(a.x, 0.004, along, 0.14, 0.008, 2, 0xffffff);
+        lines.add(along, 0.004, a.x, 2, 0.008, 0.14, 0xffffff);
+      }
+    }
     for (let j = 0; j <= GRID; j++) {
       const n = nodePos(i, j);
       for (const [dx, dz] of SIDES) {
         if (i + dx < 0 || j + dz < 0 || i + dx > GRID || j + dz > GRID) continue;
         const cx = n.x + dx * (ROAD / 2 + 1.6);
         const cz = n.z + dz * (ROAD / 2 + 1.6);
-        for (let s = -ROAD / 2 + 0.8; s < ROAD / 2; s += 1.3) {
-          if (dx !== 0) lines.add(cx, 0.012, cz + s, 2.6, 0.02, 0.62, 0xfff1d6);
-          else lines.add(cx + s, 0.012, cz, 0.62, 0.02, 2.6, 0xfff1d6);
+        for (let s = -ROAD / 2 + 0.9; s < ROAD / 2 - 0.5; s += 1) {
+          if (dx !== 0) lines.add(cx, 0.004, cz + s, 2.6, 0.008, 0.45, 0xffffff);
+          else lines.add(cx + s, 0.004, cz, 0.45, 0.008, 2.6, 0xffffff);
         }
       }
     }
   }
+}
 
-  let shopCount = 0;
+/** Puts poles, cables, trees, carts, seats and parked bikes on the pavements, and says where people walk. */
+function dress(spots: Spot[], rng: () => number, coarse: boolean) {
+  const pick = <T,>(a: T[]) => a[Math.floor(rng() * a.length)];
+  const passers: Passer[] = [];
   for (let bi = -1; bi <= GRID; bi++) {
     for (let bj = -1; bj <= GRID; bj++) {
       const c = blockCenter(bi, bj);
-      walks.add(c.x, 0, c.z, HALF_BLOCK * 2 - 0.3, 0.22, HALF_BLOCK * 2 - 0.3, 0xffffff);
-      houses.add(c.x, 0, c.z, LOT * 2 - 12, 5, LOT * 2 - 12, 0x8d6a72);
-      for (const [nx, nz] of SIDES) {
-        const tx = -nz;
-        const tz = nx;
-        const yaw = Math.atan2(nx, nz);
-        const at = (d: number, t: number) => [c.x + nx * d + tx * t, c.z + nz * d + tz * t] as const;
-        const size = (n: number, t: number): [number, number] => (nx !== 0 ? [n, t] : [t, n]);
-        const [kx, kz] = at(HALF_BLOCK - 0.15, 0);
-        const [ksx, ksz] = size(0.34, HALF_BLOCK * 2);
-        kerb.add(kx, 0, kz, ksx, 0.27, ksz, 0xffffff);
-        let s = -LOT;
-        while (s < LOT - 2) {
-          let w = 3.7 + rng() * 1.5;
-          if (s + w > LOT - 2) w = LOT - s;
-          const mid = s + w / 2;
-          s += w;
-          const depth = 7 + rng() * 5;
-          const levels = 1 + Math.floor(rng() * 3.2) + (rng() < 0.12 ? 2 : 0);
-          const h = SHOP_H + levels * FLOOR_H + 0.35;
-          const style = Math.floor(rng() * WALLS.length);
-          const shade = 0.88 + rng() * 0.16;
-          tint.setHex(WALLS[style]).multiplyScalar(shade);
-          const wash = new THREE.Color(shade, shade * (0.94 + rng() * 0.08), shade * (0.9 + rng() * 0.14)).getHex();
-          const [hx, hz] = at(LOT - depth / 2, mid);
-          const [hsx, hsz] = size(depth, w - 0.06);
-          houses.add(hx, 0, hz, hsx, h, hsz, tint.getHex());
-
-          const kind = shopCount++ % 3 === 0 ? pick([1, 6, 2]) : Math.floor(rng() * 8);
-          const [px, pz] = at(LOT + 0.03, mid);
-          shops.add(px, 0.2, pz, w - 0.06, SHOP_H - 0.2, yaw, cellOf(4, 2, kind, rng() < 0.5), 0.3 + rng() * 0.7);
-          for (let f = 0; f < levels; f++) {
-            const y = SHOP_H + f * FLOOR_H;
-            floors.add(px, y, pz, w - 0.06, FLOOR_H, yaw, cellOf(3, 2, style, rng() < 0.5), rng(), wash);
-            if (f > 0 && style !== 2 && style !== 4) {
-              const [bx0, bz0] = at(LOT + 0.3, mid);
-              const [bsx, bsz] = size(0.6, (w - 0.06) * (style === 5 ? 0.34 : 0.8));
-              trim.add(bx0, y + FLOOR_H * (style === 5 ? 0.15 : style === 3 ? 0.18 : 0.13), bz0, bsx, 0.13, bsz, 0xffefd0);
-            }
-          }
-          const [lx, lz] = at(LOT + 0.1, mid);
-          const [lsx, lsz] = size(0.28, w - 0.04);
-          trim.add(lx, SHOP_H - 0.08, lz, lsx, 0.16, lsz, 0xffefd0);
-          const [cx, cz] = at(LOT - 0.05, mid);
-          const [csx, csz] = size(0.42, w);
-          trim.add(cx, h - 0.1, cz, csx, 0.5, csz, tint.offsetHSL(0, 0, 0.06).getHex());
-
-          const [sx, sz] = at(LOT + 0.26, mid);
-          const [ssx, ssz] = size(0.2, w * 0.86);
-          trim.add(sx, SHOP_H - 0.12, sz, ssx, 0.92, ssz, 0x2a1430);
-          const [gx, gz] = at(LOT + 0.37, mid);
-          signs.add(gx, SHOP_H - 0.09, gz, w * 0.84, 0.86, yaw, cellOf(2, 8, kind * 2 + (rng() < 0.5 ? 0 : 1)), 0.2 + rng() * 0.8);
-          if (rng() < 0.84) {
-            dye.setHex(pick(AWNINGS));
-            const [ax, az] = at(LOT + 0.12, mid);
-            awnings.add(ax, SHOP_H - 0.2, az, w * 0.96, 1, yaw, [dye.r, dye.g, dye.b, Math.round(w * 1.7)], 0);
-          }
-          if (rng() < 0.3) {
-            const i = Math.floor(rng() * BLADES.length);
-            const [vx, vz] = at(LOT + 0.85, mid + (rng() - 0.5) * w * 0.7);
-            const by = SHOP_H + 0.9 + rng() * 0.6;
-            const [bsx, bsz] = size(0.9, 0.16);
-            trim.add(vx, by - 0.05, vz, bsx + 0.02, 2.7, bsz, 0x2a1430);
-            for (const side of [0.09, -0.09]) blades.add(vx + tx * side, by, vz + tz * side, 0.82, 2.6, Math.atan2(tx * side, tz * side), cellOf(8, 1, i), 1);
-          }
-          const roof = rng();
-          if (roof < 0.2) roofs.add(hx, h, hz, hsx * 0.98, 1.5, hsz * 0.98, pick([0xb5432f, 0xc4573a, 0x9f3a30]));
-          else if (roof < 0.48) tanks.add(hx + rng() - 0.5, h, hz + rng() - 0.5, 1, 1, 1, pick([0xffffff, 0x8fc0dd, 0xffffff]));
-          else if (roof < 0.66) {
-            const [rx, rz] = at(LOT - 0.7, mid);
-            plants.add(rx, h, rz, w / 3.4, 1.2, 1.2, 0xffffff, yaw);
-          }
-        }
-      }
-    }
-  }
-
-  const { festival, passers } = decorate(scene, rng, assets, coarse);
-  walks.build(scene, false, paving());
-  kerb.build(scene, false, kerbs());
-  houses.build(scene, true);
-  trim.build(scene, true);
-  lines.build(scene, false);
-  roofs.build(scene, true, toon(), new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4).translate(0, 0.5, 0));
-  tanks.build(scene, true, vertexMat(), tankGeometry());
-  plants.build(scene, true, vertexMat(), plantsGeometry(rng));
-  shops.build(scene, facade(shopMap, 'shop'));
-  floors.build(scene, facade(floorMap, 'floor'));
-  const names = SHOP_SIGNS.flat().map((text, i) => ({ text, back: SIGN_PAINT[(i * 5) % 6][0], front: SIGN_PAINT[(i * 5) % 6][1] }));
-  signs.build(scene, facade(lettering(names, 2, 512, 112, false), 'sign'));
-  const neon = BLADES.map((text, i) => ({ text, back: '#241030', front: hex(NEON[i % NEON.length]) }));
-  blades.build(scene, facade(lettering(neon, 8, 160, 512, true), 'neon'));
-  awnings.build(scene, awningMaterial(), awningGeometry(), true);
-  const chunks = scene.children.filter((o) => o instanceof THREE.Group).flatMap((g) => g.children.filter((m) => m instanceof THREE.InstancedMesh));
-  return {
-    crowd: new Crowd(scene, passers, assets, coarse),
-    setFestival: (on: boolean) => festival.forEach((m) => (m.visible = on)),
-    cull: (eye: THREE.Vector3, reach: number) => {
-      for (const c of chunks) c.visible = c.boundingSphere!.distanceToPoint(eye) < reach;
-    },
-  };
-}
-
-function decorate(scene: THREE.Scene, rng: () => number, assets: Assets, coarse: boolean) {
-  const poles = new Boxes();
-  const wires = new Boxes();
-  const lanterns = new Boxes();
-  const garlands = new Boxes();
-  const strings = new Boxes();
-  const carts = new Boxes();
-  const flame = new Boxes();
-  const shade = new Boxes();
-  const parked = new Boxes();
-  const passers: Passer[] = [];
-  const a = new THREE.Vector3();
-  const b = new THREE.Vector3();
-  const p0 = new THREE.Vector3();
-  const p1 = new THREE.Vector3();
-  const point = (out: THREE.Vector3, from: THREE.Vector3, to: THREE.Vector3, k: number, drop: number) => {
-    out.lerpVectors(from, to, k).y -= drop * 4 * k * (1 - k);
-    return out;
-  };
-  const sag = (into: Boxes, from: THREE.Vector3, to: THREE.Vector3, drop: number, thick = 0.05, steps = 5) => {
-    for (let k = 0; k < steps; k++) into.segment(point(p0, from, to, k / steps, drop), point(p1, from, to, (k + 1) / steps, drop), thick, 0x2a1430);
-  };
-
-  for (let bi = 0; bi < GRID; bi++) {
-    for (let bj = 0; bj < GRID; bj++) {
-      const c = blockCenter(bi, bj);
+      const inside = bi >= 0 && bj >= 0 && bi < GRID && bj < GRID;
       const sides = SIDES.map(([nx, nz]): Pavement => ({ center: c.clone(), nx, nz, things: [-EDGE, 0, EDGE].map((t) => ({ n: EDGE, t, r: 0.18 })), next: [] }));
       for (const on of sides) {
         const { nx, nz, things } = on;
         const facing = (x: number, z: number) => sides.find((s) => s.nx === x && s.nz === z)!;
         on.next = [facing(-nz, nx), facing(nz, -nx)];
-        const tx = -nz;
-        const tz = nx;
         const yaw = Math.atan2(nx, nz);
-        const at = (n: number, t: number, y: number, out: THREE.Vector3) => out.set(c.x + nx * n + tx * t, y, c.z + nz * n + tz * t);
-        const along = (p: THREE.Vector3) => (p.x - c.x) * tx + (p.z - c.z) * tz;
+        const at = (n: number, t: number) => [c.x + nx * n - nz * t, c.z + nz * n + nx * t] as const;
+        const put = (spot: Spot, kind: string, n: number, t: number, turn = 0, size = 1, dye = WHITE, lamp = DARK, y = KERB) =>
+          spot.copies.push({ kind, data: [...flat(at(n, t), y), yaw + turn, size, size, size, ...dye, ...lamp] });
+        const stand = (n: number, t: number, festive = false) => {
+          const [x, z] = at(n, t);
+          const spot: Spot = { x, z, copies: [], festive };
+          spots.push(spot);
+          return spot;
+        };
+        const free = (n: number, t: number, r: number) => things.every((o) => Math.hypot(o.n - n, o.t - t) > o.r + r);
+        const spare = (n: number, r: number) => {
+          for (let k = 0; k < 12; k++) {
+            const t = (rng() - 0.5) * (LOT * 2 - r * 2 - 1);
+            if (free(n, t, r)) return t;
+          }
+          return null;
+        };
+
         for (const t of [-EDGE, 0]) {
-          at(EDGE, t, 0, a);
-          poles.add(a.x, 0, a.z, 0.28, 7.8, 0.28, 0xb7a79a);
-          poles.add(a.x, 6.1, a.z, 0.62, 0.9, 0.5, 0x6d6470);
-          poles.add(a.x, 7.1, a.z, nx !== 0 ? 0.14 : 1.7, 0.14, nx !== 0 ? 1.7 : 0.14, 0x6d6470);
-          const strands = 3 + Math.floor(rng() * 3);
-          for (let w = 0; w < strands; w++) sag(wires, at(EDGE, t, 6.4 + rng() * 1.1, a), at(EDGE, t + EDGE, 6.4 + rng() * 1.1, b), 0.5 + rng() * 1.1);
-          if (rng() < 0.45) sag(wires, at(EDGE, t, 7, a), at(EDGE + ROAD + 1.4, t + (rng() - 0.5) * 6, 6.7, b), 0.8 + rng());
+          const pole = stand(EDGE, t);
+          put(pole, rng() < 0.22 ? 'polebig' : 'pole', EDGE, t, 0, 1);
+          if (t < 0 || nx + nz > 0) put(pole, 'lamp', EDGE, t, 0, 1, WHITE, SODIUM.clone().multiplyScalar(-3));
+          if (rng() < 0.5) put(pole, 'drops', EDGE, t);
+          put(stand(EDGE, t + EDGE / 2), 'cables', EDGE, t + EDGE / 2);
+          const strings = stand(HALF_BLOCK, t + EDGE / 2, true);
+          for (const along of [2, 12]) put(strings, 'festoon', HALF_BLOCK, t + along + rng(), 0, 1, WHITE, new THREE.Color(-1.2, -1.2, -1.2), 7.4 + rng() * 0.8);
         }
-        for (const t of [-EDGE * 0.52, EDGE * 0.48]) {
-          if (rng() < 0.62) {
-            at(EDGE - 0.35, t + (rng() - 0.5) * 2, 0.2, a);
-            const s = 0.86 + rng() * 0.3;
-            (rng() < 0.42 ? flame : shade).add(a.x, a.y, a.z, s, s, s, 0xffffff, rng() * 6.28);
-            addSolid(a.x, a.z, 0.3);
-            things.push({ n: EDGE - 0.35, t: along(a), r: 0.3 });
-          }
-          at(HALF_BLOCK, t * 1.15, 8.4, a);
-          at(HALF_BLOCK + ROAD, t * 1.15, 8.4, b);
-          sag(strings, a, b, 1.1, 0.04, 8);
-          for (let k = 1; k < 7; k++) {
-            point(p0, a, b, k / 7, 1.1);
-            garlands.add(p0.x, p0.y - 0.36, p0.z, 0.62, 0.62, 0.62, k % 3 === 1 ? 0xffc23a : 0xf02a2a);
-          }
+        for (const middle of [-EDGE / 2, EDGE / 2]) {
+          if (rng() > 0.66) continue;
+          const t = middle + (rng() - 0.5) * 2.4;
+          put(stand(TREES, t), rng() < 0.55 ? 'treeround' : 'treetall', TREES, t, (rng() - 0.5) * 0.5, 0.82 + rng() * 0.3);
+          addSolid(...at(TREES, t), 0.3);
+          things.push({ n: TREES, t, r: 0.3 });
         }
-        for (let t = -LOT + 2; t < LOT - 2; t += 3 + rng() * 4) {
-          if (rng() < 0.3) {
-            at(LOT + 1.75, t, 2.3, a);
-            lanterns.add(a.x, a.y, a.z, 0.6, 0.6, 0.6, rng() < 0.75 ? 0xe8261e : 0xffb52e);
+        if (rng() < 0.4) {
+          const n = LOT + 1.45;
+          const t = spare(n, 1.5);
+          if (t !== null) {
+            put(stand(n, t), rng() < 0.5 ? 'cartbread' : 'cartfruit', n, t, (rng() - 0.5) * 0.3, 1, pick(CLOTHS));
+            addSolid(...at(n, t), 1.1);
+            things.push({ n, t, r: 1.05 });
           }
         }
-        if (rng() < 0.32) {
-          at(LOT + 1.3, (rng() - 0.5) * LOT * 1.4, 0.2, a);
-          carts.add(a.x, a.y, a.z, 1, 1, 1, 0xffffff, yaw);
-          addSolid(a.x, a.z, 1.3);
-          things.push({ n: LOT + 1.3, t: along(a), r: 1.05 });
-        }
-        if (rng() < (coarse ? 0.35 : 0.8)) {
-          const start = (rng() - 0.5) * LOT * 1.5;
-          for (let k = 0; k < 2 + Math.floor(rng() * 2); k++) {
-            at(LOT + 1.2, start + k * 0.85, 0.2, a);
-            things.push({ n: LOT + 1.2, t: start + k * 0.85, r: 0.75 });
-            parked.add(a.x, a.y, a.z, 1, 1, 1, PARKED[Math.floor(rng() * PARKED.length)], yaw + 0.35 + rng() * 0.12);
+        if (rng() < (coarse ? 0.4 : 0.85)) {
+          const n = LOT + 1.4;
+          const count = 2 + Math.floor(rng() * 4);
+          const start = spare(n, count * 0.36);
+          for (let k = 0; start !== null && k < count; k++) {
+            const t = start + (k - (count - 1) / 2) * 0.72;
+            things.push({ n, t, r: 0.7 });
+            const spot = stand(n + rng() * 0.1, t);
+            spot.near = coarse ? 14 : 24;
+            put(spot, rng() < 0.6 ? 'bike0' : 'bike1', n + rng() * 0.1, t, 0.3 + rng() * 0.12, 1, pick(COATS));
           }
         }
-        for (let k = 0; k < (coarse ? 1 : 2); k++) {
-          const n = LOT + 0.6 + rng() * 2;
-          const t = (rng() - 0.5) * LOT * 1.8;
-          const look = Math.floor(rng() * 1000);
-          passers.push({ on, n, t, look, walks: rng() < 0.6, yaw: yaw + (rng() - 0.5) * 3 });
+        for (const [kind, n, r, chance] of [['seats', LOT + 1.45, 1, 0.5], ['pots', LOT + 0.4, 0.5, 0.45], ['junk', EDGE - 0.1, 0.6, 0.4], ['box', EDGE - 0.1, 0.5, 0.22]] as const) {
+          if (rng() > chance) continue;
+          const t = spare(n, r);
+          if (t === null) continue;
+          put(stand(n, t), kind, n, t, 0, 1);
+          things.push({ n, t, r: r * 0.7 });
+        }
+        for (let k = 0; inside && k < (coarse ? 1 : 2); k++) {
+          passers.push({ on, n: LOT + 1.2 + rng() * 1.5, t: (rng() - 0.5) * LOT * 1.8, look: Math.floor(rng() * 1000), walks: rng() < 0.6, yaw: yaw + (rng() - 0.5) * 3 });
         }
       }
     }
   }
-  poles.build(scene, true);
-  wires.build(scene, false);
-  const silk = toon();
-  silk.emissiveNode = vec3(0.12, 0.012, 0.008).add(vec3(0.5, 0.045, 0.012).mul(mood.night));
-  lanterns.build(scene, false, silk, lanternGeometry());
-  carts.build(scene, true, vertexMat(), cartGeometry());
-  flame.build(scene, true, vertexMat(), treeGeometry(rng, 0x3b8a4c, 0xe5402a, 0xff8a3a, true));
-  shade.build(scene, true, vertexMat(), treeGeometry(rng, 0x2c7a52, 0x4f9f4c, 0x9cc654, false));
-  parked.build(scene, true, vertexMat(), assets.parked);
-  const festive = toon();
-  festive.emissiveNode = vec3(0.16, 0.02, 0.01).add(vec3(0.55, 0.06, 0.015).mul(mood.night));
-  return { festival: [garlands.build(scene, false, festive, lanternGeometry()), strings.build(scene, false)], passers };
+  return passers;
 }

@@ -18,7 +18,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
     <title>Honk Saigon: Motorbike Taxi Browser Game</title>
     <meta name="description" content="A browser arcade game about driving a motorbike taxi through rush-hour Saigon. Weave through the scooter swarm and get your rider there before their patience runs out." />
-    <meta name="theme-color" content="#c0262d" />
+    <meta name="theme-color" content="#14100c" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -45,30 +45,14 @@
       @media (scripting: none) {
         #boot { display: none; }
       }
-      #boot { --p: 0; position: fixed; inset: 0; z-index: 100; overflow: hidden; background: linear-gradient(#12697f 0%, #4fb0a5 34%, #ffd98a 66%, #ffb347 74%); transition: transform 0.7s cubic-bezier(0.6, 0, 0.3, 1) 0.35s; }
-      #boot > * { position: absolute; }
-      #boot .far { left: 0; width: 300vw; bottom: 26vh; height: 40vh; background: url(/art/cover/skyline.webp) 0 100% / auto 100% repeat-x; opacity: 0.55; animation: boot-far 40s linear infinite; }
-      #boot .way { left: 0; right: 0; bottom: 0; height: 26vh; overflow: hidden; background: #3a2c45; border-top: 5px solid #2a1430; }
-      #boot .way::before, #boot .way::after { content: ""; position: absolute; left: 0; width: 200vw; }
-      #boot .way::before { top: 0; height: 2.4vh; background: repeating-linear-gradient(90deg, #c8202f 0 7vh, #fff1d6 7vh 14vh); border-bottom: 4px solid #2a1430; animation: boot-kerb 0.5s linear infinite; }
-      #boot .way::after { top: 13vh; height: 1.6vh; background: repeating-linear-gradient(90deg, #ffe3ad 0 9vh, transparent 9vh 20vh); animation: boot-line 0.38s linear infinite; }
-      #boot .bike { left: 50%; bottom: 10vh; height: 44vh; margin-left: -23vh; animation: boot-ride 0.24s ease-in-out infinite alternate; transition: translate 0.75s cubic-bezier(0.6, -0.3, 0.8, 0.6); }
-      #boot .stone { left: calc(100% - var(--p) * (50% - 27vh)); bottom: 21vh; width: 15vh; height: 20vh; margin-left: -10vh; box-sizing: border-box; border: 0.5vh solid #2a1430; border-radius: 7.5vh 7.5vh 0.6vh 0.6vh; background: linear-gradient(#c8202f 0 40%, #fff1d6 40%); color: #2a1430; text-align: center; font: 400 2vh/1.1 "Bungee", Impact, sans-serif; transition: left 0.5s ease-out; }
-      #boot .stone b { display: block; margin: 3vh 0 2vh; color: #fff1d6; font-weight: 400; }
-      #boot .stone span { display: block; font-size: 5vh; line-height: 1; }
-      #boot .note { left: 0; right: 0; top: 13vh; margin: 0; padding: 0 20px; text-align: center; color: #fff1d6; font: 800 max(17px, 2.6vh)/1.4 "Be Vietnam Pro", system-ui, sans-serif; text-shadow: 0 2px 0 #2a1430; }
-      #boot.done { transform: translateY(-101%); }
-      #boot.done .bike { translate: 110vw 0; }
-      @keyframes boot-far { to { transform: translateX(-48.1vh); } }
-      @keyframes boot-kerb { to { transform: translateX(-14vh); } }
-      @keyframes boot-line { to { transform: translateX(-20vh); } }
-      @keyframes boot-ride { from { transform: translateY(0) rotate(-0.6deg); } to { transform: translateY(-0.9vh) rotate(0.5deg); } }
-      @media (max-aspect-ratio: 1/1) { #boot .bike { height: 74vw; margin-left: -39vw; bottom: 12vh; } }
-      @media (prefers-reduced-motion: reduce) { #boot, #boot *, #boot *::before, #boot *::after { animation: none !important; } }
+      #boot { --p: 0; --edge: clamp(18px, 3.1vw, 64px); position: fixed; inset: 0; z-index: 100; background: #14100c; color: #fff7e8; font: 500 clamp(13px, 0.55vw + 0.62vh + 2px, 19px)/1.4 "Be Vietnam Pro", system-ui, sans-serif; transition: opacity 0.9s ease 0.15s; }
+      #boot > * { position: absolute; margin: 0; left: calc(var(--edge) + env(safe-area-inset-left, 0px)); }
+      #boot b { top: calc(var(--edge) * 0.8 + env(safe-area-inset-top, 0px)); font-size: 1.75em; font-weight: 800; line-height: 1.1; letter-spacing: -0.03em; }
+      #boot .note { bottom: calc(var(--edge) * 0.8 + 1.1em + env(safe-area-inset-bottom, 0px)); max-width: 30em; font-weight: 800; }
+      #boot i { bottom: calc(var(--edge) * 0.8 + env(safe-area-inset-bottom, 0px)); width: min(22em, 60vw); height: 3px; border-radius: 3px; background: linear-gradient(90deg, #ffc163 calc(var(--p) * 100%), rgb(255 247 232 / 0.24) 0); }
+      #boot.done { opacity: 0; pointer-events: none; }
     </style>
-    <link rel="preload" as="image" href="/art/cover/side.webp" />
-    <link rel="preload" as="image" href="/art/cover/word.webp" />
-    <link rel="preload" as="font" type="font/woff2" href="/fonts/bungee-latin.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/bevietnam-800.woff2" crossorigin />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -110,21 +94,14 @@
   <body>
     <div id="app"></div>
     <div id="boot">
-      <div class="far"></div>
-      <div class="way"></div>
-      <div class="stone" aria-hidden="true"><b>SÀI GÒN</b><span>12</span>km</div>
-      <img class="bike" src="/art/cover/side.webp" alt="" />
-      <p class="note" role="status">Riding into Saigon</p>
+      <b>Honk Saigon</b>
+      <p class="note" role="status">Loading</p>
+      <i></i>
     </div>
     <script>
       (function () {
         var boot = document.getElementById('boot');
-        var stone = boot.querySelector('.stone span');
         var note = boot.querySelector('.note');
-        var tick = setInterval(function () {
-          if (!boot.isConnected) return clearInterval(tick);
-          stone.textContent = Math.max(0, Math.round(12 * (1 - Number(getComputedStyle(boot).getPropertyValue('--p')))));
-        }, 120);
         function stuck(error) {
           if (!/\/(assets|src)\//.test(error && error.stack)) return;
           if (boot.isConnected && !boot.classList.contains('done')) note.textContent = 'The game could not start. Reload the page, or try the latest Chrome, Edge, Firefox or Safari.';

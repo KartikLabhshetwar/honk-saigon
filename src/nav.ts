@@ -1,100 +1,57 @@
-import * as THREE from 'three/webgpu';
-import type { Bike } from './bike';
-import { glow, ownInk } from './look';
+import { CELL, GRID, ORIGIN } from './city';
 
-const PICKUP = 0xffb020;
-const DROP = 0x35e0a0;
-const AHEAD = 2.6;
-const HEIGHT = 2.75;
-
-export interface NavMark {
+export interface Place {
   x: number;
-  y: number;
-  angle: number;
-  onScreen: boolean;
+  z: number;
 }
 
-function chevron(offset: number) {
-  const s = new THREE.Shape();
-  s.moveTo(0, 0.62 + offset);
-  s.lineTo(0.78, -0.08 + offset);
-  s.lineTo(0.78, -0.46 + offset);
-  s.lineTo(0, 0.24 + offset);
-  s.lineTo(-0.78, -0.46 + offset);
-  s.lineTo(-0.78, -0.08 + offset);
-  s.closePath();
-  return s;
+const line = (i: number) => ORIGIN + i * CELL;
+const nearest = (v: number) => Math.min(GRID, Math.max(0, Math.round((v - ORIGIN) / CELL)));
+const before = (v: number) => Math.min(GRID - 1, Math.max(0, Math.floor((v - ORIGIN) / CELL)));
+export const walk = (a: Place, b: Place) => Math.abs(a.x - b.x) + Math.abs(a.z - b.z);
+
+/** The street under a place: the axis it runs along, the spot on its centre line and the crossings at both ends. */
+function street(p: Place) {
+  const x = line(nearest(p.x));
+  const z = line(nearest(p.z));
+  const along: keyof Place = Math.abs(p.x - x) <= Math.abs(p.z - z) ? 'z' : 'x';
+  const put = (v: number): Place => (along === 'z' ? { x, z: v } : { x: v, z });
+  const i = before(p[along]);
+  return { along, spot: put(p[along]), ends: [put(line(i)), put(line(i + 1))] };
 }
 
-export class NavArrow {
-  group = new THREE.Group();
-  private pivot = new THREE.Group();
-  private fill: THREE.MeshBasicNodeMaterial;
-  private side: THREE.MeshBasicNodeMaterial;
-  private yaw = 0;
-  private t = 0;
-  private proj = new THREE.Vector3();
-  private col = new THREE.Color();
-
-  constructor(scene: THREE.Scene) {
-    const shapes = [chevron(0.32), chevron(-0.42)];
-    const geo = new THREE.ExtrudeGeometry(shapes, { depth: 0.22, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, 0.11, 0);
-    const edge = new THREE.ExtrudeGeometry(shapes, { depth: 0.16, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.1, bevelSegments: 1 }).rotateX(Math.PI / 2).translate(0, 0.02, 0);
-    const mat = (color: number, opacity = 1) => ownInk(glow(color, opacity, { depthTest: false }));
-    this.fill = mat(PICKUP);
-    this.side = mat(PICKUP);
-    const back = new THREE.Mesh(edge, mat(0x1a0e08, 0.5));
-    const front = new THREE.Mesh(geo, [this.fill, this.side]);
-    back.renderOrder = 998;
-    front.renderOrder = 999;
-    this.pivot.add(back, front);
-    this.pivot.scale.setScalar(1.2);
-    this.group.add(this.pivot);
-    this.group.rotation.order = 'YXZ';
-    this.group.rotation.x = -0.95;
-    this.group.visible = false;
-    scene.add(this.group);
+/** Shortest way through the streets between two places, as the points where it bends. */
+export function route(from: Place, to: Place): Place[] {
+  const a = street(from);
+  const b = street(to);
+  const across: keyof Place = a.along === 'z' ? 'x' : 'z';
+  if (a.along === b.along && a.spot[across] === b.spot[across]) return [a.spot, b.spot];
+  let best: Place[] = [];
+  let least = Infinity;
+  for (const p of a.ends) {
+    for (const q of b.ends) {
+      const length = walk(a.spot, p) + walk(p, q) + walk(q, b.spot);
+      if (length >= least) continue;
+      least = length;
+      best = [a.spot, p, a.along === 'z' ? { x: p.x, z: q.z } : { x: q.x, z: p.z }, q, b.spot];
+    }
   }
+  return best.filter((p, i) => i === 0 || walk(p, best[i - 1]) > 0.01);
+}
 
-  hide() {
-    this.group.visible = false;
+/** The place some way further along a route, or its end. */
+export function ahead(way: Place[], far: number): Place {
+  for (let i = 1; i < way.length; i++) {
+    const [a, b] = [way[i - 1], way[i]];
+    const leg = walk(a, b);
+    if (leg >= far) return { x: a.x + ((b.x - a.x) * far) / leg, z: a.z + ((b.z - a.z) * far) / leg };
+    far -= leg;
   }
+  return way[way.length - 1];
+}
 
-  update(dt: number, bike: Bike, target: THREE.Vector3, riding: boolean, shown = true) {
-    this.t += dt;
-    const dx = target.x - bike.pos.x;
-    const dz = target.z - bike.pos.z;
-    const dist = Math.hypot(dx, dz);
-    const want = Math.atan2(dx, dz);
-    let delta = want - this.yaw;
-    delta = Math.atan2(Math.sin(delta), Math.cos(delta));
-    this.yaw += delta * Math.min(1, dt * 10);
-    const f = bike.forward();
-    this.group.position.set(bike.pos.x + f.x * AHEAD, HEIGHT + Math.sin(this.t * 3.2) * 0.08, bike.pos.z + f.z * AHEAD);
-    this.group.rotation.y = bike.yaw;
-    this.pivot.rotation.y = this.yaw - bike.yaw;
-    const pulse = 1 + Math.max(0, Math.sin(this.t * 5)) * 0.1;
-    this.group.scale.setScalar(pulse * (dist < 14 ? Math.max(0.5, dist / 14) : 1));
-    this.fill.color.setHex(riding ? DROP : PICKUP);
-    this.side.color.copy(this.col.setHex(riding ? DROP : PICKUP).multiplyScalar(0.55));
-    this.fill.opacity = this.side.opacity = dist < 7 ? Math.max(0, (dist - 3) / 4) : 1;
-    this.group.visible = shown && this.fill.opacity > 0.02;
-  }
-
-  mark(target: THREE.Vector3, camera: THREE.Camera, w: number, h: number, inset: { top: number; bottom: number; side: number }): NavMark {
-    const p = this.proj.set(target.x, 2.2, target.z).project(camera);
-    const behind = p.z > 1;
-    const nx = behind ? -p.x : p.x;
-    const ny = behind ? Math.min(-p.y, -0.4) : p.y;
-    const sx = (nx * 0.5 + 0.5) * w;
-    const sy = (-ny * 0.5 + 0.5) * h;
-    if (!behind && sx > inset.side && sx < w - inset.side && sy > inset.top && sy < h - inset.bottom) return { x: sx, y: sy, angle: Math.PI / 2, onScreen: true };
-    const cx = w / 2;
-    const cy = (inset.top + h - inset.bottom) / 2;
-    const angle = Math.atan2(sy - cy, sx - cx);
-    const hx = w / 2 - inset.side;
-    const hy = (h - inset.bottom - inset.top) / 2;
-    const k = Math.min(hx / Math.max(1e-6, Math.abs(Math.cos(angle))), hy / Math.max(1e-6, Math.abs(Math.sin(angle))));
-    return { x: cx + Math.cos(angle) * k, y: cy + Math.sin(angle) * k, angle, onScreen: false };
-  }
+/** How far to turn from a heading to face a place, in radians; positive is to the left. */
+export function bearing(from: Place, yaw: number, to: Place) {
+  const turn = Math.atan2(to.x - from.x, to.z - from.z) - yaw;
+  return Math.atan2(Math.sin(turn), Math.cos(turn));
 }

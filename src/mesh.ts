@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { toon } from './look';
+import { solid } from './look';
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
 const up = new THREE.Vector3(0, 1, 0);
@@ -32,7 +32,7 @@ export class Boxes {
   }
 
   /** Adds the boxes as instanced meshes, one per map chunk so off-screen streets are skipped. */
-  build(scene: THREE.Scene, shadow = false, material: THREE.Material = toon(), geometry: THREE.BufferGeometry = unitBox, extras: Record<string, { data: number[]; size: number }> = {}) {
+  build(scene: THREE.Scene, shadow = false, material: THREE.Material = solid(), geometry: THREE.BufferGeometry = unitBox, extras: Record<string, { data: number[]; size: number }> = {}) {
     const chunks = new Map<string, number[]>();
     this.mats.forEach((m, i) => {
       const key = `${Math.floor(m.elements[12] / CHUNK)},${Math.floor(m.elements[14] / CHUNK)}`;
@@ -105,4 +105,4 @@ export function model(parts: Part[]) {
   return out;
 }
 
-export const vertexMat = () => toon({ vertexColors: true, moving: true });
+export const vertexMat = (roughness = 0.8, metalness = 0) => solid({ vertexColors: true, roughness, metalness });

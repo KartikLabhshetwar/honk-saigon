@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { MOODS, type Mood } from './personas';
+import type { Mood } from './personas';
 
 export const BONES = [
   'Hips', 'Spine', 'Chest', 'Head', 'Tail',
@@ -19,38 +19,64 @@ const LEGS: [Bone, Bone, Bone][] = [['ThighL', 'ShinL', 'FootL'], ['ThighR', 'Sh
 /** Left is index 0 and +x, right is index 1 and -x. */
 export const SIDE = [1, -1] as const;
 
-/** A character's skin in its standing rest pose, with every joint position. */
+/** Where a fist closes, measured from the wrist, which way its knuckles run from the first finger to the last, and which way the hand points. */
+export interface Grip {
+  at: THREE.Vector3;
+  across: THREE.Vector3;
+  along: THREE.Vector3;
+}
+
+/** A character in its resting pose: a detailed skin for near by, a simple one for crowds, and every joint. */
 export interface Person {
   skin: THREE.BufferGeometry;
+  far: THREE.BufferGeometry;
   joints: Record<Bone, THREE.Vector3>;
-  faces: THREE.BufferGeometry[];
+  grips: [Grip, Grip];
   prop: THREE.BufferGeometry | null;
-}
-
-export interface Paints {
   cloth: THREE.Material;
-  face: THREE.Material;
-  plain: THREE.Material;
+  crowd: THREE.Material;
 }
 
-/** Where the end of a limb goes and which way its middle joint points. */
+/** Cloth colours seen on any street here. */
+export const DYES = [0xe9e6df, 0x9fb4c8, 0x2f3b52, 0xb9b2a4, 0x6d7f6a, 0x8c3b36, 0xd9b9a8, 0x3c3f45, 0xc9c27f, 0x7e93a8, 0xc78fa0, 0x5b4a6a].map((hex) => new THREE.Color(hex));
+
+
+/** Faces a skin can pull, in the order its model stores them. */
+export const FACES = ['happy', 'scared', 'angry', 'blink'] as const;
+
+/** Where a palm or an ankle goes and which way the elbow or knee points; a firm hand lines its knuckles up with `across`. */
 export class Reach {
   at = new THREE.Vector3();
   bend = new THREE.Vector3();
+  across = new THREE.Vector3(1, 0, 0);
+  /** Pulls the fingers toward a direction; its length is the strength of the pull. */
+  lay = new THREE.Vector3();
+  firm = 0;
   pitch = 0;
   yaw = 0;
 
   set(x: number, y: number, z: number, bx: number, by: number, bz: number, pitch = 0, yaw = 0) {
     this.at.set(x, y, z);
     this.bend.set(bx, by, bz);
+    this.lay.set(0, 0, 0);
     this.pitch = pitch;
     this.yaw = yaw;
+    return this;
+  }
+
+  /** Closes the hand round something that runs along a direction, first finger to last. */
+  hold(x: number, y: number, z: number, firm = 1) {
+    this.across.set(x, y, z);
+    this.firm = firm;
     return this;
   }
 
   lerp(to: Reach, k: number) {
     this.at.lerp(to.at, k);
     this.bend.lerp(to.bend, k);
+    this.across.lerp(to.across, k);
+    this.lay.lerp(to.lay, k);
+    this.firm += (to.firm - this.firm) * k;
     this.pitch += (to.pitch - this.pitch) * k;
     this.yaw += (to.yaw - this.yaw) * k;
     return this;
@@ -95,6 +121,10 @@ function frame(along: THREE.Vector3, hinge: THREE.Vector3, out: THREE.Quaternion
   return out.setFromRotationMatrix(basis.makeBasis(X, Y, Z));
 }
 
+/** How fast a face changes, per frame. */
+const FEEL = 0.14;
+const BLINK = 0.16;
+
 /** A posable skeleton wearing a person's skin, with hands and feet placed by two-bone IK. */
 export class Rig {
   group = new THREE.Group();
@@ -102,13 +132,17 @@ export class Rig {
   readonly prop: THREE.Mesh | null = null;
   readonly skin: THREE.SkinnedMesh;
   readonly legLength: number;
+  readonly armLength: number;
   readonly ankle: number;
   readonly standing: number;
+  /** Where a relaxed left palm hangs beside the body. */
   readonly hang: THREE.Vector3;
   private bones: Record<Bone, THREE.Bone>;
-  private faces: THREE.Mesh[] = [];
   private arms: Limb[];
   private legs: Limb[];
+  private grips: { at: THREE.Vector3; rest: THREE.Quaternion }[];
+  private feeling: number[] = FACES.map(() => 0);
+  private blink = Math.random() * 4;
   private offset: Record<'Spine' | 'Chest', THREE.Vector3>;
   private hipsQ = new THREE.Quaternion();
   private chestQ = new THREE.Quaternion();
@@ -118,14 +152,18 @@ export class Rig {
   private q = new THREE.Quaternion();
   private q1 = new THREE.Quaternion();
   private q2 = new THREE.Quaternion();
+  private hand = new THREE.Quaternion();
+  private held = new THREE.Quaternion();
   private a = new THREE.Vector3();
   private d = new THREE.Vector3();
   private out = new THREE.Vector3();
   private hinge = new THREE.Vector3();
   private mid = new THREE.Vector3();
   private end = new THREE.Vector3();
+  private wrist = new THREE.Vector3();
+  private w = new THREE.Vector3();
 
-  constructor(person: Person, { cloth, face, plain }: Paints) {
+  constructor(person: Person) {
     const { joints } = person;
     this.joints = joints;
     const bones = BONES.map((name) => Object.assign(new THREE.Bone(), { name }));
@@ -140,32 +178,28 @@ export class Rig {
       }
     }
     const inverses = BONES.map((name) => new THREE.Matrix4().makeTranslation(joints[name].clone().negate()));
-    this.skin = new THREE.SkinnedMesh(person.skin, cloth);
+    this.skin = new THREE.SkinnedMesh(person.skin, person.cloth);
     this.skin.add(this.bones.Hips);
     this.skin.bind(new THREE.Skeleton(bones, inverses), new THREE.Matrix4());
     this.skin.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.7);
     this.skin.castShadow = true;
     this.skin.receiveShadow = true;
     this.group.add(this.skin);
-    for (const g of person.faces) {
-      const mesh = new THREE.Mesh(g, face);
-      mesh.receiveShadow = true;
-      this.faces.push(mesh);
-      this.bones.Head.add(mesh);
-    }
     if (person.prop) {
-      this.prop = new THREE.Mesh(person.prop, plain);
-      this.prop.castShadow = true;
+      this.prop = new THREE.Mesh(person.prop, person.cloth);
+      this.prop.castShadow = this.prop.receiveShadow = true;
+      this.prop.position.copy(person.grips[0].at);
       this.bones.HandL.add(this.prop);
     }
     this.offset = { Spine: this.bones.Spine.position.clone(), Chest: this.bones.Chest.position.clone() };
     this.arms = ARMS.map((names) => this.limb(names));
     this.legs = LEGS.map((names) => this.limb(names));
+    this.grips = person.grips.map(({ at, across, along }) => ({ at, rest: frame(across, this.w.crossVectors(across, along), new THREE.Quaternion()).invert() }));
     this.legLength = this.legs[0].upper + this.legs[0].lower;
+    this.armLength = this.arms[0].upper + this.arms[0].lower;
     this.ankle = joints.FootL.y;
     this.standing = joints.Hips.y + this.legLength - joints.ThighL.distanceTo(joints.FootL);
-    this.hang = joints.HandL.clone().sub(joints.UpperArmL).setLength((this.arms[0].upper + this.arms[0].lower) * 0.985).add(joints.UpperArmL);
-    this.setMood('neutral');
+    this.hang = new THREE.Vector3(0.095, -1, 0.1).setLength(this.armLength * 0.975 + person.grips[0].at.length()).add(joints.UpperArmL);
   }
 
   private limb(names: [Bone, Bone, Bone]): Limb {
@@ -184,7 +218,17 @@ export class Rig {
   }
 
   setMood(mood: Mood) {
-    this.faces.forEach((f, i) => (f.visible = MOODS[i] === mood));
+    FACES.forEach((face, i) => (this.feeling[i] = face === mood ? 1 : 0));
+  }
+
+  /** Eases the face toward its mood and blinks now and then. */
+  private feel() {
+    const pull = this.skin.morphTargetInfluences;
+    if (!pull) return;
+    this.blink -= 1 / 60;
+    if (this.blink < 0) this.blink = 1.6 + Math.random() * 3.6;
+    this.feeling[3] = this.blink < BLINK ? 1 : 0;
+    for (let i = 0; i < pull.length; i++) pull[i] += (this.feeling[i] - pull[i]) * (i === 3 ? 0.55 : FEEL);
   }
 
   private euler(v: THREE.Vector3, out: THREE.Quaternion) {
@@ -215,23 +259,56 @@ export class Rig {
     this.euler(pose.turn.chest, b.Chest.quaternion);
     this.euler(pose.turn.head, b.Head.quaternion);
     this.euler(pose.turn.tail, b.Tail.quaternion);
-    this.arms.forEach((limb, i) => {
-      this.solve(limb, this.chestP, this.chestQ, pose.hands[i]);
-      limb.bones[2].quaternion.setFromEuler(this.e.set(pose.hands[i].pitch, pose.hands[i].yaw, 0));
-    });
+    this.arms.forEach((limb, i) => this.grasp(limb, i, pose.hands[i]));
     this.legs.forEach((limb, i) => {
-      this.solve(limb, pose.hips, this.hipsQ, pose.feet[i]);
+      this.solve(limb, pose.hips, this.hipsQ, pose.feet[i].at, pose.feet[i].bend);
       limb.bones[2].quaternion.copy(this.q2).invert().multiply(this.q.setFromEuler(this.e.set(pose.feet[i].pitch, pose.feet[i].yaw, 0)));
     });
+    this.feel();
   }
 
-  private solve(limb: Limb, from: THREE.Vector3, parent: THREE.Quaternion, reach: Reach) {
+  /** Puts a palm where it should be: the wrist follows from how the hand turns, and the hand turns with the forearm as far as its hold allows. */
+  private grasp(limb: Limb, i: number, reach: Reach) {
+    const { at, rest } = this.grips[i];
+    this.wrist.copy(reach.at);
+    for (let k = 0; k < 3; k++) {
+      this.solve(limb, this.chestP, this.chestQ, this.wrist, reach.bend);
+      this.hand.copy(this.q2);
+      if (reach.firm > 0.001) {
+        this.w.copy(reach.across).normalize();
+        this.end.normalize().add(reach.lay);
+        this.end.addScaledVector(this.w, -this.end.dot(this.w));
+        frame(this.w, this.a.crossVectors(this.w, this.end), this.held).multiply(rest);
+        this.hand.slerp(this.held, Math.min(1, reach.firm));
+      }
+      this.wrist.copy(at).applyQuaternion(this.hand).negate().add(reach.at);
+    }
+    this.solve(limb, this.chestP, this.chestQ, this.wrist, reach.bend);
+    const local = limb.bones[2].quaternion.copy(this.q2).invert().multiply(this.hand);
+    if (reach.pitch || reach.yaw) local.multiply(this.q.setFromEuler(this.e.set(reach.pitch, reach.yaw, 0)));
+    this.share(limb, local);
+    if (i === 0 && this.prop) this.prop.quaternion.copy(this.hand).invert();
+  }
+
+  /** Lets the forearm take half of a hand's twist, as real wrists do. */
+  private share(limb: Limb, local: THREE.Quaternion) {
+    const along = this.w.copy(limb.bones[2].position).normalize();
+    const twist = this.q.set(along.x, along.y, along.z, 0);
+    const turn = local.x * along.x + local.y * along.y + local.z * along.z;
+    const half = Math.atan(turn / local.w) * 0.5;
+    const n = Math.sin(half);
+    twist.set(along.x * n, along.y * n, along.z * n, Math.cos(half));
+    limb.bones[1].quaternion.multiply(twist);
+    local.premultiply(twist.invert());
+  }
+
+  private solve(limb: Limb, from: THREE.Vector3, parent: THREE.Quaternion, at: THREE.Vector3, bend: THREE.Vector3) {
     const { upper, lower } = limb;
     this.a.copy(limb.root).applyQuaternion(parent).add(from);
-    this.d.subVectors(reach.at, this.a);
+    this.d.subVectors(at, this.a);
     const dist = THREE.MathUtils.clamp(this.d.length(), Math.abs(upper - lower) + 0.02, (upper + lower) * 0.9985);
     this.d.normalize();
-    this.out.copy(reach.bend).addScaledVector(this.d, -reach.bend.dot(this.d)).normalize();
+    this.out.copy(bend).addScaledVector(this.d, -bend.dot(this.d)).normalize();
     this.hinge.crossVectors(this.d, this.out);
     const x = (upper * upper - lower * lower + dist * dist) / (2 * dist);
     const h = Math.sqrt(Math.max(0, upper * upper - x * x));
@@ -251,14 +328,13 @@ export function present(who: THREE.Object3D, stage: THREE.Object3D, on: boolean)
   else who.removeFromParent();
 }
 
-/** Freezes a person in a pose as plain geometry for crowds that are drawn instanced. */
+/** Freezes a simple copy of a person in a pose for crowds that are drawn instanced. */
 export function bake(person: Person, pose: Pose) {
-  const plain = new THREE.Material();
-  const rig = new Rig({ ...person, faces: [], prop: null }, { cloth: plain, face: plain, plain });
+  const rig = new Rig({ ...person, skin: person.far, prop: null });
   rig.apply(pose);
   rig.group.updateMatrixWorld(true);
   rig.skin.skeleton.update();
-  const out = person.skin.clone();
+  const out = person.far.clone();
   const position = out.attributes.position;
   const normal = out.attributes.normal;
   const p = new THREE.Vector3();
@@ -272,6 +348,7 @@ export function bake(person: Person, pose: Pose) {
     position.setXYZ(i, p.x, p.y, p.z);
     normal.setXYZ(i, n.x, n.y, n.z);
   }
-  for (const name of ['skinIndex', 'skinWeight', 'loose']) out.deleteAttribute(name);
+  out.deleteAttribute('skinIndex');
+  out.deleteAttribute('skinWeight');
   return out;
 }
