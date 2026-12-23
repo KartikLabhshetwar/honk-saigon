@@ -19,7 +19,7 @@
   --pink: #ff9fc4;
   --red: #ff8464;
   --film: 20 15 12;
-  --shade: 0 0 0.9em rgb(var(--film) / 0.6), 0 0.05em 0.16em rgb(var(--film) / 0.7);
+  --shade: 0 0 0.9em rgb(var(--film) / 0.6), 0 0 0.3em rgb(var(--film) / 0.55), 0 0.05em 0.16em rgb(var(--film) / 0.7);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --edge: clamp(18px, 3.1vw, 64px);
   --t: calc(var(--edge) * 0.8 + env(safe-area-inset-top, 0px));
@@ -338,7 +338,7 @@ body:has(#overlay[data-on~="pause"]) #hud > :not(.when, .map) { opacity: 0; tran
   .touch .way { width: 48vw; margin-left: -24vw; top: calc(var(--t) + 0.4em); }
   .touch .map { top: calc(var(--t) + 5.4em); }
   .touch .fare, .touch .earned { bottom: calc(var(--b) + 172px); width: 44vw; }
-  .touch .foot { bottom: calc(var(--b) + 306px); width: 86vw; margin-left: -43vw; }
+  .touch .foot { bottom: calc(var(--b) + 322px); width: 86vw; margin-left: -43vw; }
   .touch .title { bottom: calc(var(--b) + 196px); }
   .pad { gap: 8px; }
   .pad button { width: min(78px, 19vw); height: min(78px, 19vw); }

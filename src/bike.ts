@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { Fn, mix, positionWorld, smoothstep } from 'three/tsl';
 import { collideCity, groundHeight } from './city';
 import { PAINTS } from './garage';
 import type { Assets, Machine } from './assets';
@@ -66,6 +67,7 @@ const MAX = 19;
 const ACCEL = 11;
 const RADIUS = 0.7;
 const HALT = 9;
+const SPILL = 0.1;
 /** A slow walking pace, in m/s. */
 export const CRAWL = 1.4;
 const WHEEL_R = 0.275;
@@ -166,7 +168,8 @@ export class Bike {
     }
     this.setPassenger(null);
     this.setPaint(PAINTS[0].color);
-    this.headlight = new THREE.SpotLight(0xfff1c8, 0, 55, 0.5, 1, 0.7);
+    this.headlight = new THREE.SpotLight(0xfff1c8, 0, 55, 0.5, 1, 0.45);
+    Object.assign(this.headlight, { colorNode: Fn(() => mix(1, SPILL, smoothstep(0.05, 0.75, positionWorld.y))) });
     this.headlight.position.set(0, 0.9, 0.6);
     this.headlight.target.position.set(0, 0.2, 14);
     this.group.add(this.headlight, this.headlight.target);
@@ -240,7 +243,7 @@ export class Bike {
   }
 
   setHeadlight(on: boolean) {
-    this.headlight.intensity = on ? 24 : 0;
+    this.headlight.intensity = on ? 11 : 0;
   }
 
   forward(out = this.fwd) {
