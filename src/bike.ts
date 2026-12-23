@@ -363,9 +363,9 @@ export class Bike {
     camera.updateProjectionMatrix();
   }
 
-  /** Slow turn around the bike; on wide screens it stands on one side of the picture, -1 for left and 1 for right. */
+  /** Slow turn around the bike, which stands on one side of a wide picture, -1 for left and 1 for right, and faces the other. */
   portraitShot(camera: THREE.PerspectiveCamera, t: number, side: number) {
-    const a = this.yaw + 0.55 + Math.sin(t * 0.22) * 0.32;
+    const a = this.yaw + (0.55 + Math.sin(t * 0.22) * 0.32) * side;
     const wide = camera.aspect > 1;
     const far = wide ? 3.9 : 5.4;
     camera.position.set(this.pos.x + Math.sin(a) * far, 1.45, this.pos.z + Math.cos(a) * far);
