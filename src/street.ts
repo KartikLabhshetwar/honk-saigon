@@ -183,82 +183,93 @@ export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: bool
   };
 
   markRoads(lines);
-  for (let bi = -1; bi <= GRID; bi++) {
-    for (let bj = -1; bj <= GRID; bj++) {
-      const c = blockCenter(bi, bj);
-      walks.add(c.x, 0, c.z, HALF_BLOCK * 2 - 0.3, KERB, HALF_BLOCK * 2 - 0.3, 0xffffff);
-      houses.add(c.x, 0, c.z, LOT * 2 - 12, 5, LOT * 2 - 12, 0, PAINTS[8]);
-      for (const [nx, nz] of SIDES) {
-        const yaw = Math.atan2(nx, nz);
-        const at = (n: number, t: number) => [c.x + nx * n - nz * t, c.z + nz * n + nx * t] as const;
-        kerb.add(...flat(at(HALF_BLOCK - 0.15, 0), 0), HALF_BLOCK * 2, 0.25, 0.34, 0xffffff, yaw);
-        let s = -LOT;
-        while (s < LOT - CORNER - 1) {
-          const left = LOT - CORNER - s;
-          let w = 3.85 + rng() * 0.9;
-          if (left - w < 3.7) w = left > 5.2 ? left / 2 : left;
-          const corner = s === -LOT;
-          const mid = s + w / 2;
-          s += w;
-          const wide = w / 4;
-          const face = corner ? LOT : LOT - rng() * 0.28;
-          const depth = corner ? CORNER : 7 + rng() * 5;
-          const levels = 1 + Math.floor(rng() * 3.2) + (rng() < 0.12 ? 2 : 0);
-          const top = KERB + SHOP_H + levels * FLOOR_H;
-          const coat = pick(PAINTS).clone().multiplyScalar(0.86 + rng() * 0.18);
-          const [x, z] = at(face, mid);
-          const spot: Spot = { x: x + nx * 0.6, z: z + nz * 0.6, copies: [] };
-          spots.push(spot);
-          const put = (kind: string, y: number, dye = WHITE, lamp = DARK, across = wide) =>
-            spot.copies.push({ kind, data: [x, y, z, yaw, across, 1, 1, ...dye, ...lamp] });
-          const block = (into: Painted, n: number, t: number, y: number, sx: number, sy: number, sz: number) => into.add(...flat(at(n, t), y), sx, sy, sz, yaw, coat);
+  /** Lays one block of pavement and lines the given sides of it with shophouses. */
+  const raise = (bi: number, bj: number, sides: [number, number][]) => {
+    const c = blockCenter(bi, bj);
+    const end = sides !== SIDES;
+    walks.add(c.x, 0, c.z, HALF_BLOCK * 2 - 0.3, KERB, HALF_BLOCK * 2 - 0.3, 0xffffff);
+    houses.add(c.x, 0, c.z, LOT * 2 - 12, 5, LOT * 2 - 12, 0, PAINTS[8]);
+    for (const [nx, nz] of sides) {
+      const yaw = Math.atan2(nx, nz);
+      const at = (n: number, t: number) => [c.x + nx * n - nz * t, c.z + nz * n + nx * t] as const;
+      kerb.add(...flat(at(HALF_BLOCK - 0.15, 0), 0), HALF_BLOCK * 2, 0.25, 0.34, 0xffffff, yaw);
+      let s = -LOT;
+      while (s < LOT - CORNER - 1) {
+        const left = LOT - CORNER - s;
+        let w = 3.85 + rng() * 0.9;
+        if (left - w < 3.7) w = left > 5.2 ? left / 2 : left;
+        const corner = s === -LOT;
+        const mid = s + w / 2;
+        s += w;
+        const wide = w / 4;
+        const face = corner ? LOT : LOT - rng() * 0.28;
+        const depth = corner ? CORNER : 7 + rng() * 5;
+        const levels = 1 + Math.floor(rng() * 3.2) + (rng() < 0.12 ? 2 : 0);
+        const top = KERB + SHOP_H + levels * FLOOR_H;
+        const coat = pick(PAINTS).clone().multiplyScalar(0.86 + rng() * 0.18);
+        const [x, z] = at(face, mid);
+        const spot: Spot = { x: x + nx * 0.6, z: z + nz * 0.6, copies: [], end };
+        spots.push(spot);
+        const put = (kind: string, y: number, dye = WHITE, lamp = DARK, across = wide) =>
+          spot.copies.push({ kind, data: [x, y, z, yaw, across, 1, 1, ...dye, ...lamp] });
+        const block = (into: Painted, n: number, t: number, y: number, sx: number, sy: number, sz: number) => into.add(...flat(at(n, t), y), sx, sy, sz, yaw, coat);
 
-          block(houses, face - depth / 2, mid, KERB + GROUND_H, w - 0.008, top - KERB - GROUND_H, depth);
-          for (const side of [-1, 1]) block(houses, face - ROOM / 2, mid + side * 1.968 * wide, 0, 0.06 * wide, KERB + GROUND_H, ROOM);
-          block(houses, (2 * face - ROOM - depth) / 2, mid, 0, w - 0.008, KERB + GROUND_H, depth - ROOM);
+        block(houses, face - depth / 2, mid, KERB + GROUND_H, w - 0.008, top - KERB - GROUND_H, depth);
+        for (const side of [-1, 1]) block(houses, face - ROOM / 2, mid + side * 1.968 * wide, 0, 0.06 * wide, KERB + GROUND_H, ROOM);
+        block(houses, (2 * face - ROOM - depth) / 2, mid, 0, w - 0.008, KERB + GROUND_H, depth - ROOM);
 
-          const kind = pick(OPEN);
-          const shut = SHOPS[kind] === 'shut';
-          const doors = pick(SHUTTERS);
-          const bulbs = shut ? DARK : pick(BULBS);
-          put(SHOPS[kind], KERB, doors, bulbs);
-          const blinds = pick(SHUTTERS);
-          const front = pick(FRONTS);
-          const lit = () => (rng() < 0.55 ? pick(BULBS).clone().multiplyScalar(-0.35 - rng() * 0.65) : DARK);
-          for (let f = 0; f < levels; f++) put(front, KERB + SHOP_H + f * FLOOR_H, blinds, lit());
-          if (rng() < 0.72) put(pick(AWNINGS), KERB, pick(CLOTHS));
-          if (rng() < 0.14) put('flag', KERB + 2.1, WHITE, DARK, 1);
-          if (rng() < 0.93) sign(...flat(at(face + 0.1, mid), KERB + 3.14), w * 0.95, 0.84, 0.16, yaw, board(kind, Math.floor(rng() * 3)), shut ? 0 : 0.35 + rng() * 0.65);
-          if (rng() < 0.36) {
-            const y = KERB + SHOP_H + 0.7 + rng() * 0.9;
-            const t = mid + (rng() < 0.5 ? -1 : 1) * w * 0.44;
-            sign(...flat(at(face + 0.62, t), y), 0.66, 2.64, 0.13, yaw + Math.PI / 2, blade(Math.floor(rng() * 16)), 1);
-            for (const up of [0.4, 2.2]) block(trim, face + 0.15, t, y + up, 0.04, 0.04, 0.3);
-          }
-          if (rng() < 0.6) for (let f = 0; f <= levels; f++) block(trim, face + 0.03, mid, KERB + SHOP_H + f * FLOOR_H - 0.12, w - 0.01, 0.1, 0.12);
-          block(trim, face - 0.08, mid, top, w - 0.01, 0.8, 0.16);
-          block(trim, face - 0.04, mid, top + 0.8, w, 0.07, 0.3);
-          const roof = rng();
-          if (roof < 0.24) spot.copies.push({ kind: 'tank', data: [...flat(at(face - 1.3, mid + rng() - 0.5), top), yaw + (rng() < 0.5 ? Math.PI / 2 : 0), 1, 1, 1, 1, 1, 1, 0, 0, 0] });
-          else if (roof < 0.42) spot.copies.push({ kind: 'shed', data: [...flat(at(face - 0.5, mid), top), yaw, wide, 1, 1, ...pick(CLOTHS), 0, 0, 0] });
-          else if (roof < 0.68) spot.copies.push({ kind: 'garden', data: [...flat(at(face - 0.55, mid), top), yaw, wide, 1, 1, 1, 1, 1, 0, 0, 0] });
-
-          if (!corner) continue;
-          const [gx, gz] = at(LOT - CORNER / 2, -LOT);
-          const gable: Spot = { x: gx + nz * 0.6, z: gz - nx * 0.6, copies: [] };
-          spots.push(gable);
-          const turned = Math.atan2(nz, -nx);
-          const against = (out: number, y: number) => [gx + nz * out, y, gz - nx * out] as const;
-          gable.copies.push({ kind: GABLES[(bi * 3 + bj * 2 - nx - nz * 2 + 13) % GABLES.length], data: [...against(0.03, KERB), turned, CORNER / 4, 1, 1, ...doors, ...bulbs.clone().multiplyScalar(-0.6)] });
-          for (let f = 0; f < levels; f++) gable.copies.push({ kind: front, data: [...against(0, KERB + SHOP_H + f * FLOOR_H), turned, CORNER / 4, 1, 1, ...blinds, ...lit()] });
-          houses.add(...against(0.01, 0), CORNER, top, 0.03, turned, coat);
-          if (rng() < 0.6) sign(...against(0.1, KERB + 3.14), CORNER * 0.95, 0.84, 0.16, turned, board(kind, Math.floor(rng() * 3)), shut ? 0 : 0.35 + rng() * 0.65);
+        const kind = pick(OPEN);
+        const shut = SHOPS[kind] === 'shut';
+        const doors = pick(SHUTTERS);
+        const bulbs = shut ? DARK : pick(BULBS);
+        put(SHOPS[kind], KERB, doors, bulbs);
+        const blinds = pick(SHUTTERS);
+        const front = pick(FRONTS);
+        const lit = () => (rng() < 0.55 ? pick(BULBS).clone().multiplyScalar(-0.35 - rng() * 0.65) : DARK);
+        for (let f = 0; f < levels; f++) put(front, KERB + SHOP_H + f * FLOOR_H, blinds, lit());
+        if (rng() < 0.72) put(pick(AWNINGS), KERB, pick(CLOTHS));
+        if (rng() < 0.14) put('flag', KERB + 2.1, WHITE, DARK, 1);
+        if (rng() < 0.93) sign(...flat(at(face + 0.1, mid), KERB + 3.14), w * 0.95, 0.84, 0.16, yaw, board(kind, Math.floor(rng() * 3)), shut ? 0 : 0.35 + rng() * 0.65);
+        if (rng() < 0.36) {
+          const y = KERB + SHOP_H + 0.7 + rng() * 0.9;
+          const t = mid + (rng() < 0.5 ? -1 : 1) * w * 0.44;
+          sign(...flat(at(face + 0.62, t), y), 0.66, 2.64, 0.13, yaw + Math.PI / 2, blade(Math.floor(rng() * 16)), 1);
+          for (const up of [0.4, 2.2]) block(trim, face + 0.15, t, y + up, 0.04, 0.04, 0.3);
         }
+        if (rng() < 0.6) for (let f = 0; f <= levels; f++) block(trim, face + 0.03, mid, KERB + SHOP_H + f * FLOOR_H - 0.12, w - 0.01, 0.1, 0.12);
+        block(trim, face - 0.08, mid, top, w - 0.01, 0.8, 0.16);
+        block(trim, face - 0.04, mid, top + 0.8, w, 0.07, 0.3);
+        const roof = rng();
+        if (roof < 0.24) spot.copies.push({ kind: 'tank', data: [...flat(at(face - 1.3, mid + rng() - 0.5), top), yaw + (rng() < 0.5 ? Math.PI / 2 : 0), 1, 1, 1, 1, 1, 1, 0, 0, 0] });
+        else if (roof < 0.42) spot.copies.push({ kind: 'shed', data: [...flat(at(face - 0.5, mid), top), yaw, wide, 1, 1, ...pick(CLOTHS), 0, 0, 0] });
+        else if (roof < 0.68) spot.copies.push({ kind: 'garden', data: [...flat(at(face - 0.55, mid), top), yaw, wide, 1, 1, 1, 1, 1, 0, 0, 0] });
+
+        if (!corner) continue;
+        const [gx, gz] = at(LOT - CORNER / 2, -LOT);
+        const gable: Spot = { x: gx + nz * 0.6, z: gz - nx * 0.6, copies: [], end };
+        spots.push(gable);
+        const turned = Math.atan2(nz, -nx);
+        const against = (out: number, y: number) => [gx + nz * out, y, gz - nx * out] as const;
+        gable.copies.push({ kind: GABLES[Math.floor(bi * 3 + bj * 2 - nx - nz * 2 + 13) % GABLES.length], data: [...against(0.03, KERB), turned, CORNER / 4, 1, 1, ...doors, ...bulbs.clone().multiplyScalar(-0.6)] });
+        for (let f = 0; f < levels; f++) gable.copies.push({ kind: front, data: [...against(0, KERB + SHOP_H + f * FLOOR_H), turned, CORNER / 4, 1, 1, ...blinds, ...lit()] });
+        houses.add(...against(0.01, 0), CORNER, top, 0.03, turned, coat);
+        if (rng() < 0.6) sign(...against(0.1, KERB + 3.14), CORNER * 0.95, 0.84, 0.16, turned, board(kind, Math.floor(rng() * 3)), shut ? 0 : 0.35 + rng() * 0.65);
+      }
+    }
+  };
+  for (let bi = -1; bi <= GRID; bi++) for (let bj = -1; bj <= GRID; bj++) raise(bi, bj, SIDES);
+  const passers = dress(spots, rng, coarse);
+  for (let i = 0; i <= GRID; i++) {
+    for (const [nx, nz] of SIDES) {
+      const past = (n: number) => (n ? (n > 0 ? -2 : GRID + 1) : i - 0.5);
+      raise(past(nx), past(nz), [[nx, nz]]);
+      const c = blockCenter(past(nx), past(nz));
+      for (const [kind, t] of [['treeround', -7], ['treetall', 6]] as const) {
+        const [x, z] = [c.x + nx * TREES - nz * t, c.z + nz * TREES + nx * t];
+        spots.push({ x, z, copies: [{ kind, data: [x, KERB, z, Math.atan2(nx, nz), 1, 1, 1, ...WHITE, ...DARK] }], end: true });
       }
     }
   }
-
-  const passers = dress(spots, rng, coarse);
   assets.parked.forEach(({ near, far }, i) => Object.assign(parts, { [`bike${i}_near`]: near, [`bike${i}_far`]: far }));
   walks.build(scene, false, paving(slab));
   kerb.build(scene, true, kerbs(dirt));
@@ -271,12 +282,13 @@ export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: bool
   const own = { bike0: assets.asleep, bike1: assets.asleep, cables: wire, drops: wire };
   const scenery = new Scenery(scene, { parts, solid: streetMaterial(sheet, bump), leaf: streetMaterial(sheet, bump, 'leaf'), own, shade }, spots, coarse ? 28 : 54);
   const chunks = scene.children.filter((o) => o instanceof THREE.Group).flatMap((g) => g.children.filter((m) => m instanceof THREE.InstancedMesh));
+  const ends = new Set(chunks.filter(({ boundingSphere }) => Math.max(...boundingSphere!.center.toArray().map(Math.abs)) > CELL - ORIGIN));
   return {
     crowd: new Crowd(scene, passers, assets, coarse),
     setFestival: (on: boolean) => (scenery.festival = on),
     look: (camera: THREE.PerspectiveCamera, reach: number) => {
       scenery.update(camera, reach);
-      for (const c of chunks) c.visible = c.boundingSphere!.distanceToPoint(camera.position) < reach;
+      for (const c of chunks) c.visible = ends.has(c) || c.boundingSphere!.distanceToPoint(camera.position) < reach;
     },
   };
 }
@@ -302,7 +314,7 @@ class Painted {
 function markRoads(lines: Boxes) {
   for (let i = 0; i <= GRID; i++) {
     const a = nodePos(i, 0);
-    for (let k = 0; k < GRID; k++) {
+    for (let k = -1; k <= GRID; k++) {
       for (let s = ROAD / 2 + 4.6; s < CELL - ROAD / 2 - 3; s += 4.6) {
         const along = ORIGIN + k * CELL + s;
         lines.add(a.x, 0.004, along, 0.14, 0.008, 2, 0xffffff);

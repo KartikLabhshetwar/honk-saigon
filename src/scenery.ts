@@ -26,6 +26,8 @@ export interface Spot {
   festive?: boolean;
   /** From how far away the simple shapes will do, when not the usual distance. */
   near?: number;
+  /** Closes the view down a street, so it is drawn from any distance. */
+  end?: boolean;
 }
 
 export interface Kit {
@@ -136,7 +138,7 @@ export class Scenery {
       const dx = spot.x - eye.x;
       const dz = spot.z - eye.z;
       const d = Math.hypot(dx, dz);
-      if (d > reach) continue;
+      if (d > reach && !spot.end) continue;
       if (d > CLOSE && ((dx * way.x + dz * way.z) / flat < edge * d || hidden(eye.x, eye.z, spot.x, spot.z))) continue;
       const racks = this.racks[d < (spot.near ?? this.near) ? 'near' : 'far'];
       for (const { kind, data } of spot.copies) racks.get(kind)!.put(data);
