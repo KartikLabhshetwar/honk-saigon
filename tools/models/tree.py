@@ -16,11 +16,12 @@ SOURCE = "tree_small_02"
 SPRIGS = 6
 TRIED = 30
 CLUMP = 0.36
+LOOSE = 220
 OVER = 3
 LIMBS = 44
 CRISP = 1.0
-DOME = np.array([[x, y] for y in (0, 0.5, 1) for x in (0, 0.5, 1)])
-DOME_TRIS = np.array([[k, k + 1, k + 4, k, k + 4, k + 3] for k in (0, 1, 3, 4)]).reshape(-1, 3)
+CARD = np.array([[0, 0], [1, 0], [0, 1], [1, 1]])
+CARD_TRIS = np.array([[0, 1, 3], [0, 3, 2]])
 
 
 def lines(v):
@@ -169,12 +170,14 @@ def wood(parts):
 
 
 def crown(parts, count, seed, big=1.0):
-    """Cards of twigs set where the scan's own leaves are, each a small dome turned roughly outward: place, points around it, picture, mirrored or not, and how open to the sky it hangs."""
+    """Cards of twigs set where the scan's own leaves are, each turned roughly outward: place, points around it, picture, mirrored or not, and how open to the sky it hangs."""
     rng = np.random.default_rng(seed)
     cloud, heart = parts["cloud"], parts["heart"]
+    near = cKDTree(cloud)
     places = cloud[rng.choice(len(cloud), 9000, replace=False)]
+    places = places[near.query_ball_point(places, CLUMP, return_length=True) > LOOSE]
     places = places[spread(places, count, rng)]
-    above = cKDTree(cloud).query_ball_point(places + [0, 0.55, 0], 0.6, return_length=True)
+    above = near.query_ball_point(places + [0, 0.55, 0], 0.6, return_length=True)
     crowd = above / max(1, np.quantile(above, 0.9))
     out = []
     for place, dark in zip(places, crowd):
@@ -182,7 +185,6 @@ def crown(parts, count, seed, big=1.0):
         away = lines(lines(place - heart) + rng.normal(0, 0.65, 3))
         side = lines(np.cross([0, 1, 0] + rng.normal(0, 0.5, 3), away))
         s = parts["spans"][k] / 2 * rng.uniform(0.85, 1.25) * big
-        x, y = DOME.T[:, :, None] * 2 - 1
-        up = 0.32 - 0.3 * (x ** 2 + y ** 2)
-        out.append((place, (x * side + y * np.cross(away, side) + up * away) * s, k, rng.random() < 0.5, 1 - 0.62 * min(1.0, dark)))
+        x, y = CARD.T[:, :, None] * 2 - 1
+        out.append((place, (x * side + y * np.cross(away, side)) * s, k, rng.random() < 0.5, 1 - 0.62 * min(1.0, dark)))
     return out

@@ -20,7 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 FINE, WIDE = 0.03, 0.09
 SKYWARD = np.arange(0.35, 4.6, WIDE)
 LIT = 0.55
-TREES = {"treeround": (1.62, 1.75, 1.57, 620, 150), "treetall": (1.45, 2.2, -1.2, 580, 140)}
+TREES = {"treeround": (1.62, 1.75, 1.57, 1250, 280), "treetall": (1.45, 2.2, -1.2, 1180, 265)}
 DETAIL = {"near": 0.8, "far": 0.45}
 
 
@@ -109,18 +109,18 @@ def grown(parts, name, far):
     stem["points"] += stem["normals"] * np.interp(stem["points"][:, 1], [0, 1.2, 4.5], [0.085, 0.06, 0.008])[:, None]
     square = gathered(pit())
     trunk = {k: np.concatenate([stem[k], square[k] + (len(stem["points"]) if k == "triangles" else 0)]) for k in stem}
-    cards = tree.crown(parts, far_count if far else near_count, 11 if name == "treeround" else 23, 2.9 if far else 1.9)
+    cards = tree.crown(parts, far_count if far else near_count, 11 if name == "treeround" else 23, 2.3 if far else 1.45)
     heart = pressed(parts["heart"][None])[0] - [0, 0.8, 0]
     height = trunk["points"][:, 1]
     shade = np.interp(np.linalg.norm((trunk["points"] - heart) * [1, 1.3, 1], axis=1), [0, 2.0, 4.5], [0.3, 0.5, 0.95])
     trunk["colours"] = np.column_stack([trunk["colours"], np.where(height < 0.2, np.minimum(shade, 0.7), shade)])
     rng = np.random.default_rng(5)
     points, normals, uvs, tones, tris = [], [], [], [], []
-    size = len(tree.DOME)
+    size = len(tree.CARD)
     for place, around, k, flip, open_ in cards:
         q = pressed(place[None]) + around
-        at = np.column_stack([1 - tree.DOME[:, 0] if flip else tree.DOME[:, 0], 1 - tree.DOME[:, 1]])
-        tris.append(tree.DOME_TRIS + len(points) * size)
+        at = np.column_stack([1 - tree.CARD[:, 0] if flip else tree.CARD[:, 0], 1 - tree.CARD[:, 1]])
+        tris.append(tree.CARD_TRIS + len(points) * size)
         points.append(q)
         away = (q - heart) * [1, 1.2, 1]
         normals.append(tree.lines(tree.lines(away) + [0, 0.25, 0]))
@@ -131,7 +131,7 @@ def grown(parts, name, far):
     points = np.concatenate(points)
     n = len(points)
     sway = np.clip((points[:, 1] - 2.5) / 6, 0.1, 1)
-    leaves = {"points": points, "normals": np.concatenate(normals), "uvs": np.concatenate(uvs), "colours": np.concatenate(tones), "looks": np.column_stack([np.full(n, 0.62), np.zeros(n), sway, np.zeros(n)]), "triangles": np.concatenate(tris)}
+    leaves = {"points": points, "normals": np.concatenate(normals), "uvs": np.concatenate(uvs), "colours": np.concatenate(tones), "looks": np.column_stack([np.full(n, 0.62), np.ones(n), sway, np.zeros(n)]), "triangles": np.concatenate(tris)}
     return {"": trunk, "leaf": leaves}
 
 

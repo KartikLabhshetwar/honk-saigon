@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, Loop, abs, asin, atan, attribute, cameraPosition, cameraViewMatrix, convertToTexture, cos, dFdx, dFdy, deltaTime, exp, float, floor, fog, frameId, frontFacing, hash, instanceIndex, int, interleavedGradientNoise, log2, mix, mod, mrt, normalLocal, normalWorld,
-  max, mx_cell_noise_float, mx_noise_float, normalGeometry, normalMap, normalWorldGeometry, output, pass, positionGeometry, positionLocal, positionPrevious, positionWorld, reflect, renderOutput, rotate, screenCoordinate, screenSize, screenUV, select, sin, smoothstep, step, texture, time, uint, uniform, uv, vec2, vec3, vec4, velocity, vogelDiskSample,
+  max, mx_cell_noise_float, mx_noise_float, normalGeometry, normalMap, normalWorldGeometry, output, pass, positionGeometry, positionLocal, positionPrevious, positionView, positionWorld, reflect, renderOutput, rotate, screenCoordinate, screenSize, screenUV, select, sin, smoothstep, step, texture, time, uint, uniform, uv, vec2, vec3, vec4, velocity, vogelDiskSample,
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
@@ -369,10 +369,16 @@ function shrunk(map: THREE.Texture) {
   return log2(across.dot(across).max(down.dot(down)).max(1)).mul(0.5);
 }
 
-/** Everything built along the street. `tone` holds colour and how open a point is to the sky, both as square roots; `look` holds roughness, metal, how much of the `dye` it takes and how much it shines. A negative `lamp` burns only at night. */
+/** How far a flat face is turned towards the camera: 0 is edge-on. */
+function faced() {
+  const p: any = positionView;
+  return (dFdx(p) as any).cross(dFdy(p)).normalize().dot(p.normalize()).abs();
+}
+
+/** Everything built along the street. `tone` holds colour and how open a point is to the sky, both as square roots; `look` holds roughness, metal, how much of the `dye` it takes and how much it shines. A negative `lamp` burns only at night. Leaves have no metal: there it marks the picture of a whole twig, whose leaves go out of sight one by one as it turns edge-on. */
 export function streetMaterial(map: THREE.Texture, bump: THREE.Texture, use: 'solid' | 'leaf' | 'wire' = 'solid') {
   const leaf = use === 'leaf';
-  const m = new THREE.MeshStandardNodeMaterial({ side: leaf ? THREE.DoubleSide : THREE.FrontSide, alphaTest: leaf ? 0.5 : 0 });
+  const m = leaf ? new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.5 }) : new THREE.MeshStandardNodeMaterial();
   const root: any = attribute('tone', 'vec4');
   const tone = root.mul(root);
   const look: any = attribute('look', 'vec4');
@@ -385,19 +391,21 @@ export function streetMaterial(map: THREE.Texture, bump: THREE.Texture, use: 'so
   const speck: any = mx_noise_float(p.mul(9)).mul(0.5).add(mx_noise_float(p.mul(2.3)).mul(0.5));
   m.positionNode = leaf ? stand(breeze) : use === 'wire' ? stand(taut) : stand();
   if (use === 'wire') m.castShadowPositionNode = stand();
-  const paint = tone.rgb.mul(image.rgb).mul(leaf ? vec3(0.84, 0.84, 0.66) : mix(vec3(1), dye, look.z)).mul(speck.mul(look.y.mul(0.8).oneMinus()).mul(0.16).add(0.97));
-  m.colorNode = leaf ? vec4(paint, image.a.mul(shrunk(map).mul(0.1).add(1))) : paint;
+  const paint = tone.rgb.mul(image.rgb).mul(leaf ? vec3(0.86, 0.78, 0.74) : mix(vec3(1), dye, look.z)).mul(speck.mul(leaf ? 1 : look.y.mul(0.8).oneMinus()).mul(0.16).add(0.97));
   const tilt = shape.xy.mul(2).sub(1);
+  const seen = leaf ? mix(float(1), smoothstep(0.25, 0.6, faced().add(tilt.x.add(tilt.y).mul(0.3))), look.y) : null;
+  m.colorNode = leaf ? vec4(paint, image.a.mul(shrunk(map).mul(0.1).add(1)).mul(seen)) : paint;
   const frond = vec3(tilt.x, tilt.y.mul(0.6), tilt.x.sub(tilt.y).mul(0.7)).mul(1.7);
   m.normalNode = leaf ? (cameraViewMatrix as any).transformDirection(normalWorldGeometry.add(frond)).normalize() : embossed(vec3(shape.xy, tilt.dot(tilt).oneMinus().max(0).sqrt().mul(0.5).add(0.5)));
   const brushed: any = mx_noise_float(p.mul(vec3(160, 5, 160))).mul(0.05).mul(look.y);
   m.roughnessNode = leaf ? float(0.82) : shape.z.mul(look.x).add(speck.mul(0.06)).add(brushed).clamp(0.04, 1);
-  m.metalnessNode = look.y;
+  m.metalnessNode = leaf ? float(0) : look.y;
   m.aoNode = tone.w;
-  if (leaf) {
+  if (m instanceof THREE.MeshPhysicalNodeMaterial) {
+    m.specularIntensityNode = mix(float(1), float(0.15), look.y);
     m.receivedShadowNode = Fn(([shadow]: any) => shadow.mul(0.5)) as any;
     const through = (positionWorld as any).sub(cameraPosition).normalize().dot(mood.sunDir).max(0).pow(2).mul(0.5).add(0.12);
-    m.emissiveNode = paint.mul(vec3(1.05, 1.1, 0.4)).mul(mood.sunLight).mul(through.mul(tone.w).mul(0.16)).add(paint.mul(lamplight).mul(tone.w));
+    m.emissiveNode = paint.mul(vec3(1, 1, 0.45)).mul(mood.sunLight).mul(through.mul(tone.w).mul(0.16)).add(paint.mul(lamplight).mul(tone.w.mul(4)));
     return m;
   }
   const lit = tone.rgb.mul(image.rgb).mul(look.w.mul(look.w)).mul(lamp).add(paint.mul(lamplight).mul(tone.w));
@@ -731,12 +739,30 @@ function calmed(shade: any, away: (at: any) => any) {
   })();
 }
 
+/** Brings back the fine detail that smoothing over time takes away, as far as the points next to it leave room for more contrast. */
+function crisp(image: any): any {
+  const packed = (x: number, y: number): any => {
+    const c = image.sample(screenUV.add(vec2(x, y).div(screenSize))).rgb.max(0);
+    return c.div(c.add(1)).sqrt().toVar();
+  };
+  const here = packed(0, 0);
+  const around = [packed(0, -1), packed(-1, 0), packed(1, 0), packed(0, 1)];
+  const low = around.reduce((a, b) => a.min(b)).min(here).toVar();
+  const high = around.reduce((a, b) => a.max(b)).max(here).toVar();
+  const room = low.div(high.mul(4).max(0.0001)).min(high.oneMinus().div(low.oneMinus().mul(4))).toVar();
+  const sum = around.reduce((a, b) => a.add(b)).toVar();
+  const alone = sum.mul(0.25).sub(here).abs().div(high.sub(low).max(0.0001)).g;
+  const lobe = room.x.min(room.y).min(room.z).clamp(0, 0.1875).mul(alone.mul(0.5).sub(1)).toVar();
+  const c = sum.mul(lobe).add(here).div(lobe.mul(4).add(1)).clamp(0, high.max(0.7)).toVar();
+  return c.mul(c).div(c.mul(c).oneMinus());
+}
+
 /** Softens what the lens is not focused on. Sharp things in front do not bleed into the soft street behind them. */
 function throughLens(image: any, away: (at: any) => any, focus: any, open: any) {
   const taps = 44;
   const soft = (d: any): any => d.sub(focus).abs().sub(0.9).max(0).div(d).min(1).mul(open);
   return Fn(() => {
-    const sum: any = vec4(image.sample(screenUV).rgb, 1).toVar();
+    const sum: any = vec4(crisp(image), 1).toVar();
     If(open.greaterThan(0.01), () => {
       const here = away(screenUV).toVar();
       const mine = soft(here).toVar();
