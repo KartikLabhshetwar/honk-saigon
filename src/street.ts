@@ -33,8 +33,8 @@ const TREES = EDGE - 0.35;
 const SIGN_W = 683 / 2048;
 const SIGN_H = 153 / 2048;
 
-/** Where a named picture sits in signs.webp: wide boards on top, tall ones along the bottom. */
-const board = (kind: number, k: number) => [((kind * 3 + k) % 3) * SIGN_W, 1 - (kind + 1) * SIGN_H, SIGN_W - 0.001, SIGN_H - 0.001];
+/** Where a named picture sits in signs.webp: wide boards on top, three for each kind of shop, tall ones along the bottom. */
+const board = (name: number) => [(name % 3) * SIGN_W, 1 - (Math.floor(name / 3) + 1) * SIGN_H, SIGN_W - 0.001, SIGN_H - 0.001];
 const blade = (k: number) => [k / 16, 0, 1 / 16, 0.25];
 
 /** How much wheels have rubbed a point that lies this far from the middle of the road. */
@@ -193,6 +193,8 @@ export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: bool
       const yaw = Math.atan2(nx, nz);
       const at = (n: number, t: number) => [c.x + nx * n - nz * t, c.z + nz * n + nx * t] as const;
       kerb.add(...flat(at(HALF_BLOCK - 0.15, 0), 0), HALF_BLOCK * 2, 0.25, 0.34, 0xffffff, yaw);
+      const names = new Set<number>();
+      let beside = -1;
       let s = -LOT;
       while (s < LOT - CORNER - 1) {
         const left = LOT - CORNER - s;
@@ -218,7 +220,10 @@ export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: bool
         for (const side of [-1, 1]) block(houses, face - ROOM / 2, mid + side * 1.968 * wide, 0, 0.06 * wide, KERB + GROUND_H, ROOM);
         block(houses, (2 * face - ROOM - depth) / 2, mid, 0, w - 0.008, KERB + GROUND_H, depth - ROOM);
 
-        const kind = pick(OPEN);
+        let kind = pick(OPEN);
+        while (kind === beside) kind = OPEN[(OPEN.lastIndexOf(kind) + 1) % OPEN.length];
+        beside = kind;
+        let name = kind * 3;
         const shut = SHOPS[kind] === 'shut';
         const doors = pick(SHUTTERS);
         const bulbs = shut ? DARK : pick(BULBS);
@@ -229,7 +234,12 @@ export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: bool
         for (let f = 0; f < levels; f++) put(front, KERB + SHOP_H + f * FLOOR_H, blinds, lit());
         if (rng() < 0.72) put(pick(AWNINGS), KERB, pick(CLOTHS));
         if (rng() < 0.14) put('flag', KERB + 2.1, WHITE, DARK, 1);
-        if (rng() < 0.93) sign(...flat(at(face + 0.1, mid), KERB + 3.14), w * 0.95, 0.84, 0.16, yaw, board(kind, Math.floor(rng() * 3)), shut ? 0 : 0.35 + rng() * 0.65);
+        if (rng() < 0.93) {
+          const first = Math.floor(rng() * 3);
+          name += [0, 1, 2].map((k) => (first + k) % 3).find((k) => !names.has(name + k)) ?? first;
+          names.add(name);
+          sign(...flat(at(face + 0.1, mid), KERB + 3.14), w * 0.95, 0.84, 0.16, yaw, board(name), shut ? 0 : 0.35 + rng() * 0.65);
+        }
         if (rng() < 0.36) {
           const y = KERB + SHOP_H + 0.7 + rng() * 0.9;
           const t = mid + (rng() < 0.5 ? -1 : 1) * w * 0.44;
@@ -253,7 +263,7 @@ export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: bool
         gable.copies.push({ kind: GABLES[Math.floor(bi * 3 + bj * 2 - nx - nz * 2 + 13) % GABLES.length], data: [...against(0.03, KERB), turned, CORNER / 4, 1, 1, ...doors, ...bulbs.clone().multiplyScalar(-0.6)] });
         for (let f = 0; f < levels; f++) gable.copies.push({ kind: front, data: [...against(0, KERB + SHOP_H + f * FLOOR_H), turned, CORNER / 4, 1, 1, ...blinds, ...lit()] });
         houses.add(...against(0.01, 0), CORNER, top, 0.03, turned, coat);
-        if (rng() < 0.6) sign(...against(0.1, KERB + 3.14), CORNER * 0.95, 0.84, 0.16, turned, board(kind, Math.floor(rng() * 3)), shut ? 0 : 0.35 + rng() * 0.65);
+        if (rng() < 0.6) sign(...against(0.1, KERB + 3.14), CORNER * (0.8 + rng() * 0.15), 0.84, 0.16, turned, board(name), shut ? 0 : 0.35 + rng() * 0.65);
       }
     }
   };
