@@ -40,7 +40,7 @@
     <link rel="alternate" type="text/markdown" href="/index.md" />
     <style>
       @media (scripting: enabled) {
-        #app > .about { display: none; }
+        .about { display: none; }
       }
     </style>
     <script type="application/ld+json">
@@ -49,9 +49,17 @@
         "@type": "VideoGame",
         "name": "Honk Saigon",
         "alternateName": "Honk Saigon motorbike taxi game",
-        "description": "A free 3D browser game about driving a motorbike taxi (xe om) through rush-hour Saigon. Pick up passengers, weave through scooters and cyclos, and drop riders off before their patience runs out across five levels.",
+        "description": "A free 3D browser game about driving a motorbike taxi (xe om) through rush-hour Saigon. Pick up passengers, weave through scooters and cyclos, and drop riders off before their patience runs out across five levels, an endless Night Shift and a seeded Daily Shift.",
+        "datePublished": "2026-12-22",
+        "dateModified": "2026-12-23",
         "url": "https://honksaigon.fun/",
         "image": "https://honksaigon.fun/og.png",
+        "screenshot": [
+          "https://honksaigon.fun/screenshots/morning-commute.jpg",
+          "https://honksaigon.fun/screenshots/monsoon-hour.jpg",
+          "https://honksaigon.fun/screenshots/neon-night.jpg",
+          "https://honksaigon.fun/screenshots/festival-eve.jpg"
+        ],
         "applicationCategory": "GameApplication",
         "operatingSystem": "Any (web browser)",
         "gamePlatform": "Web browser",
@@ -61,7 +69,7 @@
         "isAccessibleForFree": true,
         "keywords": "motorbike taxi game, browser game, xe om",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD", "availability": "https://schema.org/InStock" },
-        "author": { "@type": "Person", "name": "Kartik Labhshetwar", "url": "https://x.com/code_kartik" },
+        "author": { "@type": "Person", "name": "Kartik Labhshetwar", "url": "https://x.com/code_kartik", "sameAs": ["https://x.com/code_kartik", "https://github.com/KartikLabhshetwar"] },
         "license": "https://www.apache.org/licenses/LICENSE-2.0",
         "sameAs": ["https://github.com/KartikLabhshetwar/honk-saigon"]
       }
@@ -74,26 +82,60 @@
     ></script>
   </head>
   <body>
-    <div id="app">
-      <main class="about">
-        <h1>Honk Saigon: a motorbike taxi game</h1>
-        <p>Honk Saigon is a free 3D browser game about driving a motorbike taxi, called a "xe om" in Vietnam, through rush-hour Saigon. Pick up customers waving from the sidewalk, weave through swarms of scooters and cyclos, and drop them off before their patience runs out. Clear five shifts across a day and night in the city and earn as much Vietnamese dong (VND) as you can. The game needs JavaScript and WebGPU or WebGL 2 to play.</p>
-        <h2>How to play</h2>
-        <ul>
-          <li>Stop inside the orange ring to pick up a customer, then follow the green arrow, mini-map and beacon to the drop-off.</li>
-          <li>The meter grows with distance. Arrive early for a bigger tip. Crashes cut the tip and break your combo.</li>
-          <li>Pass close to traffic at speed for Near Miss cash, and honk so nearby scooters move aside.</li>
-          <li>Reach the earnings goal to clear a level. 1.5x the goal earns 2 stars and 2x earns 3 stars.</li>
-        </ul>
-        <h2>Levels</h2>
-        <p>Five levels, each with its own time limit, earnings goal, traffic, weather and music: Morning Commute, Lunch Rush, Monsoon Hour, Neon Night and Festival Eve.</p>
-        <h2>Controls</h2>
-        <p>Keyboard: W or Up to throttle, A and D or Left and Right to steer, S or Down to brake and reverse, H to honk, Esc or P to pause, M to mute. On phones and tablets, touch controls appear automatically.</p>
-        <h2>Passengers</h2>
-        <p>Six regular customers, each with a face, a personality and their own lines: Aunty Lan the street-food vendor, Minh the late student, Mr. Hoang the office manager, Grandma Tu, Priya the backpacker from Pune and Chef Bao with a pot of pho.</p>
-        <p>Made by Kartik Labhshetwar. Source code on <a href="https://github.com/KartikLabhshetwar/honk-saigon">GitHub</a> under the Apache-2.0 license. A Markdown version of this page is at <a href="/index.md">/index.md</a> and a site summary for AI agents is at <a href="/llms.txt">/llms.txt</a>.</p>
-      </main>
-    </div>
+    <div id="app"></div>
+    <main class="about">
+      <h1>Honk Saigon: a motorbike taxi game</h1>
+      <p>Honk Saigon is a free 3D browser game about driving a motorbike taxi, called a "xe om" in Vietnam, through rush-hour Saigon. Pick up customers waving from the sidewalk, weave through swarms of scooters and cyclos, and drop them off before their patience runs out. Clear five shifts across a day and night in the city and earn as much Vietnamese dong (VND) as you can. Each shift lasts under three minutes. There is nothing to download and no account to make: the game runs in any modern browser with WebGPU or WebGL 2, on desktop or phone.</p>
+      <h2>How do you play Honk Saigon?</h2>
+      <ul>
+        <li>Stop inside the orange ring to pick up a customer, then follow the green arrow, mini-map and beacon to the drop-off.</li>
+        <li>The meter grows with distance. Arrive early for a bigger tip and 5 to 15 extra seconds on the clock. Crashes cut the tip and break your combo.</li>
+        <li>Pass close to traffic at speed for Near Miss cash. Near misses within about 2 seconds chain up to x5, and a crash loses the pot.</li>
+        <li>Honk so nearby scooters move aside.</li>
+        <li>Reach the earnings goal to clear a level. 1.5x the goal earns 2 stars and 2x earns 3 stars.</li>
+      </ul>
+      <h2>What levels and modes are there?</h2>
+      <p>Five levels, each with its own time limit, earnings goal, traffic, weather and music. Each level also has three challenges.</p>
+      <table>
+        <thead><tr><th>Level</th><th>Time limit</th><th>Earnings goal</th><th>Street event</th></tr></thead>
+        <tbody>
+          <tr><td>Morning Commute</td><td>105 seconds</td><td>75,000 VND</td><td>None</td></tr>
+          <tr><td>Lunch Rush</td><td>130 seconds</td><td>145,000 VND</td><td>None</td></tr>
+          <tr><td>Monsoon Hour</td><td>130 seconds</td><td>140,000 VND</td><td>Flooded street</td></tr>
+          <tr><td>Neon Night</td><td>155 seconds</td><td>210,000 VND</td><td>Police checkpoint</td></tr>
+          <tr><td>Festival Eve</td><td>155 seconds</td><td>255,000 VND</td><td>Lion dance</td></tr>
+        </tbody>
+      </table>
+      <img src="/screenshots/festival-eve.jpg" width="1600" height="900" loading="lazy" alt="Honk Saigon gameplay on Festival Eve: a motorbike taxi passes a red scooter at night and a Near Miss x1 counter pops up" />
+      <p>Night Shift is an endless mode that unlocks after Festival Eve: traffic and impatience keep rising, and you play to beat your best. Daily Shift is one seeded shift per day, the same for every player. Only your first run counts, and a Share button copies your result and streak.</p>
+      <h2>What are the controls?</h2>
+      <p>Keyboard: W or Up to throttle, A and D or Left and Right to steer, S or Down to brake and reverse, H to honk, Esc or P to pause, M to mute. On phones and tablets, touch controls appear automatically, in landscape or portrait.</p>
+      <h2>Who are the passengers?</h2>
+      <p>Six regular customers, each with a face, a personality and their own lines: Aunty Lan the street-food vendor, Minh the late student, Mr. Hoang the office manager, Grandma Tu, Priya the backpacker from Pune and Chef Bao with a pot of pho. Each regular has a 5-chapter story in your contacts book, told one chapter per ride. Some rides come with a twist: Rush (half the time, double tip), Fragile (a crash ruins the tip) or Two stops.</p>
+      <h2>What is the garage?</h2>
+      <p>Every shift's earnings go into savings. In the garage you spend them on a louder horn, rain tires, a comfy seat, a tuned engine and paint colours.</p>
+      <h2>Guides and stories</h2>
+      <ul>
+        <li><a href="/blog/why-play-honk-saigon/">Why you should play Honk Saigon</a>: nine reasons it is worth a coffee break.</li>
+        <li><a href="/blog/how-to-play-honk-saigon/">How to play Honk Saigon</a>: a beginner's guide to your first shift.</li>
+        <li><a href="/blog/honk-saigon-three-star-guide/">How to get 3 stars on every level</a>: tips, combos, riders and garage upgrades.</li>
+        <li><a href="/blog/what-is-a-xe-om/">What is a xe om?</a> Saigon's motorbike taxis, explained.</li>
+      </ul>
+      <h2>Frequently asked questions</h2>
+      <h3>Is Honk Saigon free?</h3>
+      <p>Yes. Honk Saigon is free to play in the browser, with no download, sign-up or account. The source code is open under the Apache-2.0 license.</p>
+      <h3>What do I need to play?</h3>
+      <p>A modern browser with JavaScript and WebGPU or WebGL 2. The game uses WebGPU when the browser supports it and falls back to WebGL 2 automatically.</p>
+      <h3>Does Honk Saigon work on phones?</h3>
+      <p>Yes. Touch controls with icons and labels appear automatically on touch screens, and the game plays in landscape or portrait.</p>
+      <h3>What is a xe om?</h3>
+      <p>A xe om is a motorbike taxi in Vietnam: the passenger rides on the back seat behind the driver. The name means "hug bike". In Honk Saigon you are the xe om driver.</p>
+      <h3>Is my progress saved?</h3>
+      <p>Yes. Unlocked levels, stars, best scores, garage savings and your Daily Shift streak are saved in your browser's local storage.</p>
+      <h3>Who made Honk Saigon?</h3>
+      <p>Honk Saigon was made by <a href="https://x.com/code_kartik">Kartik Labhshetwar</a>. The source code is on <a href="https://github.com/KartikLabhshetwar/honk-saigon">GitHub</a> under the Apache-2.0 license. Music and sound are CC0 recordings from Freesound.</p>
+      <p>Last updated <time datetime="2026-12-23">23 December 2026</time>. A Markdown version of this page is at <a href="/index.md">/index.md</a> and a site summary for AI agents is at <a href="/llms.txt">/llms.txt</a>.</p>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

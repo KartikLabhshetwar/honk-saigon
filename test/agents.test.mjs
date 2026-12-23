@@ -23,7 +23,7 @@ const get = (path, accept, method = 'GET') =>
 
 const appText = () =>
   indexHtml
-    .match(/<div id="app">([\s\S]*?)<\/div>/)[1]
+    .match(/<main class="about">([\s\S]*?)<\/main>/)[1]
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -94,6 +94,7 @@ test('unknown paths return a 404 HTML page for browsers and other clients', asyn
 });
 
 test('homepage raw HTML carries meaningful content without JavaScript', () => {
+  assert.match(indexHtml, /<div id="app"><\/div>/, 'main.ts empties #app, so the page text must live outside it to survive rendering');
   const text = appText();
   assert.ok(text.length >= 500, `only ${text.length} chars in #app`);
   const headings = [...indexHtml.matchAll(/<h([1-6])\b/g)].map((m) => Number(m[1]));

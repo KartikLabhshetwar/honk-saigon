@@ -5,9 +5,10 @@ const OFFERED = [HTML, MARKDOWN];
 
 const NOT_FOUND_MARKDOWN = `# 404 Not Found
 
-There is no page at this address on honksaigon.fun. Honk Saigon is a single-page browser game, so the only page is the homepage.
+There is no page at this address on honksaigon.fun. Honk Saigon is a browser game. The game is on the homepage and guides are on the blog.
 
 - Homepage: https://honksaigon.fun/
+- Blog: https://honksaigon.fun/blog/
 - Markdown overview: https://honksaigon.fun/index.md
 - Site summary for AI agents: https://honksaigon.fun/llms.txt
 - Sitemap: https://honksaigon.fun/sitemap.xml
@@ -18,8 +19,8 @@ const NOT_FOUND_HTML = `<!doctype html>
 <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>Page not found | Honk Saigon</title></head>
 <body>
 <h1>404 Not Found</h1>
-<p>There is no page at this address on honksaigon.fun. Honk Saigon is a single-page browser game.</p>
-<p><a href="/">Play Honk Saigon</a>, read the <a href="/index.md">Markdown overview</a>, the <a href="/llms.txt">llms.txt</a> or the <a href="/sitemap.xml">sitemap</a>.</p>
+<p>There is no page at this address on honksaigon.fun. Honk Saigon is a browser game.</p>
+<p><a href="/">Play Honk Saigon</a>, read the <a href="/blog/">blog</a>, the <a href="/index.md">Markdown overview</a>, the <a href="/llms.txt">llms.txt</a> or the <a href="/sitemap.xml">sitemap</a>.</p>
 </body>
 </html>
 `;
