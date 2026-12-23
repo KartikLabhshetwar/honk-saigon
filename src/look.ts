@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, Loop, abs, asin, atan, attribute, cameraPosition, cameraViewMatrix, convertToTexture, cos, dFdx, dFdy, deltaTime, exp, float, floor, fog, frameId, frontFacing, hash, instanceIndex, int, interleavedGradientNoise, log2, mix, mod, mrt, normalLocal, normalWorld,
-  max, mx_cell_noise_float, mx_noise_float, normalGeometry, normalMap, normalView, normalWorldGeometry, output, pass, positionGeometry, positionLocal, positionPrevious, positionView, positionViewDirection, positionWorld, reflect, renderOutput, rotate, screenCoordinate, screenSize, screenUV, select, sin, smoothstep, step, texture, time, uint, uniform, uv, varying, vec2, vec3, vec4, velocity, vogelDiskSample,
+  max, mx_cell_noise_float, mx_noise_float, normalGeometry, normalMap, normalView, normalViewGeometry, normalWorldGeometry, output, pass, positionGeometry, positionLocal, positionPrevious, positionView, positionViewDirection, positionWorld, reflect, renderOutput, rotate, screenCoordinate, screenSize, screenUV, select, sin, smoothstep, step, texture, time, uint, uniform, uv, varying, vec2, vec3, vec4, velocity, vogelDiskSample,
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
@@ -289,6 +289,12 @@ const own = (key: string, rest: unknown): any => (uniform(rest as any) as any).o
 /** Lets a mesh dissolve: `here` in its userData goes from 0, gone, to 1, solid. Whatever comes right up to the camera dissolves by itself. */
 const present = () => restless.lessThan(own('here', 1).mul(smoothstep(0.8, 1.5, (positionView as any).length())));
 
+/** Skin and cloth fold over themselves in the crook of an arm: whatever is seen from behind there but still points at the camera is lit as the outside. */
+function creased(way: any) {
+  const out: any = normalViewGeometry;
+  return select((frontFacing as any).not().and(out.dot(positionViewDirection).greaterThan(0)), reflect(way, out), way);
+}
+
 /** Skin, cloth and hair of one person: `look` holds roughness, metal, how much of the `dye` in the mesh's userData a point takes, and how freely it flaps with `wind`. */
 export function clothMaterial(map: THREE.Texture, bump: THREE.Texture, crowd = false) {
   map.flipY = false;
@@ -297,7 +303,7 @@ export function clothMaterial(map: THREE.Texture, bump: THREE.Texture, crowd = f
   const dye: any = crowd ? attribute('dye', 'vec3') : own('dye', WHITE);
   const image: any = texture(map);
   m.colorNode = vec4(image.rgb.mul(mix(vec3(1), dye, look.z)), image.a);
-  m.normalNode = embossed(texture(bump));
+  m.normalNode = creased(embossed(texture(bump)));
   m.roughnessNode = look.x;
   m.metalnessNode = look.y;
   m.emissiveNode = (m.colorNode as any).rgb.mul(lamplight);
@@ -856,7 +862,7 @@ export class Finish {
   }
 
   set(level: Level) {
-    this.glare.value = level.night ? 0.4 : 0.1;
+    this.glare.value = level.night ? 0.4 : 0.06;
     this.glareFrom.value = level.night ? 1 : 3;
     this.exposure.value = level.exposure;
   }

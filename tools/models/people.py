@@ -9,6 +9,7 @@ from dataclasses import replace
 
 import numpy as np
 from PIL import Image
+from scipy.spatial import cKDTree
 
 import atlas
 import glb
@@ -44,6 +45,22 @@ def regions(figure):
     return [replace(body, faces=[f for f, k in zip(body.faces, kinds) if k == name], density=body.density * d, points=body.points.copy() if name == "mouth" else body.points) for name, d in share.items() if name in kinds]
 
 
+def sleek(points, normal, reach=0.012):
+    """Lets every point of the hair share its normal with the locks round it, so that light runs over the head and not over single strips."""
+    out = normal.copy()
+    for i, near in enumerate(cKDTree(points).query_ball_point(points, reach * 2.5)):
+        weight = np.exp(-((points[near] - points[i]) ** 2).sum(1) / (2 * reach ** 2)) * np.maximum(normal[near] @ normal[i], 0)
+        out[i] = weight @ normal[near]
+    return out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
+
+
+def limbs(part):
+    """How finely arms and legs keep their shape, most of all where they bend; without this the hands and the face would take nearly every triangle."""
+    of = {b: part.weights[:, k] for k, b in enumerate(BONES)}
+    bend = sum(4 * of[a + side] * of[b + side] for a, b in (("UpperArm", "Forearm"), ("Thigh", "Shin")) for side in "LR")
+    return 0.3 + 0.25 * np.clip(bend, 0, 1)
+
+
 def looseness(part, normal, joints):
     """How freely each point of a top flaps in the wind: the back and hem, not the limbs."""
     trunk = part.weights[:, [BONES.index(b) for b in ("Hips", "Spine", "Chest")]].sum(1)
@@ -65,7 +82,10 @@ def solid(name, pieces, figure, side):
         used = np.unique([c[0] for f in faces for c in f])
         new = np.full(len(part.points), -1)
         new[used] = np.arange(len(used)) + start
-        n = normals(part.points, faces)
+        own = normals(part.points, faces)
+        n = own.copy()
+        if part.sleek:
+            n[used] = sleek(part.points[used], own[used])
         look = np.zeros((len(part.points), 6))
         look[:, 0], look[:, 1], look[:, 2] = part.rough, part.metal, part.dye
         look[:, 3] = looseness(part, n, figure.joints) if part.flaps else 0
@@ -75,17 +95,18 @@ def solid(name, pieces, figure, side):
             if d is None:
                 moved += [np.zeros((len(used), 6))]
                 continue
-            turned = normals(part.points + d, faces) - n
+            turned = normals(part.points + d, faces) - own
             moved += [d[used], turned[used]]
         points.append(part.points[used])
         values.append(np.concatenate([n[used], np.pad(part.weights[used], ((0, 0), (0, 1))), look[used], *moved], 1))
-        care = np.zeros(len(part.points))
+        care = np.zeros((len(part.points), 2))
         if part.name == "body":
             hands = part.weights[:, BONES.index("HandL")] + part.weights[:, BONES.index("HandR")]
-            rest = part.weights[:, BONES.index("Head")] * 0.45 + hands * 0.85
+            rest = part.weights[:, BONES.index("Head")] * 0.45 + hands * 0.7
             lips = np.abs(part.points - figure.mouth)
             still = (lips[:, 0] < 0.034) & (lips[:, 1] < 0.022) & (lips[:, 2] < 0.04)
-            care = np.where(face_of(figure), 0.97, np.clip(rest + figure.ears * 0.5, 0, 0.97)) if figure.moods else np.where(face_of(figure), np.where(still, 1, 0.95), np.clip(rest, 0, 1))
+            much = np.where(face_of(figure), 0.97, np.clip(rest + figure.ears * 0.5, 0, 0.97)) if figure.moods else np.where(face_of(figure), np.where(still, 1, 0.95), np.clip(rest, 0, 1))
+            care = np.column_stack([np.maximum(much, limbs(part)), np.minimum(much, 0.95)])
         keep.append(care[used])
         for p, charts in shared:
             for chart in charts:
@@ -102,10 +123,11 @@ def solid(name, pieces, figure, side):
 def raw(name, work):
     """Shapes, dresses and paints one person, and leaves arrays for Blender to simplify."""
     figure = CAST[name]()
-    side = figure.side
+    fine = 1 if figure.side > 1024 else 2
+    side = figure.side * fine
     parts = [*regions(figure), *figure.parts[1:], *figure.prop]
-    found, scale = atlas.lay_out(parts, side)
-    colour, bump = atlas.paint(found, side)
+    found, scale = atlas.lay_out(parts, side, fine)
+    colour, bump = (atlas.shrunk(image, fine) for image in atlas.paint(found, side))
     Image.fromarray((np.clip(colour, 0, 1) * 255).astype(np.uint8), "RGBA").save(os.path.join(work, name + ".png"))
     Image.fromarray((np.clip(bump, 0, 1) * 255).astype(np.uint8), "RGB").save(os.path.join(work, name + "_n.png"))
     groups = {}
@@ -123,7 +145,7 @@ def raw(name, work):
             out[f"{kind}/{key}"] = value
         out[f"{kind}/counts"] = np.array([near[kind], far.get(kind, 0)])
     np.savez(os.path.join(work, name + ".raw.npz"), **out)
-    print(f"{name}: {scale:.0f} px/m; " + ", ".join(f"{k} {len(d['tris'])}>{near[k]}>{far.get(k, 0)}" for k, d in data.items()), flush=True)
+    print(f"{name}: {scale / fine:.0f} px/m; " + ", ".join(f"{k} {len(d['tris'])}>{near[k]}>{far.get(k, 0)}" for k, d in data.items()), flush=True)
 
 
 def joined(thin, names, level):

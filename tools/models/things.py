@@ -5,7 +5,7 @@ import numpy as np
 from scipy.interpolate import CubicSpline
 from scipy.spatial import cKDTree
 
-from human import BONES, Part
+from human import BONES, Part, normals
 
 TAU = np.pi * 2
 
@@ -240,20 +240,23 @@ def palm_leaf(rng, size=(256, 1024)):
     return np.clip(colour, 0, 1)
 
 
-def cone_hat(head, rng, hair=None, radius=0.208, height=0.158, tilt=-0.12, lift=0.042):
-    """The leaf hat, with its shaded inside and rim; hair that would come through it is pressed down."""
+def cone_hat(head, skin, rng, hair, radius=0.208, height=0.158, tilt=-0.12, lift=0.042):
+    """The leaf hat, with its shaded inside and rim; it sits as high as the head needs, and hair that would come through it is pressed down."""
     around = np.linspace(-np.pi, np.pi, 41)[:-1]
     down = np.array([0.012, 0.1, 0.25, 0.42, 0.6, 0.78, 0.92, 1.0])
     apex = np.array([0, head.centre[1] + head.radii[1] + lift, head.centre[2] - 0.004])
     c, s = np.cos(tilt), np.sin(tilt)
     lean = np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
 
-    if hair is not None:
-        at = (hair.points - apex) @ lean
-        roof = -np.hypot(at[:, 0], at[:, 2]) / radius * height - 0.016
-        high = (at[:, 1] > roof) & (roof > -height)
-        at[high, 1] = roof[high]
-        hair.points[high] = (apex + at @ lean.T)[high]
+    def through(points, room):
+        at = (points - apex) @ lean
+        roof = -np.hypot(at[:, 0], at[:, 2]) / radius * height - room
+        return at, np.where(roof > -height, at[:, 1] - roof, 0)
+
+    apex[1] += max(0, through(skin, 0.02)[1].max()) / c
+    at, over = through(hair.points, 0.016)
+    at[:, 1] -= np.maximum(over, 0)
+    hair.points[over > 0] = (apex + at @ lean.T)[over > 0]
 
     def cone(k, inset):
         r = (k * radius - inset)[:, None]
@@ -508,22 +511,155 @@ def wrap(cloth, y0, y1, arc, image, rows=9, cols=19, gap=0.008, flare=0.0, name=
         table.append(np.column_stack([ways[:, 0] * last, np.full(cols, y), middle[1] + ways[:, 1] * last]))
     table = np.array(table)
     flat = table.reshape(-1, 3)
+    for part in cloth:
+        flat = resting(flat, part, gap / 2)
     away, ids = cKDTree(p).query(flat, k=24)
     k = 1 / (away + 0.02) ** 2
     weights = (held[ids] * k[..., None]).sum(1) / k.sum(1)[:, None]
-    return face_out(sheet(name, table, image, weights, **looks), np.array([0, (y0 + y1) / 2, 0]))
+    return face_out(sheet(name, flat.reshape(table.shape), image, weights, **looks), np.array([0, (y0 + y1) / 2, 0]))
 
 
-def backpack(shirt, joints, image, strap_image, size=(0.29, 0.4, 0.13)):
-    """A day pack on the back, with bands over both shoulders."""
-    p = shirt.points
+def over(part):
+    """Returns a measure of how high points stand over a part and which way leads off it."""
+    out = normals(part.points, part.faces)
+    used = np.unique([c[0] for f in part.faces for c in f])
+    tree = cKDTree(part.points[used])
+
+    def measure(points):
+        near = used[tree.query(points, 4)[1]]
+        return np.einsum("ijk,ijk->ij", points[:, None] - part.points[near], out[near]).min(1), unit(out[near].mean(1))
+
+    return measure
+
+
+def resting(points, part, gap=0.007):
+    """Moves points that lie in or too close to a part out onto its surface."""
+    high, out = over(part)(points)
+    return points + out * np.maximum(gap - high, 0)[:, None]
+
+
+def taut(line, part, gap=0.004, rounds=60):
+    """Pulls a band tight over a part, with both ends where they are: it touches what bulges and spans what is hollow."""
+    measure = over(part)
+    for k in range(rounds + 1):
+        high, out = measure(line)
+        pull = np.zeros_like(line)
+        pull[1:-1] = (line[2:] + line[:-2]) / 2 - line[1:-1]
+        move = np.maximum((pull * out).sum(1), gap - high) if k else gap - high
+        move[[0, -1]] = 0
+        line = line + out * move[:, None]
+    return line
+
+
+def clinging(part, to, room=0.01):
+    """Lets a part move with whatever of another part it lies on."""
+    used = np.unique([c[0] for f in to.faces for c in f])
+    away, ids = cKDTree(to.points[used]).query(part.points, 12)
+    near = 1 / (away + room) ** 2
+    part.weights = (to.weights[used[ids]] * near[..., None]).sum(1) / near.sum(1)[:, None]
+    return part
+
+
+@dataclass
+class Sack:
+    """A soft bag: flat towards the wearer, round at the top and deeper at the bottom. Around is 0 on the wearer's side, up runs from -1 at the floor to 1 at the top."""
+
+    middle: np.ndarray
+    size: tuple
+
+    def at(self, around, up):
+        power = lambda v: np.sign(v) * np.abs(v) ** (2 / 3.4)
+        n = np.where(up < 0, 4.2, 2.7)
+        wide, deep = np.maximum(1 - np.abs(up) ** n, 0) ** (1 / n), np.maximum(1 - np.abs(up) ** 3.2, 0) ** (1 / 3.2)
+        shape = np.broadcast_arrays(wide * power(np.sin(around)), up, (1 - 0.14 * up) * (deep * power(np.cos(around)) - 1))
+        return self.middle + np.stack(shape, -1) * np.array(self.size) / 2
+
+    def skin(self, name, image, seed, sag=0.012, **looks):
+        """The bag itself, a little uneven from what is in it."""
+        up = np.array([-1, -0.985, -0.95, -0.88, -0.76, -0.55, -0.3, -0.05, 0.2, 0.42, 0.6, 0.75, 0.87, 0.95, 0.988, 1])
+        table = self.at(np.linspace(-np.pi, np.pi, 29)[None, :-1], up[:, None])
+        away = unit(table - self.middle + [0, 0, self.size[2] / 2])
+        return face_out(sheet(name, table + away * smooth_noise(np.random.default_rng(seed), *table.shape[:2], (8, 7))[..., None] * sag, image, "Chest", closed=True, **looks))
+
+    def seam(self, depth, start=-1.0, count=17):
+        """Where a cut at one depth, from -1 outside to 1 at the wearer's back, meets the bag: from one side over the top to the other, and all round when it starts at -1."""
+        top = (1 - abs(depth) ** 3.2) ** (1 / 3.2)
+        up = top * np.sin(np.linspace(np.arcsin(max(start / top, -1)), np.pi / 2, count))
+        deep = np.maximum(1 - np.abs(up) ** 3.2, 1e-9) ** (1 / 3.2)
+        half = self.at(np.arccos(np.clip(np.sign(depth) * np.abs(depth / deep) ** 1.7, -1, 1)), up) - self.middle
+        return self.middle + np.concatenate([half, half[-2::-1] * [-1, 1, 1]])
+
+
+def nylon(colour, seed, size=(320, 640)):
+    """Woven bag cloth: a fine grain, faded where it rubs."""
+    rng = np.random.default_rng(seed)
+    tone = 1 + (rng.random(size) - 0.5) * 0.16 + smooth_noise(rng, *size, (90, 120)) * 0.22
+    return np.clip(np.array(colour) * tone[..., None], 0, 1)
+
+
+def webbing(colour, size=(40, 640)):
+    """A padded band with a bound edge and a row of stitches along it."""
+    across = np.abs(np.linspace(-1, 1, size[0]))[:, None]
+    tone = 1 + (np.random.default_rng(5).random(size) - 0.5) * 0.16 - 0.28 * (across > 0.82) + 0.5 * ((np.abs(across - 0.72) < 0.03) & (np.arange(size[1]) % 9 < 6))
+    return np.clip(np.array(colour) * tone[..., None], 0, 1)
+
+
+def zipper(size=(24, 512)):
+    """A coil zip on its tape."""
+    across = np.abs(np.linspace(-1, 1, size[0]))[:, None]
+    tone = np.where(across < 0.42, 0.30 + 0.07 * np.sin(np.arange(size[1]) * 2.1)[None], 0.13)
+    return np.clip(np.ones((*size, 3)) * tone[..., None], 0, 1)
+
+
+def day_pack(middle, size, cloth, trim, bottle):
+    """A nylon day pack: main bag, pocket, zips with their pulls, piped seams, a grip and a patch, and maybe a bottle at its side."""
+    bag = Sack(np.asarray(middle, float), size)
+    main = bag.skin("pack", cloth, 3, rough=0.8, density=0.85)
+    out = [main]
+    lower = Sack(bag.at(np.array(np.pi), np.array(-0.42)) + [0, 0, 0.022], (size[0] * 0.8, size[1] * 0.46, 0.075))
+    pocket = lower.skin("pack_pocket", cloth[::2, ::2], 8, sag=0.008, rough=0.8, density=0.85)
+    out.append(pocket)
+    for sack, on, zip_at, start, edge in ((bag, main, -0.3, -0.35, -0.93), (lower, pocket, -0.25, 0.1, None)):
+        half = 0.011 / sack.size[2]
+        band = [resting(sack.seam(zip_at + k * half, start), on, rise) for k, rise in ((-1, 0.0012), (0, 0.0024), (1, 0.0012))]
+        out.append(face_out(sheet("pack_zip", np.array(band), zipper(), "Chest", rough=0.55, density=0.6), sack.middle - [0, 0, sack.size[2] / 2]))
+        for k in (12, 15):
+            hang = band[1][k]
+            fall = resting(hang + np.array([[0, 0.002, 0], [0.004, -0.012, 0], [0.006, -0.03, 0], [0.005, -0.044, 0]]), on, 0.004)
+            out.append(tube("pack_pull", fall, [0.0018, 0.0022, 0.0034, 0.003], trim[:, :64], "Chest", sides=5, rough=0.6, density=0.4))
+        if edge:
+            out.append(tube("pack_piping", resting(sack.seam(edge)[:-1], on, 0.0008), 0.003, trim[:, :64], "Chest", sides=6, closed=True, rough=0.6, density=0.4))
+    top = bag.at(np.array(0.0), np.array(0.97))
+    out.append(tube("pack_grip", top + np.array([[-0.034, -0.014, -0.012], [-0.031, 0.012, -0.010], [-0.018, 0.026, -0.008], [0.018, 0.026, -0.008], [0.031, 0.012, -0.010], [0.034, -0.014, -0.012]]), 0.0055, trim[:, :64], "Chest", sides=6, rough=0.75, density=0.4))
+    face = lower.at(np.array(np.pi), np.array(-0.3))
+    patch = np.array([[face + [x, y, 0] for x in (-0.026, 0, 0.026)] for y in (0.013, 0, -0.013)])
+    out.append(face_out(sheet("pack_patch", resting(patch.reshape(-1, 3), pocket, 0.002).reshape(patch.shape), leather((0.42, 0.27, 0.16), 6, (32, 64)), "Chest", rough=0.6, density=0.6), lower.middle))
+    if bottle:
+        base = bag.at(np.array(np.pi / 2), np.array(-0.86)) + [0.03, 0, 0]
+        out.append(turned("bottle", [(0.004, 0.0), (0.03, 0.002), (0.033, 0.01), (0.033, 0.155), (0.027, 0.176), (0.017, 0.186), (0.017, 0.19), (0.019, 0.191), (0.019, 0.212), (0.004, 0.214)], base, bottle_paint(), "Chest", 14, rough=0.3, metal=0.5, density=0.6))
+        out.append(turned("bottle_sleeve", [(0.004, -0.006), (0.034, -0.004), (0.038, 0.006), (0.039, 0.1), (0.0355, 0.104)], base, cloth[::4, ::4], "Chest", 14, rough=0.85, density=0.6))
+    return out
+
+
+def bottle_paint(size=(128, 64)):
+    """A steel bottle with a black cap."""
+    out = np.ones((*size, 3)) * np.array((0.60, 0.67, 0.70))
+    out[int(size[0] * 0.66):] = 0.12
+    return out
+
+
+def backpack(shirt, joints, cloth, trim, size=(0.30, 0.42, 0.15), bottle=False):
+    """A day pack on the back, held by padded bands over both shoulders."""
+    trunk = shirt.weights[:, [BONES.index(b) for b in ("Hips", "Spine", "Chest")]].sum(1) > 0.6
+    torso = shirt.keep(lambda ids: trunk[ids].all())
+    p = torso.points[np.unique([c[0] for f in torso.faces for c in f])]
     high = joints["UpperArmL"][1]
     back = lambda y, x=0.0: p[(np.abs(p[:, 1] - y) < 0.03) & (np.abs(p[:, 0] - x) < 0.05)][:, 2].min()
     front = lambda y, x: p[(np.abs(p[:, 1] - y) < 0.03) & (np.abs(p[:, 0] - x) < 0.035)][:, 2].max()
-    middle = high - 0.03 - size[1] / 2
+    middle = high - 0.02 - size[1] / 2
     rear = min(back(middle + 0.1), back(middle), back(middle - 0.1))
-    out = [box("pack", (0, middle, rear - size[2] / 2 + 0.012), size, image, "Chest", 0.09, rough=0.85, density=0.8),
-           box("pack_pocket", (0, middle - size[1] * 0.17, rear - size[2] + 0.004), (size[0] * 0.78, size[1] * 0.46, 0.05), image, "Chest", 0.12, rough=0.85, density=0.6)]
+    flank = np.abs(p[np.abs(p[:, 1] - middle + 0.1) < 0.03][:, 0]).max() + 0.006
+    out = day_pack((0, middle, rear + 0.012), size, cloth, trim, bottle)
     for s in (1, -1):
         x = s * 0.095
         around = joints["UpperArmL"][2]
@@ -531,16 +667,18 @@ def backpack(shirt, joints, image, strap_image, size=(0.29, 0.4, 0.13)):
         crown = p[(np.abs(p[:, 0] - x) < 0.03) & (np.abs(p[:, 2] - around) < 0.03)][:, 1].max() + 0.014
         path = [(x * 0.85, high - 0.075, rim(high - 0.075, False)), (x * 0.92, high - 0.02, rim(high - 0.02, False)), (x, crown - 0.012, around - 0.045), (x, crown, around), (x, crown - 0.012, around + 0.04)]
         path += [(x * (1 + 0.35 * (high - y) / 0.3), y, rim(y, True)) for y in np.linspace(high - 0.02, middle - 0.06, 6)]
-        path += [(s * 0.172, middle - 0.1, joints["Chest"][2] + 0.02), (s * 0.15, middle - size[1] * 0.38, rear + 0.01)]
-        smooth = CubicSpline(np.arange(len(path)), np.array(path))(np.linspace(0, len(path) - 1, 34))
-        path = smooth
-        ahead = unit(np.gradient(path, axis=0))
+        path += [(s * flank, middle - 0.1, joints["Chest"][2] + 0.02), (s * size[0] * 0.44, middle - size[1] * 0.38, rear - 0.004)]
+        path = CubicSpline(np.arange(len(path)), np.array(path))(np.linspace(0, len(path) - 1, 40))
+        along = np.linspace(0, 1, len(path))
         outside = unit(path - np.array([x * 0.55, middle + 0.05, joints["Chest"][2]]))
-        side = unit(np.cross(ahead, outside)) * 0.021
+        side = unit(np.cross(unit(np.gradient(path, axis=0)), outside)) * np.interp(along, [0.68, 0.8], [0.024, 0.009])[:, None]
         side = np.where((side[:, :1] * s) < 0, -side, side)
-        _, ids = cKDTree(p).query(path)
-        held = np.tile(shirt.weights[ids], (2, 1))
-        out.append(face_out(sheet("pack_strap", np.array([path - side, path + side]), strap_image, held, rough=0.85, density=0.5), np.array([0, middle, joints["Chest"][2]])))
+        thick = np.interp(along, [0.68, 0.8], [1, 0.12])
+        band = [taut(path + side * k, torso, 0.0015 + rise * thick) for k, rise in ((-1, 0.0), (-0.85, 0.007), (0, 0.0095), (0.85, 0.007), (1, 0.0))]
+        strap = clinging(face_out(sheet("pack_strap", np.array(band), trim, "Chest", rough=0.85, density=0.6), np.array([0, middle, joints["Chest"][2]])), torso)
+        tied = np.tile(np.interp(along, [0.85, 1], [0, 1]), len(band))[:, None]
+        strap.weights = strap.weights * (1 - tied) + one("Chest", len(tied)) * tied
+        out.append(strap)
     return out
 
 
@@ -555,20 +693,40 @@ def toque(head, image, tall=0.2):
     return face_out(sheet("toque", table, image, "Head", closed=True, rough=0.92, density=0.7), np.array([0, y + 0.08, head.centre[2]]))
 
 
-def scarf(points, joints, image, thick=0.013):
-    """A knotted neckerchief."""
-    y = joints["Head"][1] + 0.012
-    ring = points[(np.abs(points[:, 1] - y) < 0.012) & (np.abs(points[:, 0]) < 0.1)]
-    middle = ring[:, [0, 2]].mean(0)
-    around = np.linspace(-np.pi, np.pi, 21)[:-1]
-    ways = np.stack([np.sin(around), np.cos(around)], -1)
-    reach = ((ring[:, [0, 2]] - middle) @ ways.T).max(0) + 0.006
-    path = np.column_stack([middle[0] + ways[:, 0] * reach, y - 0.012 * np.cos(around), middle[1] + ways[:, 1] * reach])
-    front = path[np.argmax(path[:, 2])]
-    out = [tube("scarf", path, thick, image, "Chest", closed=True, rough=0.9, density=0.5), ball("scarf_knot", front + [0, -0.012, 0.012], 0.015, image, "Chest", (1, 0.9, 0.8), (8, 5), rough=0.9, density=0.4)]
+def scarf(neck, collar, body, image, thick=0.0125):
+    """A neckerchief rolled round the neck: it lies on the fold of a collar, moves with the neck and is knotted in front."""
+    skin = body.points[np.unique([c[0] for f in body.faces for c in f])]
+    middle = neck + [0, 0, 0.013]
+    around = np.linspace(-np.pi, np.pi, 29)[:-1]
+    ways = np.stack([np.sin(around), np.zeros_like(around), np.cos(around)], -1)
+
+    def beside(points, k, wide=0.3):
+        at = points - middle
+        far = np.hypot(at[:, 0], at[:, 2])
+        near = (np.abs((np.arctan2(at[:, 0], at[:, 2]) - around[k] + np.pi) % TAU - np.pi) < wide) & (far < 0.09) & (np.abs(at[:, 1]) < 0.06)
+        return at[near, 1], far[near]
+
+    calm = lambda v: (np.roll(v, 1) + 2 * v + np.roll(v, -1)) / 4
+    high = calm(calm(np.array([max(beside(collar.points, k)[0].max(initial=-1), -0.050) for k in range(len(around))])))
+    reach = []
+    for k, y in enumerate(high):
+        up, far = beside(skin, k)
+        reach.append(far[np.abs(up - y) < 0.014].mean())
+    path = middle + ways * (calm(np.array(reach)) + thick * 0.75)[:, None] + np.column_stack([0 * high, high + thick * 0.35, 0 * high])
+    roll = tube("scarf", path, thick, image, "Chest", sides=12, closed=True, rough=0.9, density=0.6)
+    rings, turns = roll.points.reshape(-1, 12, 3), np.linspace(0, TAU, 12, endpoint=False)
+    twist = 0.13 * np.cos(3 * turns[None] + 9 * np.append(around, around[0])[:, None])
+    heart = np.concatenate([path, path[:1]])[:, None]
+    roll.points = (heart + (rings - heart) * (1 + twist)[..., None]).reshape(-1, 3)
+    front = path[len(path) // 2]
+    out = [roll, ball("scarf_knot", front + [0, -0.004, 0.008], 0.017, image, "Chest", (1.0, 0.85, 0.8), (12, 8), rough=0.9, density=0.5)]
     for s in (1, -1):
-        out.append(tube("scarf_end", [front + [0, -0.015, 0.012], front + [s * 0.014, -0.045, 0.012], front + [s * 0.024, -0.08, 0.006]], [0.006, 0.012, 0.009], image, "Chest", rough=0.9, density=0.4))
-    return out
+        rows = []
+        for down, aside, wide, flat in ((0.006, 0.002, 0.006, 0.005), (0.022, 0.009, 0.010, 0.006), (0.045, 0.017, 0.016, 0.0055), (0.07, 0.026, 0.021, 0.004), (0.092, 0.033, 0.017, 0.002), (0.106, 0.038, 0.002, 0.001)):
+            heart = resting(front[None] + [s * aside, -down, 0.008], collar, flat + 0.003)[0]
+            rows.append(heart + np.stack([np.cos(turns) * wide, np.zeros(12), np.sin(turns) * flat], -1))
+        out.append(face_out(sheet("scarf_end", np.array(rows), image, "Chest", closed=True, rough=0.9, density=0.5)))
+    return [clinging(part, body) for part in out]
 
 
 def panels(cloth, high, low, image, flare=0.05):

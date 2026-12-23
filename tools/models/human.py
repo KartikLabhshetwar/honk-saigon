@@ -52,6 +52,7 @@ class Part:
     moods: dict = field(default_factory=dict)
     keep_all: bool = False
     flaps: bool = False
+    sleek: bool = False
     near: int = 0
     far: int = 0
 

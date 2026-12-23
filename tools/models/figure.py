@@ -1,8 +1,10 @@
 """Puts one person together: body, clothes, rest pose, then hats and bags."""
 import os
+from functools import cache
 
 import numpy as np
 from PIL import Image
+from scipy import ndimage
 
 import human as h
 from human import PACK, UNIT
@@ -20,6 +22,7 @@ UNITS = "expression/units/asian/"
 LIPS = ("mouth/mouth-upperlip-volume-incr", "mouth/mouth-lowerlip-volume-incr")
 EARS = ("ears/l-ear-scale-incr", "ears/r-ear-scale-incr")
 SEAM = [474, 520]
+EVEN = 0.35
 both = lambda name: {UNITS + name.format("left"): 1.0, UNITS + name.format("right"): 1.0}
 OPEN = {f"eyes/{side}-eye-height{k}-incr": much for side in "lr" for k, much in ((1, 0.3), (2, 0.6), (3, 0.35))}
 MOODS = {
@@ -43,6 +46,17 @@ def pictures(folder):
         elif name.endswith("_normal.png"):
             found["bump"] = file(folder, name)
     return found
+
+
+@cache
+def evened(path):
+    """A picture of hair without the light that was painted into it: its strands stay, and a little of how its locks differ. Even hair is EVEN bright."""
+    rgba = np.asarray(Image.open(path).convert("RGBA"), np.float32) / 255
+    tone, cover = rgba[..., :3].mean(-1) + 0.03, np.maximum(rgba[..., 3], 1e-3)
+    blur = lambda v, size: ndimage.gaussian_filter(v * cover, size) / ndimage.gaussian_filter(cover, size)
+    lock, broad = blur(tone, 12), blur(tone, 60)
+    even = np.clip(tone / lock, 0.4, 2) * np.clip(lock / broad, 0.4, 2) ** 0.5 * EVEN
+    return Image.fromarray((np.clip(np.dstack([even, even, even, rgba[..., 3]]), 0, 1) * 255).astype(np.uint8), "RGBA")
 
 
 def gaze(c, rgba, inside, normal):
@@ -99,6 +113,12 @@ class Figure:
         if part.refs is not None and len(part.refs.hides):
             self.hidden[part.refs.hides] = True
         return part
+
+    def grow(self, style):
+        """Fits a head of hair, which catches the light as one body."""
+        hair = self.wear("hair/" + style, rough=0.6, sleek=True)
+        hair.image = evened(hair.image)
+        return hair
 
     def face(self, hair=(0.07, 0.055, 0.05), lift=0.0178, full=1.0):
         """Remembers how brows grow, fuller and straighter on men, and where the lashes are; both are drawn on the skin, because cards look cut out."""

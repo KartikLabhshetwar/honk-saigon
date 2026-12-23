@@ -1,11 +1,14 @@
 """Packs the parts of a texture that a person really shows into one small image."""
+from collections import Counter
 from dataclasses import dataclass, field
+from functools import cached_property
 
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
 
 GAP = 3
+SEAM = 0.025
 
 
 @dataclass
@@ -20,17 +23,34 @@ class Chart:
     facing: np.ndarray
     size: tuple = (0, 0)
     spot: tuple = (0, 0)
+    gap: int = GAP
     rough: float = 0.8
     metal: float = 0.0
     dye: float = 0.0
     colour: np.ndarray = field(default_factory=lambda: np.zeros(3))
+    sewn: list = field(default_factory=list)
+
+    @cached_property
+    def rim(self):
+        """How far each pixel lies from a seam with the next piece: 0 on it, 1 from SEAM metres on."""
+        mask = Image.new("L", self.size, 1)
+        draw, flat = ImageDraw.Draw(mask), self.corners(self.part.uvs)
+        for a, b in self.sewn:
+            draw.line([*flat[a], *flat[b]], fill=0)
+        far = np.clip(ndimage.distance_transform_edt(np.asarray(mask)) * self.pixel / SEAM, 0, 1) if self.sewn else np.ones(self.size[::-1])
+        return far * far * (3 - 2 * far)
+
+    @property
+    def pixel(self):
+        """How many metres of cloth or skin one pixel covers."""
+        return max((self.box[2] - self.box[0]) * self.metres / max(self.size[0], 1), 1e-5)
 
     def corners(self, uv):
         """Pixels inside this chart for corners of the source texture."""
-        (w, h), (u0, v0, u1, v1) = self.size, self.box
+        (w, h), (u0, v0, u1, v1), gap = self.size, self.box, self.gap
         return np.stack([
-            GAP + (uv[:, 0] - u0) / max(u1 - u0, 1e-9) * (w - 2 * GAP),
-            GAP + (v1 - uv[:, 1]) / max(v1 - v0, 1e-9) * (h - 2 * GAP),
+            gap + (uv[:, 0] - u0) / max(u1 - u0, 1e-9) * (w - 2 * gap),
+            gap + (v1 - uv[:, 1]) / max(v1 - v0, 1e-9) * (h - 2 * gap),
         ], -1)
 
     def spread_out(self, values):
@@ -117,12 +137,21 @@ def areas(part, faces):
     return solid, max(flat, 1e-9), middle / max(solid, 1e-9), normal / max(np.linalg.norm(normal), 1e-9)
 
 
+def seams(part):
+    """Edges of the texture where faces that touch each other lie apart."""
+    edges = [tuple(zip(a, b)) for f in part.faces for a, b in zip(f, [*f[1:], f[0]])]
+    solid, flat = (Counter(frozenset(e[k]) for e in edges) for k in (0, 1))
+    return {e[1] for e in edges if solid[frozenset(e[0])] > 1 and flat[frozenset(e[1])] == 1}
+
+
 def charts(parts):
     out = []
     for part in parts:
+        apart = seams(part)
         for box, faces in islands(part):
             solid, flat, at, facing = areas(part, faces)
-            out.append(Chart(part, faces, box, np.sqrt(solid / flat), at, facing, rough=part.rough, metal=part.metal, dye=part.dye))
+            sewn = [(a[1], b[1]) for f in faces for a, b in zip(f, [*f[1:], f[0]]) if (a[1], b[1]) in apart]
+            out.append(Chart(part, faces, box, np.sqrt(solid / flat), at, facing, rough=part.rough, metal=part.metal, dye=part.dye, sewn=sewn))
     return out
 
 
@@ -165,6 +194,8 @@ _images = {}
 
 
 def picture(source, mode="RGBA"):
+    if isinstance(source, Image.Image):
+        return source.convert(mode)
     if isinstance(source, np.ndarray):
         return Image.fromarray((np.clip(source, 0, 1) * 255).astype(np.uint8), "RGBA" if source.shape[2] == 4 else "RGB").convert(mode)
     if (source, mode) not in _images:
@@ -190,7 +221,7 @@ def crop(source, chart, alpha=True):
     w, h = image.size
     cw, ch = chart.size
     u0, v0, u1, v1 = chart.box
-    pad = GAP
+    pad = chart.gap
     sx, sy = (u1 - u0) * w / max(cw - 2 * pad, 1), (v1 - v0) * h / max(ch - 2 * pad, 1)
     x0, y0 = u0 * w - pad * sx, (1 - v1) * h - pad * sy
     wide = Image.new("RGBA", (int(np.ceil(cw * sx)) + 4, int(np.ceil(ch * sy)) + 4))
@@ -217,24 +248,24 @@ def crop(source, chart, alpha=True):
     return out, inside
 
 
-def lay_out(parts, side, limit=1.3):
-    """Finds the largest scale at which every chart fits, and gives each its place."""
-    found = charts(parts)
+def lay_out(parts, side, fine=1, limit=1.3):
+    """Finds the largest scale at which every chart fits, and gives each its place on a sheet that will be shrunk `fine` times."""
+    found, gap = charts(parts), GAP * fine
     span = np.array([[c.box[2] - c.box[0], c.box[3] - c.box[1]] for c in found])
     density = np.array([c.metres * c.part.density for c in found])
     most = np.array([picture(c.part.image).size for c in found])
     low, high, best = 0.0, 6000.0, None
     for _ in range(22):
         k = (low + high) / 2
-        sizes = np.minimum(span * density[:, None] * k, span * most * limit)
-        sizes = [(int(np.ceil(w)) + 2 * GAP, int(np.ceil(h)) + 2 * GAP) for w, h in np.maximum(sizes, 2)]
+        sizes = np.minimum(span * density[:, None] * k, span * most * limit * fine)
+        sizes = [(int(np.ceil(w)) + 2 * gap, int(np.ceil(h)) + 2 * gap) for w, h in np.maximum(sizes, 2)]
         spots = pack(sizes, side) if max(max(s) for s in sizes) <= side else None
         if spots:
             low, best = k, (sizes, spots)
         else:
             high = k
     for c, size, spot in zip(found, *best):
-        c.size, c.spot = size, spot
+        c.size, c.spot, c.gap = size, spot, gap
     return found, low
 
 
@@ -258,6 +289,12 @@ def paint(found, side):
         if normal is not None:
             bump[y:y + h, x:x + w] = normal
     return colour, bump
+
+
+def shrunk(image, times):
+    """Averages blocks of pixels, which leaves every edge that was painted on them smooth."""
+    h, w, deep = image.shape
+    return image.reshape(h // times, times, w // times, times, deep).mean((1, 3))
 
 
 def place(chart, uv, side):

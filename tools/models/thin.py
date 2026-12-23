@@ -76,9 +76,9 @@ def main(folder):
             get = lambda key, name=name: raw[f"{name}/{key}"]
             wide = get("values").shape[1]
             thing = mesh_of(str(name), get("points"), get("tris"), get("uvs"), get("values"))
-            for level, count, most in zip(("near", "far"), get("counts"), (1, 0.95)):
+            for level, count, keep in zip(("near", "far"), get("counts"), get("keep").T):
                 if count > 0:
-                    hold(thing, np.minimum(get("keep"), most))
+                    hold(thing, keep)
                     for key, value in zip(("points", "tris", "uvs", "values"), thinned(thing, int(count), wide)):
                         out[f"{name}/{level}/{key}"] = value
             bpy.data.objects.remove(thing)
