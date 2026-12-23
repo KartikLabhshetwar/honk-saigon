@@ -4,6 +4,7 @@ import { PERSONAS } from '../personas';
 const ART = '/art/cover';
 const PETALS = 18;
 const FADE_MS = 420;
+const PAINT_MS = 6000;
 
 interface Member {
   id: string;
@@ -40,12 +41,16 @@ export class Cover {
   private sayTimer = 0;
   private turns = new Map<string, number>();
   open = false;
+  /** Settles once every layer can be drawn, or after a few seconds on a slow connection. */
+  painted: Promise<unknown>;
 
   constructor(root: HTMLElement, onPoke: (id: string) => void) {
     this.el.className = 'cover';
     this.el.hidden = true;
     this.el.innerHTML = html;
     root.append(this.el);
+    const layers = [...this.el.querySelectorAll('img')].map((img) => img.decode());
+    this.painted = Promise.race([Promise.allSettled(layers), new Promise((done) => setTimeout(done, PAINT_MS))]);
     this.say = this.el.querySelector('.cv-say')!;
     this.el.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-who]');

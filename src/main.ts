@@ -55,6 +55,11 @@ sun.shadow.mapSize.setScalar(coarse ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 260 });
 scene.add(hemi, sun, sun.target);
 
+const cover = new Cover(root, (id) => {
+  sfx.start();
+  if (id === 'tuan') sfx.honk();
+  else sfx.bark(id as PersonaId, 'happy');
+});
 const painted = Promise.all(['cloud_0.webp', 'cloud_1.webp', 'cloud_2.webp', 'cover/skyline.webp'].map(paint));
 const [assets] = await Promise.all([loadAssets(), renderer.init()]);
 loading(0.85);
@@ -70,11 +75,6 @@ const traffic = new Traffic(scene, Math.max(...LEVELS.map((l) => l.traffic)), Ma
 const fares = new Fares(scene, assets);
 const chain = new Chain();
 const sfx = new Sfx();
-const cover = new Cover(root, (id) => {
-  sfx.start();
-  if (id === 'tuan') sfx.honk();
-  else sfx.bark(id as PersonaId, 'happy');
-});
 const hud = new Hud(root, onAction, (name) => cover.show(name === 'menu'));
 const shutter = new Shutter(root, () => sfx.shutter());
 const net = new Net();
@@ -615,6 +615,7 @@ window.addEventListener('resize', () => {
 });
 
 applyLevel(Math.min(progress.unlocked, LEVELS.length - 1));
+await cover.painted;
 loading(1);
 showMenu();
 view.render();

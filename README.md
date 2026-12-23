@@ -102,7 +102,7 @@ npx wrangler secret put X_CLIENT_SECRET
 npm run deploy
 ```
 
-The first deploy creates the D1 database and writes its ID into `wrangler.jsonc`: commit that change. Every deploy applies new database migrations.
+The first deploy creates the `honk-saigon` D1 database and links it to the Worker. Every deploy applies new database migrations.
 
 That builds and deploys two Workers with Wrangler (you will be asked to log in to Cloudflare the first time):
 
