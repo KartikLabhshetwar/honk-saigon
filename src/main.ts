@@ -535,7 +535,7 @@ function play(dt: number) {
     lastMood = fares.mood;
     if (lastMood !== 'neutral' && fares.phase === 'riding') sfx.bark(fares.persona.id, lastMood);
   }
-  clock -= dt;
+  if (!fares.holding) clock -= dt;
   elapsed += dt;
   if (endless) {
     const ramp = nightRamp(elapsed);

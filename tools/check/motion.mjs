@@ -45,6 +45,7 @@ try {
   assert.ok(thrown > 0.7, `a crash throws the driver forward (${thrown.toFixed(2)} rad)`);
 
   let slide = 0;
+  let stride = 0;
   for (const who of [assets.driver, ...assets.pedestrians, ...Object.values(assets.personas)]) {
     const rig = assets.rig(who);
     const body = new Upright(rig);
@@ -54,7 +55,7 @@ try {
     const [hip, knee, ankle] = ['ThighL', 'ShinL', 'FootL'].map((b) => bone(rig, b));
     const bend = Math.PI - hip.sub(knee).angleTo(ankle.sub(knee));
     assert.ok(bend < 0.75, `people stand up straight, not in a squat (knee bent ${bend.toFixed(2)} rad)`);
-    for (const speed of [1.3, 3.2]) {
+    for (const speed of [1.3, 3.2, 6.4, 12]) {
       body.settle(speed);
       let last = null;
       for (let i = 0; i < 240; i++) {
@@ -62,7 +63,9 @@ try {
         rig.group.position.z += speed * dt;
         rig.group.updateMatrixWorld(true);
         finite(rig, 'walker');
-        const low = ['FootL', 'FootR'].map((b) => bone(rig, b)).sort((a, b) => a.y - b.y)[0];
+        const [low, high] = ['FootL', 'FootR'].map((b) => bone(rig, b)).sort((a, b) => a.y - b.y);
+        stride = Math.max(stride, Math.abs(low.z - high.z) / rig.legLength);
+        if (speed > 7) continue;
         const flat = low.y < rig.ankle + 0.003;
         if (flat && last && low.distanceTo(last) < 0.2 && i > 60) slide = Math.max(slide, low.distanceTo(last) / dt / speed);
         last = flat ? low : null;
@@ -70,6 +73,7 @@ try {
     }
   }
   assert.ok(slide < 0.2, `a planted foot stays where it lands (moves at ${(slide * 100).toFixed(0)}% of walking speed)`);
+  assert.ok(stride < 1.6, `even the fastest runner never does the splits (feet ${stride.toFixed(2)} leg lengths apart)`);
 
   const bike = new Bike(scene, assets);
   const spawn = new THREE.Vector3(-3, 0, 10);
@@ -134,6 +138,24 @@ try {
   assert.ok(steps * dt > 0.8 && steps * dt < 3.5, `boarding takes a natural moment (${(steps * dt).toFixed(2)} s)`);
   assert.ok(jump < 0.7, `the customer never teleports onto the bike (largest step ${jump.toFixed(2)} m)`);
   assert.ok(bike.rider, 'the customer ends up on the seat');
+  const gas = { throttle: 1, steer: 0, brake: false };
+  fares.reset(spawn, 1);
+  bike.reset(fares.pickup.curb.clone(), fares.pickup.facing + Math.PI / 2);
+  assert.equal(fares.update(dt, bike), 'pickup');
+  let waited = 0;
+  for (; fares.holding && waited < 400; waited++) {
+    bike.update(dt, gas, 9);
+    fares.update(dt, bike);
+    assert.ok(bike.speed < 2.2, `the driver waits for a customer even with the gas held (${bike.speed.toFixed(1)} m/s)`);
+  }
+  assert.ok(waited * dt > 0.6 && waited * dt < 2.5, `the wait is short (${(waited * dt).toFixed(2)} s)`);
+  for (let i = 0; i < 60; i++) {
+    bike.update(dt, gas, 9);
+    fares.update(dt, bike);
+  }
+  assert.ok(bike.rider && bike.speed > 8, 'then the bike pulls away with the customer on it');
+  bike.reset(spawn, 0);
+  bike.setPassenger(fares.persona.id);
   bike.pos.copy(fares.target().clone());
   let event = null;
   for (let i = 0; i < 600 && event !== 'drop'; i++) {
@@ -142,6 +164,11 @@ try {
   }
   assert.equal(event, 'drop');
   assert.ok(fares.leaver.group.visible && !bike.rider, 'the customer climbs off');
+  while (fares.holding) {
+    bike.update(dt, gas, 9);
+    fares.update(dt, bike);
+    assert.ok(fares.leaver.group.position.distanceTo(bike.pos) < 1, 'nobody climbs off a bike that has already left');
+  }
   for (steps = 0; fares.leaver.group.visible && steps < 900; steps++) fares.update(dt, bike);
   assert.ok(steps * dt > 3 && steps * dt < 9.1, `the customer walks off into a shop (${(steps * dt).toFixed(1)} s)`);
 

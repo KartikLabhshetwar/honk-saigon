@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { collideCity, nearestDoor, randomSpot, type Spot } from './city';
-import type { Bike } from './bike';
+import { CRAWL, type Bike } from './bike';
 import type { Assets } from './assets';
 import { Figure, turn } from './anim';
 import { Regulars } from './regulars';
@@ -13,13 +13,15 @@ const BASE_FARE = 12000;
 const PER_METER = 150;
 const MAX_TIP = 25000;
 const STOP_SPEED = 3.5;
-const JOG = 4.6;
 const STROLL = 1.35;
 const MOUNT_T = 0.75;
+const SEATED = MOUNT_T * 0.25;
 const LEAVE_T = 9;
 const LOOK_BACK = [1.2, 2.9];
 const BESIDE = 0.62;
 const CHASE = 12;
+const TO_KERB = 1.05;
+const KERB_WALK = 3.5;
 const BOARD_T = MOUNT_T + 1;
 const MOOD_T = 2.6;
 const REACT_GAP = 5;
@@ -36,6 +38,7 @@ export type FareEvent = 'pickup' | 'stop' | 'drop' | 'fail' | 'slow';
 export const vnd = (n: number) => `${Math.round(n).toLocaleString('en-US')} VND`;
 const pick = <T,>(a: T[], rand = Math.random) => a[Math.floor(rand() * a.length)];
 const tier = <T,>(a: T[], stage: number) => a[Math.min(stage, a.length - 1)];
+const hurry = (bike: Bike) => 1 + Math.max(0, Math.abs(bike.speed) - 1) * 0.4;
 const manhattan = (a: THREE.Vector3, b: THREE.Vector3) => Math.abs(a.x - b.x) + Math.abs(a.z - b.z);
 
 export class Fares {
@@ -105,7 +108,8 @@ export class Fares {
   private leave = 0;
   private leaveWave = false;
   private leaveDir = new THREE.Vector3();
-  private leaveYaw = 0;
+  private leaveFrom = 1;
+  private tread = 0;
   private v1 = new THREE.Vector3();
   private v2 = new THREE.Vector3();
   private v3 = new THREE.Vector3();
@@ -120,6 +124,11 @@ export class Fares {
 
     this.waypoint = new Waypoint(scene);
     scene.add(this.customer, this.leaver.group);
+  }
+
+  /** Someone is climbing on or off: the driver waits for them and the shift clock stands still. */
+  get holding() {
+    return this.board > SEATED || this.leave > LEAVE_T - MOUNT_T;
   }
 
   get name() {
@@ -255,7 +264,7 @@ export class Fares {
     this.showCustomer(this.persona.id);
     this.queue.length = 0;
     this.board = 0;
-    this.waitTime = this.passHeat = this.agitation = this.wave = 0;
+    this.waitTime = this.passHeat = this.agitation = this.wave = this.tread = 0;
     this.customer.position.copy(this.pickup.pos);
     this.customer.rotation.y = this.pickup.facing;
     this.customer.visible = true;
@@ -307,14 +316,14 @@ export class Fares {
     this.leaver.group.visible = true;
     this.leave = LEAVE_T;
     this.leaveWave = happy;
-    this.leaveYaw = bike.yaw;
     bike.seatPos(this.leaver.group.position);
     this.leaver.group.rotation.y = bike.yaw;
     nearestDoor(bike.pos, this.leaveDir);
     this.leaveDir.sub(bike.pos).setY(0);
     if (this.leaveDir.lengthSq() < 0.01) this.leaveDir.set(1, 0, 0);
     this.leaveDir.normalize();
-    this.leaver.mount(0, 1, this.sideOf(bike.yaw, this.leaveDir));
+    this.leaveFrom = this.sideOf(bike.yaw, this.leaveDir);
+    this.leaver.mount(0, 1, this.leaveFrom);
   }
 
   /** Which side of the bike a direction points to: 1 is its left, -1 its right. */
@@ -322,17 +331,20 @@ export class Fares {
     return dir.x * Math.cos(yaw) - dir.z * Math.sin(yaw) >= 0 ? 1 : -1;
   }
 
-  /** Climbs off the seat and walks into the nearest shop; happy customers stop on the way to wave. */
-  private animateLeaver(dt: number) {
+  /** Climbs off the seat once the bike has slowed down and walks into the nearest shop; happy customers stop on the way to wave. */
+  private animateLeaver(dt: number, bike: Bike) {
     const g = this.leaver.group;
     const gone = LEAVE_T - this.leave;
-    this.leave = Math.max(0, this.leave - dt);
-    const from = this.sideOf(this.leaveYaw, this.leaveDir);
     if (gone < MOUNT_T) {
-      this.leaver.mount(dt, 1 - gone / MOUNT_T, from);
-      if (gone + dt >= MOUNT_T) g.position.add(this.v1.set(Math.cos(this.leaveYaw), 0, -Math.sin(this.leaveYaw)).multiplyScalar(from * BESIDE));
+      const step = bike.speed > CRAWL * 1.5 ? 0 : dt * hurry(bike);
+      this.leave -= step;
+      bike.seatPos(g.position);
+      g.rotation.y = bike.yaw;
+      this.leaver.mount(dt, 1 - gone / MOUNT_T, this.leaveFrom);
+      if (gone + step >= MOUNT_T) g.position.add(this.v1.set(Math.cos(bike.yaw), 0, -Math.sin(bike.yaw)).multiplyScalar(this.leaveFrom * BESIDE));
       return;
     }
+    this.leave = Math.max(0, this.leave - dt);
     const walked = gone - MOUNT_T;
     const waving = this.leaveWave && walked > LOOK_BACK[0] && walked < LOOK_BACK[1];
     const heading = Math.atan2(this.leaveDir.x, this.leaveDir.z);
@@ -346,10 +358,30 @@ export class Fares {
     g.visible = this.leave > 0;
   }
 
-  /** Jogs to the bike, then swings a leg over the seat; a bike that is already moving off hurries them up. */
+  /** Walks along the kerb to meet the bike, or back to the door once it has gone; returns the way they walk. */
+  private meet(dt: number, bike: Bike, coming: boolean) {
+    const c = this.customer.position;
+    const { pos, facing } = this.pickup;
+    const to = this.v2.copy(pos);
+    if (coming) {
+      const out = Math.sin(facing);
+      const side = Math.cos(facing);
+      const along = THREE.MathUtils.clamp((bike.pos.x - pos.x) * side - (bike.pos.z - pos.z) * out, -KERB_WALK, KERB_WALK);
+      to.x += out * TO_KERB + side * along;
+      to.z += side * TO_KERB - out * along;
+    }
+    to.sub(c).setY(0);
+    const far = to.length();
+    const walks = far > 0.3;
+    this.tread += ((walks ? STROLL * (coming ? 1.6 : 1) : 0) - this.tread) * Math.min(1, dt * 5);
+    if (far > 0.001) c.addScaledVector(to, Math.min(far, this.tread * dt) / far);
+    collideCity(c, 0.25);
+    return walks ? Math.atan2(to.x, to.z) : null;
+  }
+
+  /** Jogs to the bike, then swings a leg over the seat; a bike that rolls on hurries them up. */
   private animateBoarding(dt: number, bike: Bike) {
     const c = this.customer.position;
-    const hurry = 1 + Math.max(0, Math.abs(bike.speed) - 1) * 0.4;
     bike.seatPos(this.v1);
     if (this.board > MOUNT_T) {
       this.v2.subVectors(c, this.v1).setY(0);
@@ -357,18 +389,18 @@ export class Fares {
       this.v2.set(Math.cos(bike.yaw), 0, -Math.sin(bike.yaw)).multiplyScalar(this.boardFrom * BESIDE).add(this.v1);
       this.v3.subVectors(this.v2, c).setY(0);
       const far = this.v3.length();
-      const step = Math.min(far, JOG * hurry * dt);
+      const step = Math.min(far, (this.persona.pace + Math.abs(bike.speed) * 0.5) * dt);
       if (far > 0.001) c.addScaledVector(this.v3, step / far);
       const left = turn(this.customer, far > 0.5 ? Math.atan2(this.v3.x, this.v3.z) : bike.yaw, dt * 11);
       this.figure.stand(dt, step / Math.max(dt, 0.001), 0, 0, left);
       if (far - step < 0.03) this.board = MOUNT_T;
     } else {
-      this.board = Math.max(0, this.board - dt * hurry);
+      this.board = Math.max(0, this.board - dt * hurry(bike));
       c.copy(this.v1);
       turn(this.customer, bike.yaw, dt * 16);
       this.figure.mount(dt, 1 - this.board / MOUNT_T, this.boardFrom);
     }
-    if (this.board === 0 || Math.abs(bike.speed) > 7 || c.distanceTo(bike.pos) > CHASE) {
+    if (this.board === 0 || c.distanceTo(bike.pos) > CHASE) {
       this.board = 0;
       this.customer.visible = false;
       bike.setPassenger(this.persona.id);
@@ -378,7 +410,8 @@ export class Fares {
   /** Moves the customers' bodies without advancing the shift. */
   animate(dt: number, bike: Bike) {
     const t = this.clock;
-    if (this.leave > 0) this.animateLeaver(dt);
+    if (this.leave > 0) this.animateLeaver(dt, bike);
+    bike.waits = this.holding;
     bike.watch = null;
     if (!this.customer.visible) return;
     const c = this.customer.position;
@@ -390,11 +423,14 @@ export class Fares {
 
     const dx = bike.pos.x - c.x;
     const dz = bike.pos.z - c.z;
-    const near = dx * dx + dz * dz < 45 * 45;
-    const waving = near && (this.agitation < 0.5 || Math.sin(t * 1.1) > -0.2);
+    const gap = Math.hypot(dx, dz);
+    const near = gap < 45;
+    const coming = gap < 26;
+    const waving = near && gap > 9 && (this.agitation < 0.5 || Math.sin(t * 1.1) > -0.2);
     this.wave += ((waving ? 1 : 0) - this.wave) * Math.min(1, dt * 5);
-    const left = turn(this.customer, near ? Math.atan2(dx, dz) : this.pickup.facing, dt * 2.6);
-    this.figure.stand(dt, 0, this.wave, this.agitation, left, left * 2.6);
+    const way = this.meet(dt, bike, coming);
+    const left = turn(this.customer, way ?? (near ? Math.atan2(dx, dz) : this.pickup.facing), dt * (way === null ? 2.6 : 6));
+    this.figure.stand(dt, this.tread, this.wave, way === null ? this.agitation : 0, left, way === null ? left * 2.6 : 0);
   }
 
   private startRide() {

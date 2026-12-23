@@ -65,6 +65,9 @@ export interface Controls {
 const MAX = 19;
 const ACCEL = 11;
 const RADIUS = 0.7;
+const HALT = 9;
+/** A slow walking pace, in m/s. */
+export const CRAWL = 1.4;
 const WHEEL_R = 0.275;
 const CRASH_T = 0.9;
 const STEER_AXIS = new THREE.Vector3(0, 2, -1).normalize();
@@ -101,6 +104,8 @@ export class Bike {
   group = new THREE.Group();
   lean = new THREE.Group();
   watch: THREE.Vector3 | null = null;
+  /** Keeps to walking pace while someone climbs on or off. */
+  waits = false;
   private headlight: THREE.SpotLight;
   pos = this.group.position;
   vel = new THREE.Vector3();
@@ -224,6 +229,7 @@ export class Bike {
     this.planted.set(1);
     this.camYaw = yaw;
     this.watch = null;
+    this.waits = false;
     this.driver.body.settle();
     this.setPassenger(null);
   }
@@ -243,11 +249,12 @@ export class Bike {
 
   update(dt: number, input: Controls, grip: number) {
     const thr = input.throttle;
+    const most = this.waits ? Math.max(CRAWL, this.speed - HALT * dt) : MAX * this.topMul;
     if (thr > 0) this.speed += ACCEL * thr * this.accelMul * dt * (this.speed < 0 ? 2.5 : 1);
     else if (thr < 0) this.speed += (this.speed > 0 ? 22 : 6) * thr * dt;
     if (input.brake) this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 26 * dt);
     this.speed -= this.speed * (thr === 0 ? 0.6 : 0.15) * dt;
-    this.speed = THREE.MathUtils.clamp(this.speed, -5, MAX * this.topMul);
+    this.speed = THREE.MathUtils.clamp(this.speed, this.waits ? -CRAWL : -5, most);
 
     this.steer += (input.steer - this.steer) * Math.min(1, dt * 9);
     const authority = Math.min(1, Math.abs(this.speed) / 4) * (1 - 0.35 * Math.abs(this.speed) / MAX);

@@ -66,6 +66,8 @@ export interface Persona {
   tip: number;
   crashPenalty: number;
   speedLover: boolean;
+  /** How fast they jog to the bike, in m/s. */
+  pace: number;
   lines: Lines;
 }
 
@@ -102,6 +104,7 @@ export const PERSONAS: Persona[] = [
     tip: 1.2,
     crashPenalty: 0.5,
     speedLover: false,
+    pace: 4,
     lines: {
       greet: [
         ['To {place}, dear! My spring rolls are getting cold.', 'Finally! {place}, quick but gentle.'],
@@ -151,6 +154,7 @@ export const PERSONAS: Persona[] = [
     tip: 0.8,
     crashPenalty: 0.75,
     speedLover: true,
+    pace: 5.6,
     lines: {
       greet: [
         ['Exam near {place} in ten minutes! Go go go!', 'Bro, {place}, faster please, I overslept!'],
@@ -200,6 +204,7 @@ export const PERSONAS: Persona[] = [
     tip: 1.6,
     crashPenalty: 0.35,
     speedLover: false,
+    pace: 4.8,
     lines: {
       greet: [
         ['Board meeting at {place}. Do not wrinkle my suit.', '{place}, please. I have a call in a few minutes.'],
@@ -249,6 +254,7 @@ export const PERSONAS: Persona[] = [
     tip: 1.3,
     crashPenalty: 0.25,
     speedLover: false,
+    pace: 3.2,
     lines: {
       greet: [
         ['{place}, young man. Slowly, my heart!', 'My grandson is waiting at {place}. Drive nicely.'],
@@ -298,6 +304,7 @@ export const PERSONAS: Persona[] = [
     tip: 1.4,
     crashPenalty: 0.6,
     speedLover: true,
+    pace: 5.2,
     lines: {
       greet: [
         ['This is like Pune traffic but crazier! {place}, let us go!', 'Take me to {place}, I need photos!'],
@@ -347,6 +354,7 @@ export const PERSONAS: Persona[] = [
     tip: 1.5,
     crashPenalty: 0.3,
     speedLover: false,
+    pace: 4.6,
     lines: {
       greet: [
         ['Eight hours of broth in this pot. {place}, be gentle!', 'The lunch crowd at {place} is waiting. No spills!'],

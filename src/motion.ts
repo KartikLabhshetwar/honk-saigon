@@ -312,6 +312,7 @@ export class Seated {
 }
 
 const RUN = 3;
+const LONGEST = 3;
 
 /** A standing body: shifts weight, waves, walks and runs with feet that stay where they land. */
 export class Upright {
@@ -375,15 +376,15 @@ export class Upright {
     const wave = clamp(this.lift.to(this.wave, dt), 0, 1.1);
     const eager = wave * smoothstep(this.fidget, 0.3, 0.9);
 
-    const duty = lerp(0.62, 0.36, run);
-    const cycle = Math.max(v * lerp(0.9, 0.58, smoothstep(v, 1, 2.6)), 0.5);
+    const duty = lerp(0.62, 0.3, run);
+    const cycle = clamp(v * lerp(0.9, 0.58, smoothstep(v, 1, 2.6)), 0.5, LONGEST);
     const shuffle = clamp(this.step.to(Math.min(1, Math.abs(this.turning) * 0.7) * still, dt), 0, 1);
     this.phase = (this.phase + (v / cycle) * dt * move + shuffle * dt * 1.7) % 1;
     const p = this.phase;
 
     const rest = this.weight.to(this.stance.next(dt), dt) * still * (1 - shuffle) * (1 - eager * 0.7);
     const sway = Math.sin(TAU * (p + 0.06)) * move;
-    const drop = 0.008 + move * lerp(0.045, 0.1, run);
+    const drop = 0.008 + move * lerp(0.045, 0.065, run);
     const bob = -Math.cos(TAU * 2 * p - 0.5) * move * lerp(0.018, 0.045, run);
     const breath = Math.sin(t * 1.6);
     const hop = eager * Math.max(0, Math.sin(t * 8.5)) * 0.045;
@@ -406,7 +407,7 @@ export class Upright {
       const hand = pose.hands[i];
       const wrist = rig.hang;
       const flex = run * laden;
-      rig.onChest(s * (wrist.x + (laden < 1 ? 0.035 : 0) - run * 0.04), wrist.y + flex * 0.2 * size + Math.max(0, swing) * lerp(0.05, 0.12, run) * laden, wrist.z + swing * lerp(0.2, 0.27, run) * laden * size + flex * 0.1, hand.at);
+      rig.onChest(s * (wrist.x + (laden < 1 ? 0.035 : 0) - run * 0.04), wrist.y + flex * 0.24 * size + Math.max(0, swing) * lerp(0.05, 0.18, run) * laden, wrist.z + swing * lerp(0.2, 0.27, run) * laden * size + flex * 0.1, hand.at);
       hand.at.x += s * breath * 0.004 * still;
       hand.bend.set(s * 0.35, -0.1, -1);
       hand.pitch = hand.yaw = 0;
@@ -456,10 +457,11 @@ export class Upright {
         const u = (f - duty) / (1 - duty);
         const g = u * u * (3 - 2 * u);
         const back = -2 * reach * (1 / duty - 1);
-        z = lerp((1 - Math.cos(roll)) * ball - reach, reach, g) + back * (2 * u * u * u - 3 * u * u + u);
-        y += lerp(Math.sin(roll) * ball, strike * 0.03, g) + Math.sin(Math.PI * u) * lerp(0.05, 0.16, run) * size;
-        pitch = lerp(roll, -strike, smoothstep(u, 0, 0.9));
+        z = lerp((1 - Math.cos(roll)) * ball - reach, reach, g) + back * u * (1 - u) * (1 - u - u * lerp(1, 0.5, run));
+        y += lerp(Math.sin(roll) * ball, strike * 0.03, g) + Math.sin(Math.PI * u ** lerp(1, 0.7, run)) * lerp(0.05, 0.34, run) * size;
+        pitch = lerp(roll, -strike, smoothstep(u, 0, 0.9)) + run * 0.6 * Math.sin(Math.PI * Math.min(1, u * 1.4));
       }
+      z -= run * 0.1 * size;
       const idle = Math.max(0, -rest * s);
       const tap = i === 1 ? this.fidget * still * (1 - eager) * Math.max(0, Math.sin(t * (7 + 5 * this.fidget))) * 0.32 : 0;
       const stepUp = shuffle * Math.max(0, Math.sin(TAU * p + i * Math.PI)) * 0.06;
