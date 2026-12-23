@@ -64,7 +64,7 @@ export const LEVELS: Level[] = [
     sunIntensity: 8.5,
     sunAt: [-24, 46],
     haze: 0.0009,
-    exposure: 1.15,
+    exposure: 0.98,
     night: false,
     track: 'noon',
     patience: 1.05,

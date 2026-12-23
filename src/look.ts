@@ -286,8 +286,8 @@ const embossed = (picture: any) => normalMap(picture, vec2(1, -1));
 /** A value that each mesh may carry in its userData. */
 const own = (key: string, rest: unknown): any => (uniform(rest as any) as any).onObjectUpdate(({ object }: any) => object?.userData[key] ?? rest);
 
-/** Lets a mesh dissolve: `here` in its userData goes from 0, gone, to 1, solid. */
-const present = () => restless.lessThan(own('here', 1));
+/** Lets a mesh dissolve: `here` in its userData goes from 0, gone, to 1, solid. Whatever comes right up to the camera dissolves by itself. */
+const present = () => restless.lessThan(own('here', 1).mul(smoothstep(0.8, 1.5, (positionView as any).length())));
 
 /** Skin, cloth and hair of one person: `look` holds roughness, metal, how much of the `dye` in the mesh's userData a point takes, and how freely it flaps with `wind`. */
 export function clothMaterial(map: THREE.Texture, bump: THREE.Texture, crowd = false) {
