@@ -123,6 +123,8 @@ function frame(along: THREE.Vector3, hinge: THREE.Vector3, out: THREE.Quaternion
 /** How fast a face changes, per frame. */
 const FEEL = 0.14;
 const BLINK = 0.16;
+/** How far the middle of a loosely curled hand stays above what it lies on. */
+const CURL = 0.02;
 
 /** A posable skeleton wearing a person's skin, with hands and feet placed by two-bone IK. */
 export class Rig {
@@ -142,6 +144,7 @@ export class Rig {
   private grips: { at: THREE.Vector3; rest: THREE.Quaternion }[];
   private feeling: number[] = FACES.map(() => 0);
   private blink = Math.random() * 4;
+  private lap = 0;
   private offset: Record<'Spine' | 'Chest', THREE.Vector3>;
   private hipsQ = new THREE.Quaternion();
   private chestQ = new THREE.Quaternion();
@@ -201,6 +204,18 @@ export class Rig {
     this.hang = new THREE.Vector3(0.095, -1, 0.1).setLength(this.armLength * 0.975 + person.grips[0].at.length()).add(joints.UpperArmL);
   }
 
+  /** How far the cloth on top of a thigh lies from its bone, halfway to the knee. */
+  private girth() {
+    const { ThighL: hip, ShinL: knee } = this.joints;
+    const p = this.skin.geometry.attributes.position;
+    let far = 0;
+    for (let i = 0; i < p.count; i++) {
+      const k = (hip.y - p.getY(i)) / (hip.y - knee.y);
+      if (Math.abs(k - 0.5) < 0.1 && Math.abs(p.getX(i) - THREE.MathUtils.lerp(hip.x, knee.x, k)) < 0.04) far = Math.max(far, p.getZ(i) - THREE.MathUtils.lerp(hip.z, knee.z, k));
+    }
+    return far;
+  }
+
   private limb(names: [Bone, Bone, Bone]): Limb {
     const [root, mid, end] = names.map((n) => this.joints[n]);
     const upper = mid.clone().sub(root);
@@ -247,6 +262,15 @@ export class Rig {
   /** Moves a rest-pose point that belongs to the chest to where the last solved trunk carries it. */
   onChest(x: number, y: number, z: number, out: THREE.Vector3) {
     return out.set(x, y, z).sub(this.joints.Chest).applyQuaternion(this.chestQ).add(this.chestP);
+  }
+
+  /** Where a hand lies on the thigh of a seated body whose feet and trunk are in place, fingers towards the knee. */
+  onThigh(pose: Pose, i: number, { at, lay }: Reach) {
+    this.lap ||= this.girth();
+    this.solve(this.legs[i], pose.hips, this.hipsQ, pose.feet[i].at, pose.feet[i].bend);
+    lay.copy(this.mid).normalize();
+    at.set(0, 1, 0).addScaledVector(lay, -lay.y).setLength(this.lap + CURL).addScaledVector(this.mid, 0.42).add(this.a);
+    lay.multiplyScalar(3);
   }
 
   apply(pose: Pose) {

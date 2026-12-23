@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Pose, SIDE, type Rig } from './rig';
+import { Pose, Reach, SIDE, type Rig } from './rig';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const TAU = Math.PI * 2;
@@ -120,6 +120,7 @@ export class Seated {
   private t = Math.random() * 40;
   private v = new THREE.Vector3();
   private pull = new THREE.Vector3();
+  private thigh = new Reach();
 
   constructor(rig: Rig, seat: Seat) {
     this.rig = rig;
@@ -245,11 +246,39 @@ export class Seated {
     }
 
     SIDE.forEach((s, i) => {
+      const foot = pose.feet[i];
+      const peg = seat.pegs[i];
+      const kick = spread * (s === this.side ? 0.34 : 0.17);
+      foot.set(peg.x + s * kick, peg.y + kick * 0.55 + Math.max(0, heave - 0.08) * 0.6, peg.z - kick * 0.45, s * (seat.knees.x + Math.max(0, bank * s) * 0.9 + spread), seat.knees.y, seat.knees.z, 0.05 + kick * 0.7, s * (0.12 + kick));
+      if (this.crank !== null) {
+        const a = this.crank + (i === 0 ? 0 : Math.PI);
+        foot.at.y += Math.cos(a) * 0.15;
+        foot.at.z += Math.sin(a) * 0.15;
+        foot.pitch = 0.12 + Math.sin(a) * 0.22;
+      }
+    });
+
+    if (grips && drive.planted > 0.001) {
+      const k = drive.planted;
+      const foot = pose.feet[0];
+      const c = Math.cos(bank);
+      const n = Math.sin(bank);
+      const y = rig.ankle + 0.035;
+      this.v.set(GROUND_REACH * c - y * n, GROUND_REACH * n + y * c, seat.pegs[0].z - 0.06);
+      foot.at.lerp(this.v, k);
+      foot.at.y += Math.sin(k * Math.PI) * 0.07;
+      foot.bend.lerp(this.v.set(0.5, 0.1, 1), k);
+      foot.pitch = lerp(foot.pitch, 0.3, k);
+      foot.yaw = lerp(foot.yaw, 0.3, k);
+    }
+
+    SIDE.forEach((s, i) => {
       const hand = pose.hands[i];
       if (grips) hand.set(grips[i].x, grips[i].y, grips[i].z, s * (0.75 + 0.25 * pace), -0.75 - spread * 0.2, -0.3).hold(s * seat.bar!.x, seat.bar!.y, seat.bar!.z);
       else {
-        hand.set(pose.hips.x + s * 0.15 * scale, pose.hips.y + 0.1, pose.hips.z + 0.27 * scale, s * 0.9, -0.3, -0.55).hold(s, 0.12, -0.25);
-        hand.lay.set(-s * 0.4, -0.5, 3).multiplyScalar(1 - Math.min(1, cheer));
+        hand.set(0, 0, 0, s * 0.9, -0.3, -0.55).hold(s, 0.12, -0.25);
+        rig.onThigh(pose, i, hand);
+        hand.lay.multiplyScalar(1 - Math.min(1, cheer));
         if (around && grab > 0.001) {
           const target = around.pose.hips;
           this.v.set(target.x + s * lerp(0.17, 0.085, hug), target.y + lerp(0.13, 0.17, hug), target.z + lerp(0.03, 0.16, hug));
@@ -274,39 +303,14 @@ export class Seated {
         hand.firm *= 1 - Math.min(1, raise);
       }
       if (i === 0 && lap > 0.001) {
-        this.v.set(pose.hips.x + 0.16, pose.hips.y + 0.1, pose.hips.z + 0.26);
-        hand.at.lerp(this.v, lap);
+        rig.onThigh(pose, i, this.thigh);
+        hand.at.lerp(this.thigh.at, lap);
         hand.at.y += Math.sin(lap * Math.PI) * 0.1;
         hand.bend.lerp(this.v.set(1, -0.1, -0.5), lap);
         hand.across.lerp(this.v.set(1, 0.12, -0.25), lap);
-        hand.lay.lerp(this.v.set(-0.4, -0.5, 3), lap);
-      }
-
-      const foot = pose.feet[i];
-      const peg = seat.pegs[i];
-      const kick = spread * (s === this.side ? 0.34 : 0.17);
-      foot.set(peg.x + s * kick, peg.y + kick * 0.55 + Math.max(0, heave - 0.08) * 0.6, peg.z - kick * 0.45, s * (seat.knees.x + Math.max(0, bank * s) * 0.9 + spread), seat.knees.y, seat.knees.z, 0.05 + kick * 0.7, s * (0.12 + kick));
-      if (this.crank !== null) {
-        const a = this.crank + (i === 0 ? 0 : Math.PI);
-        foot.at.y += Math.cos(a) * 0.15;
-        foot.at.z += Math.sin(a) * 0.15;
-        foot.pitch = 0.12 + Math.sin(a) * 0.22;
+        hand.lay.lerp(this.thigh.lay, lap);
       }
     });
-
-    if (drive.planted > 0.001) {
-      const k = drive.planted;
-      const foot = pose.feet[0];
-      const c = Math.cos(bank);
-      const n = Math.sin(bank);
-      const y = rig.ankle + 0.035;
-      this.v.set(GROUND_REACH * c - y * n, GROUND_REACH * n + y * c, seat.pegs[0].z - 0.06);
-      foot.at.lerp(this.v, k);
-      foot.at.y += Math.sin(k * Math.PI) * 0.07;
-      foot.bend.lerp(this.v.set(0.5, 0.1, 1), k);
-      foot.pitch = lerp(foot.pitch, 0.3, k);
-      foot.yaw = lerp(foot.yaw, 0.3, k);
-    }
     rig.apply(pose);
   }
 }
