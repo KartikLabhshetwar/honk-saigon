@@ -41,7 +41,7 @@ The game plays in landscape or portrait on phones. Touch controls with icons and
 
 ## Music and sound
 
-Music, sound effects, street ambience and passenger voices are CC0 (public domain) recordings from Freesound: guzheng and string pieces for each mood, lion dance drums for the festival level, a real scooter horn and engine, Saigon-style traffic and rain loops. Passenger reactions are short pitched gibberish grains, different per persona. Files are trimmed, looped and normalised by `tools/audio/build.py`. Every file, author and license is listed in [CREDITS.md](CREDITS.md).
+Music, sound effects, street ambience and passenger voices are CC0 (public domain) recordings from Freesound: guzheng and string pieces for each mood, lion dance drums for the festival level, a real horn, an idling and a revving scooter engine that blend with speed, a kalimba note for the countdown, near-miss chains and results, Saigon-style traffic and rain loops. Passenger reactions are short gibberish phrases, pitched per persona. Files are trimmed, looped and set to one loudness by `tools/audio/build.py`. Every file, author and license is listed in [CREDITS.md](CREDITS.md).
 
 ## UI
 

@@ -6,18 +6,17 @@ Every audio file in `public/audio/` is derived from a Freesound recording releas
 | --- | --- | --- | --- | --- | --- |
 | `public/audio/sfx/horn.mp3` | 615566 | Kèn Xe Xưa Ngắn | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/615566/ |
 | `public/audio/sfx/engine.mp3` | 140384 | Gilera Runner 2007 revs backfire cold idle | lovretta | CC0 1.0 | https://freesound.org/people/lovretta/sounds/140384/ |
+| `public/audio/sfx/engine-rev.mp3` | 140384 | Gilera Runner 2007 revs backfire cold idle | lovretta | CC0 1.0 | https://freesound.org/people/lovretta/sounds/140384/ |
 | `public/audio/sfx/crash-metal-1.mp3` | 151624 | Clank Car Crash Collision | qubodup | CC0 1.0 | https://freesound.org/people/qubodup/sounds/151624/ |
 | `public/audio/sfx/crash-metal-2.mp3` | 545692 | crash | Feed_ | CC0 1.0 | https://freesound.org/people/Feed_/sounds/545692/ |
-| `public/audio/sfx/crash-plastic-1.mp3` | 817951 | Gõ Thao Nhựa - Hit Plastic | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/817951/ |
+| `public/audio/sfx/crash-plastic-1.mp3` | 566117 | Plastic Toy Car Crash / Impact | SpeedyVelcro | CC0 1.0 | https://freesound.org/people/SpeedyVelcro/sounds/566117/ |
 | `public/audio/sfx/crash-plastic-2.mp3` | 405655 | found trashbin plastic hit.wav | apinasaundi | CC0 1.0 | https://freesound.org/people/apinasaundi/sounds/405655/ |
 | `public/audio/sfx/coins.mp3` | 223341 | 3_Coins.ogg | jalastram | CC0 1.0 | https://freesound.org/people/jalastram/sounds/223341/ |
 | `public/audio/sfx/register.mp3` | 184438 | Cash Register Fake.wav | CapsLok | CC0 1.0 | https://freesound.org/people/CapsLok/sounds/184438/ |
-| `public/audio/sfx/whoosh.mp3` | 423799 | Little Whoosh 2 | ch_ase | CC0 1.0 | https://freesound.org/people/ch_ase/sounds/423799/ |
+| `public/audio/sfx/whoosh.mp3` | 607252 | Swoosh 1 | D4XX | CC0 1.0 | https://freesound.org/people/D4XX/sounds/607252/ |
 | `public/audio/sfx/click.mp3` | 256116 | Click.wav | kwahmah_02 | CC0 1.0 | https://freesound.org/people/kwahmah_02/sounds/256116/ |
-| `public/audio/sfx/beep.mp3` | 668985 | stopwatch beep.wav | vestibule-door | CC0 1.0 | https://freesound.org/people/vestibule-door/sounds/668985/ |
+| `public/audio/sfx/note.mp3` | 536549 | Kalimba C3 | dvdfu | CC0 1.0 | https://freesound.org/people/dvdfu/sounds/536549/ |
 | `public/audio/sfx/pickup.mp3` | 611113 | bell ding 1.wav | 5ro4 | CC0 1.0 | https://freesound.org/people/5ro4/sounds/611113/ |
-| `public/audio/sfx/fail-chime.mp3` | 660863 | Chime-Improper.flac | drooler | CC0 1.0 | https://freesound.org/people/drooler/sounds/660863/ |
-| `public/audio/sfx/level-complete.mp3` | 779817 | success2 | Kenneth_Cooney | CC0 1.0 | https://freesound.org/people/Kenneth_Cooney/sounds/779817/ |
 | `public/audio/sfx/level-fail.mp3` | 835112 | Fail Sound (Wa-Wa-Wah, with Staccato) | YoshikaMiyafuji | CC0 1.0 | https://freesound.org/people/YoshikaMiyafuji/sounds/835112/ |
 | `public/audio/sfx/ambience-day.mp3` | 451498 | traffic heavy busy street deep tone throaty motorcycles rickshaws mopeds scooters cars horn honks and people movement steps no voices2 India.flac | kyles | CC0 1.0 | https://freesound.org/people/kyles/sounds/451498/ |
 | `public/audio/sfx/ambience-night.mp3` | 846247 | Distant street traffic little honking | erosax | CC0 1.0 | https://freesound.org/people/erosax/sounds/846247/ |
