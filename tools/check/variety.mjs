@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
+import { testAssets } from './lib/assets.mjs';
 
 const vite = await createServer({ logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
 try {
@@ -24,8 +25,8 @@ try {
   for (let i = 0; i < 30000; i++) if (rollModifier()) rolled++;
   assert.ok(Math.abs(rolled / 30000 - 1 / 3) < 0.02, `about 1 in 3 rides get a modifier (${(rolled / 30000).toFixed(3)})`);
 
-  const makeBike = () =>
-    Object.assign(Object.create(Bike.prototype), { pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, speed: 0, crashCooldown: 0, crashT: 0, shakeAmt: 0, rider: null });
+  const real = new Bike({ add() {} }, await testAssets(vite));
+  const makeBike = () => Object.assign(Object.create(real), { pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, speed: 0, crashCooldown: 0, crashT: 0, shakeAmt: 0 });
   const dt = 1 / 60;
 
   const wet = makeBike();

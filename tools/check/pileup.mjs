@@ -1,17 +1,16 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
+import { testAssets } from './lib/assets.mjs';
 
 const vite = await createServer({ logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
 try {
   const THREE = await vite.ssrLoadModule('three/webgpu');
   const { Traffic } = await vite.ssrLoadModule('/src/traffic.ts');
   const { Bike } = await vite.ssrLoadModule('/src/bike.ts');
-  const geo = () => new THREE.BufferGeometry();
-  const assets = { scooter: geo(), cyclo: geo(), riders: [geo(), geo()] };
+  const assets = await testAssets(vite);
   const traffic = new Traffic({ add() {} }, 4, 0, assets);
-  const bike = Object.assign(Object.create(Bike.prototype), {
-    pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, speed: 14, crashCooldown: 0, crashT: 0, shakeAmt: 0, rider: null,
-  });
+  const bike = new Bike({ add() {} }, assets);
+  bike.speed = 14;
   bike.vel.set(0, 0, 14);
   const ring = [[0, 1], [0, -1], [1, 0.3], [-1, -0.3]];
   traffic.list.forEach((v, k) => {

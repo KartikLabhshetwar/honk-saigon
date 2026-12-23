@@ -55,7 +55,7 @@ npm run dev
 npm run build
 ```
 
-`npm run build` type-checks with `tsc` and writes a static bundle to `dist/`. `npm run check` runs a headless traffic self-check: it boxes the bike in with riders and asserts it can drive out.
+`npm run build` type-checks with `tsc` and writes a static bundle to `dist/`. `npm run check` runs a headless traffic self-check: it boxes the bike in with riders and asserts it can drive out. It also checks the motion code: hands stay on the bars, planted feet do not slide, and customers board and walk off without jumping.
 `npm test` checks the leaderboard API and X sign-in against an in-memory database, the Worker's content negotiation and 404s, the no-JavaScript homepage text, the JSON-LD and the agent files (`llms.txt`, `robots.txt`, `sitemap.xml`).
 
 ### Art
@@ -63,6 +63,12 @@ npm run build
 - `npm run assets` rebuilds every model in `public/models` with Blender.
 - `python3 tools/art/generate.py <name>` asks Gemini for a new raw image through the Composio CLI and saves it in `tools/art/raw` (not committed). Each image costs a few cents. The script skips images that exist.
 - `python3 tools/art/build.py` cuts out, crops and packs the raw images into `public/art` and `public/portraits`.
+
+### Motion
+
+Every character is one skinned mesh on a 17-bone skeleton. `src/rig.ts` places hands and feet with two-bone IK. `src/motion.ts` moves bodies with damped springs, so hips follow the bike first, then the chest, head and arms. Traffic riders and pedestrians near the player are animated; those further away are drawn as instanced copies of the same people in a fixed pose.
+
+The approach was studied from [Low Sun](https://claude.ai/artifact/Ad1AgixsAzWAp4y6p6zkCA) by @brandongalang. The code here is original.
 
 ### Leaderboard
 
