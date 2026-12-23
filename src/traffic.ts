@@ -2,9 +2,10 @@ import * as THREE from 'three/webgpu';
 import { GRID, LIMIT, nodePos } from './city';
 import type { Bike } from './bike';
 import { COATS, joined, type Assets, type Machine } from './assets';
-import { recast } from './cast';
+import { Herd, recast } from './cast';
 import { CUB_SEAT, CYCLIST_SEAT, FARE_SEAT, SCOOTER_SEAT, Seated, Spring, type Drive, type Seat } from './motion';
 import { bake, DYES, present, Rig, type Person } from './rig';
+import { Sight } from './scenery';
 
 const DIRS: [number, number][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const FRAMES = [0x14352b, 0x16284a, 0x5f1a16, 0x1b1d20].map((hex) => new THREE.Color(hex));
@@ -15,7 +16,6 @@ const PACE_MAX = 16;
 const GEARING = 1.6;
 const ALERT = 1.2;
 const PARKED_LEAN = 0.075;
-const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
 /** People with moving bodies who take over a vehicle's seats while it is close to the player. */
@@ -25,16 +25,17 @@ interface Crew {
   on: Vehicle | null;
 }
 
-/** One type of crew: a few animated ones and a frozen copy of each rider for every far vehicle. */
+/** One type of crew: a few animated ones and frozen riders for the far vehicles. */
 interface Kind {
   crews: Crew[];
-  far: THREE.InstancedMesh[];
+  far: Herd<Vehicle>;
 }
 
-/** Every vehicle of one model, drawn together: its body and the parts that turn on it. */
+/** Every vehicle of one model: its body with the parts that turn on it, and the simple shape for far away. */
 interface Fleet {
-  body: THREE.InstancedMesh;
-  turning: { mesh: THREE.InstancedMesh; at: THREE.Vector3; pedals: boolean }[];
+  full: Herd<Vehicle>;
+  turning: { at: THREE.Vector3; pedals: boolean; spun: THREE.Matrix4 }[];
+  plain: Herd<Vehicle> | null;
 }
 
 interface Vehicle {
@@ -53,9 +54,8 @@ interface Vehicle {
   ghost: number;
   nearCd: number;
   kind: Kind;
-  place: number;
   fleet: Fleet;
-  berth: number;
+  coat: THREE.Color;
   dyes: THREE.Color[];
   crew: Crew | null;
   drive: Drive;
@@ -75,39 +75,28 @@ export class Traffic {
   private kinds: Kind[];
   private scene: THREE.Scene;
   private wait = 0;
+  private sight = new Sight();
   private dummy = new THREE.Object3D();
-  private part = new THREE.Matrix4();
-  private spun = new THREE.Matrix4();
+  private spin = new THREE.Matrix4();
   private wp = new THREE.Vector3();
   private tmp = new THREE.Vector3();
 
   constructor(scene: THREE.Scene, scooters: number, cyclos: number, assets: Assets, coarse = false) {
     this.scene = scene;
-    const many = (g: THREE.BufferGeometry, n: number, material: THREE.Material) => {
-      const mesh = new THREE.InstancedMesh(g, material, Math.max(1, n));
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
-      scene.add(mesh);
-      return mesh;
-    };
     this.dummy.rotation.order = 'YXZ';
-    const fleet = (machine: Machine, coats: THREE.Color[]): Fleet => {
-      const dye = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, coats.length) * 3), 3);
-      coats.forEach((c, i) => dye.setXYZ(i, c.r, c.g, c.b));
-      const own = (g: THREE.BufferGeometry) => many(g.clone().setAttribute('dye', dye), coats.length, assets.fleet);
+    const fleet = (machine: Machine, plain: THREE.BufferGeometry | undefined, n: number): Fleet => {
+      const herd = (shapes: THREE.BufferGeometry[]) => new Herd<Vehicle>(scene, shapes.map((shape) => [shape, assets.fleet]), n);
       const turns = Object.entries(machine).filter(([name]) => /Wheel|Pedals/.test(name));
       const still = Object.entries(machine).filter(([name]) => !/Wheel|Pedals/.test(name));
-      return { body: own(joined(still.map(([, piece]) => piece))), turning: turns.map(([name, { geometry, at }]) => ({ mesh: own(geometry), at, pedals: name === 'Pedals' })) };
+      return {
+        full: herd([joined(still.map(([, piece]) => piece)), ...turns.map(([, { geometry }]) => geometry)]),
+        turning: turns.map(([name, { at }]) => ({ at, pedals: name === 'Pedals', spun: new THREE.Matrix4() })),
+        plain: plain ? herd([plain]) : null,
+      };
     };
     const kind = (seats: [Person, Seat][], crews: number, n: number): Kind => {
       const pool = Array.from({ length: crews }, () => this.crew(scene, seats));
-      const far = seats.map(([who], i) => {
-        const shape = bake(who, this.cruising(pool[0].riders[i].body));
-        shape.setAttribute('dye', new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n) * 3), 3));
-        return many(shape, n, who.crowd);
-      });
-      return { crews: pool, far };
+      return { crews: pool, far: new Herd<Vehicle>(scene, seats.map(([who], i) => [bake(who, this.cruising(pool[0].riders[i].body)), who.crowd]), n) };
     };
     const n = assets.riders.length;
     const models = assets.scooters.length;
@@ -115,26 +104,22 @@ export class Traffic {
     const trikes = kind([[assets.cyclist, CYCLIST_SEAT], [assets.fare, FARE_SEAT]], coarse ? 2 : 4, cyclos);
     this.kinds = [...styles, trikes];
     const modelOf = (slot: number) => (slot % n) % models;
-    const mine = (m: number) => range(scooters).filter((slot) => modelOf(slot) === m);
-    const berths = assets.scooters.map((_, m) => mine(m));
-    this.fleets = [...assets.scooters.map((machine, m) => fleet(machine, berths[m].map((slot) => COATS[(slot * 7) % COATS.length]))), fleet(assets.cyclo, range(cyclos).map((i) => FRAMES[i % FRAMES.length]))];
+    this.fleets = [...assets.scooters.map((machine, m) => fleet(machine, assets.parked[m]?.far, range(scooters).filter((slot) => modelOf(slot) === m).length)), fleet(assets.cyclo, undefined, cyclos)];
     for (let i = 0; i < scooters + cyclos; i++) {
       const cyclo = i >= scooters;
       const slot = cyclo ? i - scooters : i;
       const v = {
         cyclo, slot, stuck: 0, ghost: 0, nearCd: 0, crew: null, spin: 0, crank: Math.random() * 6, alert: 0,
         kind: cyclo ? trikes : styles[slot % n],
-        place: cyclo ? slot : Math.floor(slot / n),
         fleet: this.fleets[cyclo ? models : modelOf(slot)],
-        berth: cyclo ? slot : berths[modelOf(slot)].indexOf(slot),
+        coat: cyclo ? FRAMES[slot % FRAMES.length] : COATS[(slot * 7) % COATS.length],
+        dyes: range(cyclo ? 2 : 1).map((k) => DYES[(i * 5 + k * 3) % DYES.length]),
         drive: { speed: 0, pace: 0, steer: 0, bank: 0, surge: 0, planted: 0 },
         roll: new Spring(1.5, 0.55),
         pitch: new Spring(2, 0.45),
         planted: new Spring(1.8, 1),
       };
-      const made = this.spawn({ ...v, dyes: v.kind.far.map((_, k) => DYES[(i * 5 + k * 3) % DYES.length]) } as unknown as Vehicle);
-      made.kind.far.forEach((m, k) => m.geometry.attributes.dye.setXYZ(made.place, made.dyes[k].r, made.dyes[k].g, made.dyes[k].b));
-      this.all.push(made);
+      this.all.push(this.spawn(v as unknown as Vehicle));
     }
     this.list = this.all;
   }
@@ -161,12 +146,18 @@ export class Traffic {
   setDensity(scooters: number, cyclos: number, bike: Bike, keep = false) {
     const prev = this.list;
     this.list = this.all.filter((v) => v.slot < (v.cyclo ? cyclos : scooters));
-    for (const kind of this.kinds) for (const m of kind.far) m.count = this.list.filter((v) => v.kind === kind).length;
-    for (const fleet of this.fleets) for (const m of [fleet.body, ...fleet.turning.map((t) => t.mesh)]) m.count = this.list.filter((v) => v.fleet === fleet).length;
+    for (const v of prev) if (!this.list.includes(v)) this.leave(v);
     bike.forward(this.fwd);
     for (const v of this.list) if (!keep || !prev.includes(v)) this.spawn(v, bike.pos, this.fwd, keep ? 60 : 12);
     this.cast(bike);
-    this.draw();
+  }
+
+  /** Takes a vehicle off the street. */
+  private leave(v: Vehicle) {
+    if (v.crew) this.release(v.crew);
+    v.fleet.full.hide(v);
+    v.fleet.plain?.hide(v);
+    v.kind.far.hide(v);
   }
 
   private spawn(v: Vehicle, near?: THREE.Vector3, fwd?: THREE.Vector3, minDist = 60) {
@@ -261,7 +252,6 @@ export class Traffic {
       if (dt > 0) this.animate(v, dt, swing / dt, (v.speed - was) / dt, bike);
     }
     if ((this.wait -= dt) <= 0) this.cast(bike);
-    this.draw();
   }
 
   /** Leans and pitches the vehicle on its springs and passes the motion to its crew. */
@@ -374,21 +364,30 @@ export class Traffic {
     return { crashed, near };
   }
 
-  private draw() {
-    const d = this.dummy;
+  /** Draws the vehicles that the camera can see, those further away than `plain` metres as one simple shape. */
+  look(camera: THREE.PerspectiveCamera, plain: number) {
+    const { dummy: d, sight } = this;
+    sight.aim(camera);
     for (const v of this.list) {
+      const away = sight.to(v.p.x, v.p.z);
+      const seen = away < Infinity;
+      const simple = v.fleet.plain !== null && away > plain;
       d.position.copy(v.p);
       d.rotation.set(v.pitch.x, v.yaw, -v.roll.x - v.drive.planted * PARKED_LEAN);
       d.updateMatrix();
-      v.fleet.body.setMatrixAt(v.berth, d.matrix);
-      for (const { mesh, at, pedals } of v.fleet.turning) mesh.setMatrixAt(v.berth, this.part.makeTranslation(at).multiply(this.spun.makeRotationX(pedals ? v.crank : v.spin / at.y)).premultiply(d.matrix));
-      if (v.crew) {
-        v.crew.group.position.copy(d.position);
-        v.crew.group.rotation.copy(d.rotation);
-      }
-      const seen = v.crew ? HIDDEN : d.matrix;
-      for (const m of v.kind.far) m.setMatrixAt(v.place, seen);
+      if (seen && !simple) {
+        for (const { at, pedals, spun } of v.fleet.turning) spun.makeTranslation(at).multiply(this.spin.makeRotationX(pedals ? v.crank : v.spin / at.y)).premultiply(d.matrix);
+        v.fleet.full.show(v, [d.matrix, ...v.fleet.turning.map((t) => t.spun)], [v.coat]);
+      } else v.fleet.full.hide(v);
+      if (seen && simple) v.fleet.plain!.show(v, [d.matrix], [v.coat]);
+      else v.fleet.plain?.hide(v);
+      if (seen && !v.crew) v.kind.far.show(v, [d.matrix], v.dyes);
+      else v.kind.far.hide(v);
+      if (!v.crew) continue;
+      v.crew.group.visible = seen;
+      v.crew.group.position.copy(d.position);
+      v.crew.group.rotation.copy(d.rotation);
     }
-    for (const m of [...this.fleets.flatMap((f) => [f.body, ...f.turning.map((t) => t.mesh)]), ...this.kinds.flatMap((k) => k.far)]) m.instanceMatrix.needsUpdate = true;
+    for (const herd of [...this.fleets.flatMap(({ full, plain }) => (plain ? [full, plain] : [full])), ...this.kinds.map((k) => k.far)]) herd.settle();
   }
 }

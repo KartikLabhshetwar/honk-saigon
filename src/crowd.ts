@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu';
 import type { Assets } from './assets';
 import type { Bike } from './bike';
-import { recast } from './cast';
+import { Herd, recast } from './cast';
 import { HALF_BLOCK, KERB, LOT } from './city';
 import { Upright } from './motion';
 import { bake, DYES, present, Rig } from './rig';
+import { Sight } from './scenery';
 
 const NEAR = 42;
 const SEEN = 120;
@@ -53,8 +54,7 @@ interface Actor {
 interface Look {
   people: Walker[];
   actors: Actor[];
-  far: THREE.InstancedMesh;
-  dyes: THREE.InstancedBufferAttribute;
+  far: Herd<Walker>;
 }
 
 /** People on the pavements: the closest ones walk, look around and jump clear of the bike, the rest stand still. */
@@ -62,6 +62,7 @@ export class Crowd {
   private looks: Look[];
   private scene: THREE.Scene;
   private wait = 0;
+  private sight = new Sight();
   private fwd = new THREE.Vector3();
   private dummy = new THREE.Object3D();
 
@@ -88,16 +89,7 @@ export class Crowd {
       });
       const { body } = actors[0];
       for (let i = 0; i < 40; i++) body.solve(1 / 30);
-      const shape = bake(who, body.pose);
-      const dyes = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, mine.length) * 3), 3);
-      shape.setAttribute('dye', dyes);
-      const far = new THREE.InstancedMesh(shape, who.crowd, Math.max(1, mine.length));
-      far.castShadow = true;
-      far.receiveShadow = true;
-      far.frustumCulled = false;
-      far.count = 0;
-      scene.add(far);
-      return { people: mine, actors, far, dyes };
+      return { people: mine, actors, far: new Herd<Walker>(scene, [[bake(who, body.pose), who.crowd]], mine.length) };
     });
   }
 
@@ -171,8 +163,7 @@ export class Crowd {
   private cast(eye: THREE.Vector3, bike: Bike) {
     this.wait = RECAST;
     bike.forward(this.fwd);
-    const m = this.dummy;
-    for (const { people, actors, far, dyes } of this.looks) {
+    for (const { people, actors } of this.looks) {
       recast(
         actors, people, NEAR,
         (p) => p.pos.distanceTo(eye) * ((p.pos.x - bike.pos.x) * this.fwd.x + (p.pos.z - bike.pos.z) * this.fwd.z < -6 ? 2 : 1),
@@ -191,18 +182,28 @@ export class Crowd {
           present(a.rig.group, this.scene, false);
         },
       );
+    }
+  }
+
+  /** Draws the people that the camera can see. */
+  look(camera: THREE.PerspectiveCamera) {
+    const { dummy: d, sight } = this;
+    sight.aim(camera);
+    for (const { people, actors, far } of this.looks) {
       const acted = new Set(actors.map((a) => a.on));
-      let count = 0;
       for (const p of people) {
-        if (acted.has(p) || p.pos.distanceTo(eye) > SEEN) continue;
-        m.position.copy(p.pos);
-        m.rotation.y = p.walks ? this.heading(p) : p.yaw;
-        m.updateMatrix();
-        dyes.setXYZ(count, p.dye.r, p.dye.g, p.dye.b);
-        far.setMatrixAt(count++, m.matrix);
+        const seen = sight.to(p.pos.x, p.pos.z, SEEN) < Infinity;
+        if (acted.has(p) || !seen) {
+          far.hide(p);
+          continue;
+        }
+        d.position.copy(p.pos);
+        d.rotation.y = p.walks ? this.heading(p) : p.yaw;
+        d.updateMatrix();
+        far.show(p, [d.matrix], [p.dye]);
       }
-      far.count = count;
-      far.instanceMatrix.needsUpdate = dyes.needsUpdate = true;
+      for (const a of actors) if (a.on) a.rig.group.visible = sight.to(a.on.pos.x, a.on.pos.z) < Infinity;
+      far.settle();
     }
   }
 

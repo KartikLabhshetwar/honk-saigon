@@ -631,6 +631,7 @@ renderer.setAnimationLoop((time) => {
   sun.position.copy(sun.target.position).addScaledVector(mood.sunDir.value, 160);
   heavens.follow(camera.position);
   city.look(camera, coarse ? 200 : 300);
+  traffic.look(camera, coarse ? 26 : 45);
   view.render(state === 'pause' ? 0 : dt);
 });
 

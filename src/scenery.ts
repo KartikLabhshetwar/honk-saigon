@@ -95,6 +95,32 @@ export function hidden(ax: number, az: number, bx: number, bz: number) {
   return false;
 }
 
+/** What the camera sees of the city: whatever is close, because its shadow may fall into view, and further away what is ahead of it and not behind houses. */
+export class Sight {
+  readonly eye = new THREE.Vector3(Infinity, 0, 0);
+  readonly way = new THREE.Vector3();
+  private flat = 1;
+  private edge = 0;
+
+  aim(camera: THREE.PerspectiveCamera) {
+    camera.getWorldPosition(this.eye);
+    camera.getWorldDirection(this.way);
+    this.flat = Math.hypot(this.way.x, this.way.z);
+    const wide = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect) / Math.max(this.flat, 0.2) + SLACK;
+    this.edge = Math.cos(Math.min(Math.PI, wide));
+  }
+
+  /** How far away a place on the ground is, or Infinity where it is out of sight or out of reach. */
+  to(x: number, z: number, reach = Infinity) {
+    const { eye, way } = this;
+    const dx = x - eye.x;
+    const dz = z - eye.z;
+    const d = Math.hypot(dx, dz);
+    if (d < CLOSE) return d;
+    return d > reach || (dx * way.x + dz * way.z) / this.flat < this.edge * d || hidden(eye.x, eye.z, x, z) ? Infinity : d;
+  }
+}
+
 /** Draws what can be seen from the camera: close things in full, the others as simple shapes. */
 export class Scenery {
   festival = false;
@@ -102,10 +128,9 @@ export class Scenery {
   private near: number;
   private racks: Record<string, Map<string, Rack>>;
   private wait = 0;
+  private sight = new Sight();
   private eye = new THREE.Vector3();
   private way = new THREE.Vector3();
-  private lastEye = new THREE.Vector3(Infinity, 0, 0);
-  private lastWay = new THREE.Vector3();
   private lastFestival = false;
 
   constructor(scene: THREE.Scene, { parts, solid, leaf, own, shade }: Kit, spots: Spot[], near: number) {
@@ -121,25 +146,18 @@ export class Scenery {
 
   /** Chooses again what to draw, every few frames or as soon as the camera has jumped. */
   update(camera: THREE.PerspectiveCamera, reach: number) {
-    const { eye, way } = this;
-    camera.getWorldPosition(eye);
-    camera.getWorldDirection(way);
-    if (--this.wait > 0 && eye.distanceTo(this.lastEye) < JUMP && way.dot(this.lastWay) > 0.97 && this.festival === this.lastFestival) return;
+    const { sight } = this;
+    camera.getWorldPosition(this.eye);
+    camera.getWorldDirection(this.way);
+    if (--this.wait > 0 && this.eye.distanceTo(sight.eye) < JUMP && this.way.dot(sight.way) > 0.97 && this.festival === this.lastFestival) return;
     this.wait = EVERY;
-    this.lastEye.copy(eye);
-    this.lastWay.copy(way);
     this.lastFestival = this.festival;
+    sight.aim(camera);
     for (const level of LEVELS) for (const rack of this.racks[level].values()) rack.clear();
-    const flat = Math.hypot(way.x, way.z);
-    const wide = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect) / Math.max(flat, 0.2) + SLACK;
-    const edge = Math.cos(Math.min(Math.PI, wide));
     for (const spot of this.spots) {
       if (spot.festive && !this.festival) continue;
-      const dx = spot.x - eye.x;
-      const dz = spot.z - eye.z;
-      const d = Math.hypot(dx, dz);
-      if (d > reach && !spot.end) continue;
-      if (d > CLOSE && ((dx * way.x + dz * way.z) / flat < edge * d || hidden(eye.x, eye.z, spot.x, spot.z))) continue;
+      const d = sight.to(spot.x, spot.z, spot.end ? Infinity : reach);
+      if (d === Infinity) continue;
       const racks = this.racks[d < (spot.near ?? this.near) ? 'near' : 'far'];
       for (const { kind, data } of spot.copies) racks.get(kind)!.put(data);
     }

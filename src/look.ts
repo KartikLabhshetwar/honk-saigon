@@ -748,6 +748,8 @@ const LENS = 0.009;
 const SHUTTER = 0.4;
 const LONGEST = 0.05;
 const JUMP = 0.12;
+/** Nothing moves this many metres in one frame, so what did has only just appeared there. */
+const LEAP = 3;
 /** Gives a light a soft shadow edge without the dots that a standing noise leaves in it. Phones do not blend frames, so there nine weighted taps make a tent over five points of the shadow picture. */
 export function soften(shadow: THREE.LightShadow, coarse: boolean) {
   const { x: size } = shadow.mapSize;
@@ -844,7 +846,8 @@ export class Finish {
 
   constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, coarse: boolean) {
     const scenePass = pass(scene, camera, { samples: coarse ? 4 : 0 });
-    scenePass.setMRT(mrt({ output, velocity: vec4(velocity, 0, 1) }).setBlendMode('velocity', new THREE.BlendMode(THREE.MaterialBlending)));
+    const leap = positionWorld.distance((velocity as any).previousModelWorldMatrix.mul(positionPrevious).xyz);
+    scenePass.setMRT(mrt({ output, velocity: vec4(velocity.mul(step(leap, LEAP)), 0, 1) }).setBlendMode('velocity', new THREE.BlendMode(THREE.MaterialBlending)));
     const moved: any = scenePass.getTextureNode('velocity');
     let image: any = scenePass.getTextureNode('output');
     if (!coarse) {

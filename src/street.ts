@@ -295,11 +295,13 @@ export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: bool
   const scenery = new Scenery(scene, { parts, solid: streetMaterial(sheet, bump), leaf: streetMaterial(sheet, bump, 'leaf'), own, shade }, spots, coarse ? 28 : 54);
   const chunks = scene.children.filter((o) => o instanceof THREE.Group).flatMap((g) => g.children.filter((m) => m instanceof THREE.InstancedMesh));
   const ends = new Set(chunks.filter(({ boundingSphere }) => Math.max(...boundingSphere!.center.toArray().map(Math.abs)) > CELL - ORIGIN));
+  const crowd = new Crowd(scene, passers, assets, coarse);
   return {
-    crowd: new Crowd(scene, passers, assets, coarse),
+    crowd,
     setFestival: (on: boolean) => (scenery.festival = on),
     look: (camera: THREE.PerspectiveCamera, reach: number) => {
       scenery.update(camera, reach);
+      crowd.look(camera);
       for (const c of chunks) c.visible = ends.has(c) || c.boundingSphere!.distanceToPoint(camera.position) < reach;
     },
   };

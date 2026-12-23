@@ -2,17 +2,21 @@ import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { testAssets } from './lib/assets.mjs';
 
+const range = (n) => Array.from({ length: n }, (_, i) => i);
+
 const vite = await createServer({ logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
 try {
   const THREE = await vite.ssrLoadModule('three/webgpu');
   const { Seated, Spring, Upright, CUB_SEAT, PILLION_SEAT } = await vite.ssrLoadModule('/src/motion.ts');
   const { Traffic } = await vite.ssrLoadModule('/src/traffic.ts');
   const { Crowd } = await vite.ssrLoadModule('/src/crowd.ts');
+  const { Sight } = await vite.ssrLoadModule('/src/scenery.ts');
   const { Bike } = await vite.ssrLoadModule('/src/bike.ts');
   const { Fares } = await vite.ssrLoadModule('/src/fares.ts');
   const { HALF_BLOCK, LOT, blockCenter } = await vite.ssrLoadModule('/src/city.ts');
   const assets = await testAssets(vite);
-  const scene = { add() {} };
+  const copies = [];
+  const scene = { add: (...things) => copies.push(...things.filter((o) => o.isInstancedMesh)) };
   const dt = 1 / 60;
   const bone = (rig, name) => rig.skin.getObjectByName(name).getWorldPosition(new THREE.Vector3());
   const fist = (who, rig, k) => rig.skin.getObjectByName(['HandL', 'HandR'][k]).localToWorld(who.grips[k].at.clone());
@@ -78,22 +82,52 @@ try {
   const bike = new Bike(scene, assets);
   const spawn = new THREE.Vector3(-3, 0, 10);
   bike.reset(spawn, 0);
+  copies.length = 0;
   const traffic = new Traffic(scene, 60, 8, assets);
+  const herds = copies.slice();
   traffic.setDensity(60, 8, bike);
+  const camera = new THREE.PerspectiveCamera(62, 1.6, 0.1, 460);
+  const sight = new Sight();
+  const m = new THREE.Matrix4();
+  /** Every copy that is drawn now: its mesh, its number and where it stands. */
+  const onStreet = () => herds.flatMap((mesh) => range(mesh.count).flatMap((n) => {
+    mesh.getMatrixAt(n, m);
+    return m.elements[5] === 0 ? [] : [{ mesh, n, at: new THREE.Vector3().setFromMatrixPosition(m) }];
+  }));
+  const isRider = ({ mesh }) => mesh.material !== assets.fleet;
+  let before = [];
   let most = 0;
+  let drawn = 0;
   for (let i = 0; i < 60 * 20; i++) {
     bike.pos.z = 10 + Math.sin(i * 0.01) * 60;
     traffic.update(dt, bike);
+    if (i % 240 === 0) traffic.setDensity(i % 480 ? 24 : 60, i % 480 ? 3 : 8, bike, true);
+    camera.position.set(bike.pos.x, 2.6, bike.pos.z - 5);
+    camera.rotation.set(0, Math.PI + Math.sin(i * 0.02), 0);
+    camera.updateMatrixWorld();
+    traffic.look(camera, 45);
+    sight.aim(camera);
     const crews = traffic.list.filter((v) => v.crew);
     most = Math.max(most, crews.length);
     assert.equal(new Set(crews.map((v) => v.crew)).size, crews.length, 'no crew rides two vehicles');
-    for (const v of crews) assert.ok(v.crew.on === v && v.crew.group.visible && v.crew.group.position.distanceTo(v.p) < 1e-6, 'a crew sits on its own vehicle');
-    const m = new THREE.Matrix4();
+    const now = onStreet();
+    assert.ok(now.every(({ at }) => traffic.list.some((v) => at.distanceTo(v.p) < 1.5)), 'nothing is left behind on the street');
     for (const v of traffic.list) {
-      v.kind.far[0].getMatrixAt(v.place, m);
-      assert.equal(m.elements[0] === 0 && m.elements[10] === 0 && m.elements[5] === 0, !!v.crew, 'every vehicle shows exactly one rider');
+      const seen = sight.to(v.p.x, v.p.z) < Infinity;
+      if (v.crew) assert.ok(v.crew.on === v && v.crew.group.visible === seen && v.crew.group.position.distanceTo(v.p) < 1e-6, 'a crew sits on its own vehicle');
+      const here = now.filter(({ at }) => at.distanceTo(v.p) < 1e-4);
+      for (const copy of here) copy.of = v;
+      assert.equal(here.filter((copy) => !isRider(copy)).length, seen ? 1 : 0, 'a vehicle in view is drawn exactly once, and one out of view not at all');
+      assert.equal(here.filter(isRider).length, seen && !v.crew ? (v.cyclo ? 2 : 1) : 0, 'every vehicle in view shows its riders exactly once');
+      drawn += seen;
     }
+    for (const { mesh, n, of } of now) {
+      const was = of && before.find((copy) => copy.mesh === mesh && copy.of === of);
+      assert.ok(!was || was.n === n, 'a copy keeps its number while it is in view');
+    }
+    before = now;
   }
+  assert.ok(drawn > 3000, `traffic comes into view (${drawn} times)`);
   assert.ok(most > 4, `traffic near the player is animated (${most} crews)`);
 
   const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([nx, nz]) => ({ center: blockCenter(4, 4), nx, nz, things: [{ n: LOT + 1.3, t: 3, r: 1.05 }, { n: HALF_BLOCK - 0.7, t: -6, r: 0.3 }], next: [] }));
