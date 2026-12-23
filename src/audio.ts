@@ -4,13 +4,14 @@ import type { PersonaId } from './personas';
 export type BarkMood = 'happy' | 'scared' | 'angry' | 'neutral';
 
 const MUTE_KEY = 'honk-saigon-muted';
-const MUSIC_GAIN = 0.55;
+const MUSIC_GAIN = 0.28;
 const MUSIC_FADE = 1.6;
 const BASE = `${import.meta.env.BASE_URL}audio/`;
 
 const SFX = {
   horn: 'sfx/horn.mp3',
   engine: 'sfx/engine.mp3',
+  engineRev: 'sfx/engine-rev.mp3',
   crashMetal1: 'sfx/crash-metal-1.mp3',
   crashMetal2: 'sfx/crash-metal-2.mp3',
   crashPlastic1: 'sfx/crash-plastic-1.mp3',
@@ -22,10 +23,8 @@ const SFX = {
   ambDay: 'sfx/ambience-day.mp3',
   ambNight: 'sfx/ambience-night.mp3',
   rain: 'sfx/rain.mp3',
-  beep: 'sfx/beep.mp3',
+  note: 'sfx/note.mp3',
   pickup: 'sfx/pickup.mp3',
-  drop: 'sfx/fail-chime.mp3',
-  win: 'sfx/level-complete.mp3',
   lose: 'sfx/level-fail.mp3',
   voiceF: 'voice/voice-female.mp3',
   voiceM: 'voice/voice-male.mp3',
@@ -33,27 +32,22 @@ const SFX = {
 
 type SfxName = keyof typeof SFX;
 
-interface Voice {
-  file: SfxName;
-  rate: number;
-  syllables: number;
-  gap: number;
-}
+const PHRASE = 0.9;
 
-const VOICES: Record<PersonaId, Voice> = {
-  aunty: { file: 'voiceF', rate: 1.08, syllables: 4, gap: 0.13 },
-  student: { file: 'voiceM', rate: 1.18, syllables: 3, gap: 0.15 },
-  business: { file: 'voiceM', rate: 0.86, syllables: 2, gap: 0.2 },
-  grandma: { file: 'voiceF', rate: 0.84, syllables: 2, gap: 0.24 },
-  tourist: { file: 'voiceF', rate: 1.3, syllables: 3, gap: 0.14 },
-  chef: { file: 'voiceM', rate: 0.97, syllables: 3, gap: 0.16 },
+const VOICES: Record<PersonaId, { file: SfxName; rate: number }> = {
+  aunty: { file: 'voiceF', rate: 1.04 },
+  student: { file: 'voiceM', rate: 1.18 },
+  business: { file: 'voiceM', rate: 0.9 },
+  grandma: { file: 'voiceF', rate: 0.86 },
+  tourist: { file: 'voiceF', rate: 1.18 },
+  chef: { file: 'voiceM', rate: 1 },
 };
 
-const MOODS: Record<BarkMood, { rate: number; vol: number; tempo: number }> = {
-  happy: { rate: 1.12, vol: 0.8, tempo: 1 },
-  scared: { rate: 1.32, vol: 0.9, tempo: 0.7 },
-  angry: { rate: 0.88, vol: 1, tempo: 0.85 },
-  neutral: { rate: 1, vol: 0.7, tempo: 1.1 },
+const MOODS: Record<BarkMood, { rate: number; vol: number }> = {
+  happy: { rate: 1.06, vol: 0.42 },
+  scared: { rate: 1.16, vol: 0.48 },
+  angry: { rate: 0.93, vol: 0.5 },
+  neutral: { rate: 1, vol: 0.38 },
 };
 
 function readMuted(): boolean {
@@ -82,6 +76,11 @@ interface MusicVoice {
   src?: AudioBufferSourceNode;
 }
 
+interface Loop {
+  gain: GainNode;
+  src?: AudioBufferSourceNode;
+}
+
 export class Sfx {
   private ctx?: AudioContext;
   private master?: GainNode;
@@ -94,11 +93,12 @@ export class Sfx {
   private wantTrack?: Track;
   private isMuted = readMuted();
   private musicVolume = 1;
-  private engineSrc?: AudioBufferSourceNode;
-  private engineGain?: GainNode;
-  private rainGain?: GainNode;
-  private dayGain?: GainNode;
-  private nightGain?: GainNode;
+  private idle?: Loop;
+  private rev?: Loop;
+  private rain?: Loop;
+  private day?: Loop;
+  private night?: Loop;
+  private horn?: GainNode;
   private lastBark = 0;
 
   start() {
@@ -106,7 +106,8 @@ export class Sfx {
     const ctx = (this.ctx = new AudioContext());
     this.master = ctx.createGain();
     this.master.gain.value = this.isMuted ? 0 : 1;
-    this.master.connect(ctx.destination);
+    const limiter = new DynamicsCompressorNode(ctx, { threshold: -6, knee: 0, ratio: 20, attack: 0.001, release: 0.12 });
+    this.master.connect(limiter).connect(ctx.destination);
     this.bus = ctx.createGain();
     this.bus.connect(this.master);
     this.musicBus = ctx.createGain();
@@ -115,14 +116,11 @@ export class Sfx {
     const comp = ctx.createDynamicsCompressor();
     this.musicBus.connect(this.duckGain).connect(comp).connect(this.master);
 
-    this.engineGain = this.loopGain();
-    this.rainGain = this.loopGain();
-    this.dayGain = this.loopGain();
-    this.nightGain = this.loopGain();
-    void this.loop('engine', this.engineGain).then((src) => (this.engineSrc = src));
-    void this.loop('rain', this.rainGain);
-    void this.loop('ambDay', this.dayGain);
-    void this.loop('ambNight', this.nightGain);
+    this.idle = this.loop('engine');
+    this.rev = this.loop('engineRev');
+    this.rain = this.loop('rain');
+    this.day = this.loop('ambDay');
+    this.night = this.loop('ambNight');
     for (const name of Object.keys(SFX) as SfxName[]) void this.load(SFX[name]);
     if (this.wantTrack) this.playMusic(this.wantTrack);
     if (import.meta.env.DEV) (globalThis as { honkAudio?: Sfx }).honkAudio = this;
@@ -153,7 +151,10 @@ export class Sfx {
     gain.connect(this.musicBus);
     const voice: MusicVoice = { track, gain };
     this.music = voice;
-    void this.load(`music/${track}.mp3`).then((buf) => {
+    const path = `music/${track}.mp3`;
+    void this.load(path).then((buf) => {
+      this.pending.delete(path);
+      this.buffers.delete(path);
       if (!buf || this.music !== voice) return;
       const src = ctx.createBufferSource();
       src.buffer = buf;
@@ -171,48 +172,51 @@ export class Sfx {
   }
 
   setEngine(speed: number, on: boolean) {
-    if (!this.ctx || !this.engineGain) return;
+    if (!this.ctx || !this.idle || !this.rev) return;
     const t = this.ctx.currentTime;
     const s = Math.min(1, Math.abs(speed) / 19);
-    this.engineSrc?.playbackRate.setTargetAtTime(0.85 + s * 0.9, t, 0.1);
-    this.engineGain.gain.setTargetAtTime(on ? 0.16 + s * 0.2 : 0, t, 0.15);
+    const blend = Math.min(1, s / 0.4) * (Math.PI / 2);
+    this.idle.src?.playbackRate.setTargetAtTime(0.95 + s * 0.8, t, 0.1);
+    this.rev.src?.playbackRate.setTargetAtTime(0.75 + s * 0.6, t, 0.1);
+    this.idle.gain.gain.setTargetAtTime(on ? Math.cos(blend) * 0.13 : 0, t, 0.12);
+    this.rev.gain.gain.setTargetAtTime(on ? Math.sin(blend) * (0.13 + s * 0.12) : 0, t, 0.12);
   }
 
   setRain(on: boolean) {
-    if (this.ctx && this.rainGain) this.rainGain.gain.setTargetAtTime(on ? 0.5 : 0, this.ctx.currentTime, 0.8);
+    if (this.ctx && this.rain) this.rain.gain.gain.setTargetAtTime(on ? 0.5 : 0, this.ctx.currentTime, 0.8);
   }
 
   setAmbience(on: boolean, night: boolean) {
-    if (!this.ctx || !this.dayGain || !this.nightGain) return;
+    if (!this.ctx || !this.day || !this.night) return;
     const t = this.ctx.currentTime;
-    this.dayGain.gain.setTargetAtTime(on && !night ? 0.45 : 0, t, 0.8);
-    this.nightGain.gain.setTargetAtTime(on && night ? 0.45 : 0, t, 0.8);
+    this.day.gain.gain.setTargetAtTime(on && !night ? 0.36 : 0, t, 0.8);
+    this.night.gain.gain.setTargetAtTime(on && night ? 0.36 : 0, t, 0.8);
   }
 
   honk() {
     this.duck(0.5);
-    this.play('horn', 0.9, 0.97 + Math.random() * 0.06);
+    if (this.ctx) this.horn?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.01);
+    this.horn = this.play('horn', 0.72, 0.97 + Math.random() * 0.06);
   }
 
   chime(up: boolean) {
     this.duck(0.5);
-    if (up) this.play('pickup', 0.6);
-    else this.play('drop', 0.6);
+    if (up) this.play('pickup', 0.45);
+    else this.notes([0.75, 0.53], 0.36, 0.14);
   }
 
   coin() {
-    this.play('register', 0.75);
-    this.play('coins', 0.55, 1, 0.12);
+    this.play('register', 0.42);
+    this.play('coins', 0.36, 1, 0.12);
   }
 
   nearMiss(step = 1) {
-    const up = 2 ** ((step - 1) / 6);
-    this.play('whoosh', 0.6, (0.9 + Math.random() * 0.1) * up);
-    if (step > 1) this.play('beep', 0.35, up, 0.04);
+    this.play('whoosh', 0.5, 0.95 + Math.random() * 0.1 + (step - 1) * 0.05);
+    if (step > 1) this.play('note', 0.28, 2 ** ((step - 1) / 6), 0.04);
   }
 
   chainCash() {
-    this.play('coins', 0.5, 1.15);
+    this.play('coins', 0.42, 1.15);
   }
 
   /** Rattle of a steel shop shutter. */
@@ -228,17 +232,17 @@ export class Sfx {
 
   levelComplete() {
     this.duck(2.2);
-    this.play('win', 0.85);
+    this.notes([0.75, 1, 1.26, 1.5, 2], 0.32, 0.1);
   }
 
   levelFail() {
     this.duck(2.4);
-    this.play('lose', 0.85);
+    this.play('lose', 0.45);
   }
 
   countdown(final: boolean) {
-    if (final) this.play('beep', 0.7, 1.5);
-    else this.play('beep', 0.55);
+    if (final) this.play('note', 0.62, 1.5);
+    else this.play('note', 0.48);
   }
 
   crash() {
@@ -247,38 +251,33 @@ export class Sfx {
   }
 
   bark(id: PersonaId, mood: BarkMood) {
-    if (!this.ctx || !this.bus) return;
-    const voice = VOICES[id];
+    const { file, rate } = VOICES[id];
     const feel = MOODS[mood];
-    const buf = this.buffers.get(SFX[voice.file]);
-    if (!buf || this.ctx.currentTime - this.lastBark < 0.5) return;
+    const buf = this.buffers.get(SFX[file]);
+    if (!this.ctx || !buf || this.ctx.currentTime - this.lastBark < 0.5) return;
     this.lastBark = this.ctx.currentTime;
-    const gap = voice.gap * feel.tempo;
-    const count = Math.max(1, Math.min(voice.syllables, Math.floor(0.75 / gap)));
-    for (let i = 0; i < count; i++) {
-      const rate = voice.rate * feel.rate * (0.92 + Math.random() * 0.16) * (i === count - 1 && mood !== 'angry' ? 1.08 : 1);
-      const len = gap * 0.9 * rate;
-      const offset = Math.random() * Math.max(0, buf.duration - len);
-      this.grain(buf, i * gap, offset, len, rate, feel.vol);
-    }
+    const phrase = Math.floor(Math.random() * Math.round(buf.duration / PHRASE));
+    this.play(file, feel.vol, rate * feel.rate * (0.97 + Math.random() * 0.06), 0, phrase * PHRASE, PHRASE);
   }
 
-  private loopGain(): GainNode {
-    const g = this.ctx!.createGain();
-    g.gain.value = 0;
-    g.connect(this.bus!);
-    return g;
+  private notes(rates: number[], vol: number, gap: number) {
+    rates.forEach((rate, i) => this.play('note', vol, rate, i * gap));
   }
 
-  private async loop(name: SfxName, gain: GainNode): Promise<AudioBufferSourceNode | undefined> {
-    const buf = await this.load(SFX[name]);
-    if (!buf || !this.ctx) return undefined;
-    const src = this.ctx.createBufferSource();
-    src.buffer = buf;
-    src.loop = true;
-    src.connect(gain);
-    src.start(0, Math.random() * buf.duration);
-    return src;
+  private loop(name: SfxName): Loop {
+    const ctx = this.ctx!;
+    const loop: Loop = { gain: ctx.createGain() };
+    loop.gain.gain.value = 0;
+    loop.gain.connect(this.bus!);
+    void this.load(SFX[name]).then((buf) => {
+      if (!buf) return;
+      const src = (loop.src = ctx.createBufferSource());
+      src.buffer = buf;
+      src.loop = true;
+      src.connect(loop.gain);
+      src.start(0, Math.random() * buf.duration);
+    });
+    return loop;
   }
 
   private load(path: string): Promise<AudioBuffer | null> {
@@ -298,7 +297,7 @@ export class Sfx {
     return job;
   }
 
-  private play(name: SfxName, vol: number, rate = 1, at = 0) {
+  private play(name: SfxName, vol: number, rate = 1, at = 0, offset = 0, len?: number): GainNode | undefined {
     if (!this.ctx || !this.bus) return;
     const buf = this.buffers.get(SFX[name]);
     if (!buf) return;
@@ -309,7 +308,8 @@ export class Sfx {
     g.gain.value = vol;
     src.connect(g).connect(this.bus);
     src.onended = () => g.disconnect();
-    src.start(this.ctx.currentTime + at);
+    src.start(this.ctx.currentTime + at, offset, len);
+    return g;
   }
 
   private grain(buf: AudioBuffer, at: number, offset: number, len: number, rate: number, vol: number) {

@@ -41,7 +41,7 @@ The game plays in landscape or portrait on phones. Touch controls with icons and
 
 ## Music and sound
 
-Music, sound effects, street ambience and passenger voices are CC0 (public domain) recordings from Freesound: guzheng and string pieces for each mood, lion dance drums for the festival level, a real scooter horn and engine, Saigon-style traffic and rain loops. Passenger reactions are short pitched gibberish grains, different per persona. Files are trimmed, looped and normalised by `tools/audio/build.py`. Every file, author and license is listed in [CREDITS.md](CREDITS.md).
+The music is by Komiku, one upbeat looping track for the menu and each level, released as CC0 (public domain). Sound effects, street ambience and passenger voices are CC0 recordings from Freesound: a real horn, an idling and a revving scooter engine that blend with speed, a kalimba note for the countdown, near-miss chains and results, Saigon-style traffic and rain loops. Passenger reactions are short gibberish phrases, pitched per persona. Files are trimmed, looped and set to one loudness by `tools/audio/build.py`. Every file, author and license is listed in [CREDITS.md](CREDITS.md).
 
 ## UI
 
@@ -82,9 +82,9 @@ npm run dev
 
 Vite sends `/api` and `/auth` to `wrangler dev` on port 8787. Without it, the game still plays and hides the online parts.
 
-Sign-in needs three secrets. The game hides the leaderboard and sign-in until all three are set. Put them in `.dev.vars` for local work (not committed), and add `ORIGIN=http://localhost:5173` there so X returns to the dev server:
+Sign-in needs three secrets. The game hides the leaderboard and sign-in until all three are set. Put them in `.dev.vars` for local work (not committed), and add `ORIGIN=http://127.0.0.1:5173` there so X returns to the dev server. Open the game at that address too, because X does not accept `localhost` callbacks:
 
-- `X_CLIENT_ID` and `X_CLIENT_SECRET`: from an app in the X developer portal with OAuth 2.0 turned on, type "Web App", and the callback URLs `https://honksaigon.fun/auth/x/callback` and `http://localhost:5173/auth/x/callback`.
+- `X_CLIENT_ID` and `X_CLIENT_SECRET`: from an app in the [X Developer Console](https://console.x.com) with OAuth 2.0 turned on, type "Web App", and the callback URLs `https://honksaigon.fun/auth/x/callback` and `http://127.0.0.1:5173/auth/x/callback`. X bills each profile read to the app, so the account needs credits.
 - `SESSION_SECRET`: any long random string, for example from `openssl rand -hex 32`. Changing it signs everyone out.
 
 The game asks X only for `tweet.read` and `users.read`, reads the player's name, handle and picture once, and does not keep the X access token. A player can delete their account and scores from the account screen.

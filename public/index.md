@@ -71,6 +71,6 @@ Yes. Unlocked levels, stars, best scores, garage savings and your Daily Shift st
 
 ### Who made Honk Saigon?
 
-Honk Saigon was made by [Kartik Labhshetwar](https://x.com/code_kartik). The source code is on [GitHub](https://github.com/KartikLabhshetwar/honk-saigon) under the Apache-2.0 license. Music and sound are CC0 recordings from Freesound.
+Honk Saigon was made by [Kartik Labhshetwar](https://x.com/code_kartik). The source code is on [GitHub](https://github.com/KartikLabhshetwar/honk-saigon) under the Apache-2.0 license. The music is by Komiku and the sounds are from Freesound, all CC0.
 
 Last updated 23 December 2026. A Markdown version of this page is at [/index.md](https://honksaigon.fun/index.md) and a site summary for AI agents is at [/llms.txt](https://honksaigon.fun/llms.txt).

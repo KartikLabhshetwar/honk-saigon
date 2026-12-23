@@ -73,7 +73,7 @@ Clear Festival Eve and Night Shift unlocks. There is no goal. Traffic and impati
 
 ## 9. It is free, open source and made with care
 
-Honk Saigon is made by one developer, [Kartik Labhshetwar](https://x.com/code_kartik), and the [source code is on GitHub](https://github.com/KartikLabhshetwar/honk-saigon) under the Apache-2.0 license. The characters and bikes are modelled in Blender, the city is generated, and the music and sounds are CC0 recordings from Freesound: guzheng and string pieces, lion dance drums, a real scooter horn and Saigon traffic loops.
+Honk Saigon is made by one developer, [Kartik Labhshetwar](https://x.com/code_kartik), and the [source code is on GitHub](https://github.com/KartikLabhshetwar/honk-saigon) under the Apache-2.0 license. The characters and bikes are modelled in Blender, the city is generated, the music is by Komiku, and the sounds are recordings from Freesound, such as a real scooter horn and busy street traffic. All of it is CC0.
 
 There are no ads to skip before you play and no paywall in front of the later levels.
 
