@@ -374,6 +374,8 @@ body:has(#overlay[data-on~="pause"]) #hud > :not(.when, .map) { opacity: 0; tran
   .touch .earned { right: calc(var(--r) + 190px); bottom: var(--b); width: 12em; }
   .touch .speed b { font-size: 1.9em; }
   .touch .title { left: calc(var(--l) + 190px); }
+  .touch .title b { max-width: 5em; }
+  .stop:disabled small { display: none; }
   .touch .cash { font-size: 1.6em; }
   .touch .foot { bottom: calc(var(--b) + 8.4em); width: 46vw; margin-left: -23vw; }
   .card.result { justify-content: flex-start; }
