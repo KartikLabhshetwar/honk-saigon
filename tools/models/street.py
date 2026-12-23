@@ -13,6 +13,7 @@ from kit import Q, darkness, gathered, grid_of, scatter
 from outside import OUTSIDE, pit, wood_of
 from scan import WORK, flat
 from shops import SHOPS
+from sides import SIDES
 from yard import Yard, here
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -30,7 +31,8 @@ def plane(x, y, z):
 
 
 GROUND = lambda: plane((-2.6, 2.6), (-0.02, -0.02), (-1.6, 2.4))
-AROUND = {"shop": lambda: plane((-2.2, 2.2), (-0.02, -0.02), (0.03, 2.4)), "front": lambda: plane((-2.2, 2.2), (-0.2, 3.6), (-0.02, -0.02)), "outside": GROUND}
+AROUND = {"shop": lambda: plane((-2.2, 2.2), (-0.02, -0.02), (0.03, 2.4)), "front": lambda: plane((-2.2, 2.2), (-0.2, 3.6), (-0.02, -0.02)),
+          "side": lambda: np.concatenate([plane((-2.2, 2.2), (-0.02, 4.1), (-0.02, -0.02)), plane((-2.2, 2.2), (-0.02, -0.02), (0.03, 1.6))]), "outside": GROUND}
 
 
 def seen(points, normals, lamp, full, low):
@@ -147,7 +149,7 @@ def make(job):
     rng = np.random.default_rng(sum(map(ord, name)))
     if name in TREES:
         return name, level, grown(tree.dissect(), name, level == "far")
-    kind, maker = next((k, table[name]) for k, table in (("shop", SHOPS), ("front", FRONTS), ("outside", OUTSIDE)) if name in table)
+    kind, maker = next((k, table[name]) for k, table in (("shop", SHOPS), ("front", FRONTS), ("side", SIDES), ("outside", OUTSIDE)) if name in table)
     made = maker(rng)
     pieces, lamps = made if isinstance(made, tuple) else (made, [])
     return name, level, baked(pieces, lamps, AROUND[kind]() if name not in ("cables", "drops", "festoon") else np.zeros((1, 3)))
@@ -190,7 +192,7 @@ def main(names):
         art.signs(os.path.join(pictures, "signs.webp"))
     here["yard"].light()
     tree.wood(tree.dissect())
-    kinds = [*SHOPS, *FRONTS, *OUTSIDE, *TREES]
+    kinds = [*SHOPS, *FRONTS, *SIDES, *OUTSIDE, *TREES]
     keep = os.path.join(WORK, "built")
     os.makedirs(keep, exist_ok=True)
     jobs = [(name, level) for name in names or kinds for level in ("near", "far")]

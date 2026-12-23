@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abs, attribute, cameraViewMatrix, float, floor, mix, mx_cell_noise_float, mx_noise_float, mx_worley_noise_vec2, normalGeometry, positionWorld, smoothstep, step, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, cameraViewMatrix, float, floor, mix, mx_cell_noise_float, mx_noise_float, mx_worley_noise_vec2, normalGeometry, positionGeometry, positionWorld, smoothstep, step, vec3, vec4 } from 'three/tsl';
 import { COATS, streetParts, type Assets } from './assets';
 import { CELL, GRID, HALF_BLOCK, KERB, LOT, ORIGIN, ROAD, SIDES, addSolid, blockCenter, makeRng, nodePos } from './city';
 import { Crowd, type Passer, type Pavement } from './crowd';
@@ -20,6 +20,8 @@ const SHOPS = ['bakery', 'orchard', 'coffee', 'noodles', 'garage', 'tailor', 'la
 const OPEN = [0, 1, 2, 2, 3, 3, 4, 5, 6, 7, 7, 8, 9];
 const FRONTS = ['jade', 'french', 'caged', 'blossom', 'modern', 'narrow', 'glassy', 'sheeted'];
 const AWNINGS = ['blind', 'canopy', 'tarp', 'blind'];
+/** What stands against the side wall of a corner house. */
+const GABLES = ['entrance', 'taxiwall', 'barred', 'shuttered', 'coffeewall'];
 const GROUND_H = 3.27;
 const SHOP_H = 4.1;
 const FLOOR_H = 3.4;
@@ -34,6 +36,9 @@ const SIGN_H = 153 / 2048;
 const board = (kind: number, k: number) => [((kind * 3 + k) % 3) * SIGN_W, 1 - (kind + 1) * SIGN_H, SIGN_W - 0.001, SIGN_H - 0.001];
 const blade = (k: number) => [k / 16, 0, 1 / 16, 0.25];
 
+/** How much wheels have rubbed a point that lies this far from the middle of the road. */
+const rubbed = (across: any, wander: any): any => smoothstep(0.7, -0.5, abs(abs(across).sub(3.1)).sub(1.5).add(wander.mul(0.8)));
+
 /** A road that has been used for years: tyre lanes, tar over old cuts, cracks, oil, and dirt along the kerb. */
 function asphalt(photo: Surface, dirt: Surface) {
   const m = solid();
@@ -45,8 +50,7 @@ function asphalt(photo: Surface, dirt: Surface) {
   const broad: any = mx_noise_float(flat2.mul(0.07));
   const mid: any = mx_noise_float(flat2.mul(0.43));
   const fine: any = mx_noise_float(flat2.mul(3.1));
-  const lane: any = abs(abs(at.x).sub(3.1)).sub(1.5);
-  const worn = smoothstep(0.7, -0.5, lane.add(mid.mul(0.8)));
+  const worn = rubbed(at.x, mid);
   const lot: any = floor(at.y.div(12));
   const dice = (k: number): any => mx_cell_noise_float(vec3(lot, at.z, k));
   const across: any = abs(at.x.sub(dice(3.5).mul(8).sub(4))).sub(dice(5.5).mul(1.3).add(0.3));
@@ -99,19 +103,28 @@ function kerbs(photo: Surface) {
   return m;
 }
 
-/** Road paint, worn through by tyres. */
-function roadPaint(photo: Surface) {
-  const m = solid({ roughness: 0.7 });
+/** Road paint that lies in the grain of the road, grey with dirt and rubbed through where the wheels run. */
+function roadPaint(photo: Surface, dirt: Surface) {
+  const m = solid();
   const p: any = positionWorld;
-  const { tone } = lay(photo, 2.1);
-  const left = tone.mul(0.5).add(mx_noise_float(p.mul(1.3)).mul(0.28)).add(mx_noise_float(p.mul(6)).mul(0.12));
-  m.colorNode = vec4(vec3(0.6, 0.585, 0.55).mul(tone.mul(0.5).add(0.5)).mul(mix(float(1), float(0.6), mood.wet)), smoothstep(0.24, 0.36, left));
+  const near = lay(photo, 3.2, 1.2);
+  const at: any = onStreet();
+  const worn = rubbed(at.x, mx_noise_float(p.mul(0.43)));
+  const patches: any = mx_noise_float(p.mul(1.1)).mul(0.34).add(mx_noise_float(p.mul(5)).mul(0.2));
+  const rubber: any = smoothstep(-0.1, 0.5, mx_noise_float(vec3(at.x.mul(4.5), at.y.mul(0.3), at.z))).mul(worn.mul(0.3).add(0.14));
+  const left = near.tone.mul(0.42).add(patches).sub(worn.mul(0.16));
+  const grey = lay(dirt, 5).tone.mul(0.45).add(0.55).min(1).mul(rubber.oneMinus());
+  m.colorNode = vec4(vec3(0.47, 0.455, 0.415).mul(near.tone.mul(0.6).add(0.4)).mul(grey).mul(mix(float(1), float(0.55), mood.wet)), smoothstep(0.1, 0.26, left));
   m.alphaTest = 0.5;
-  m.emissiveNode = (m.colorNode as any).rgb.mul(lamplight);
+  m.normalNode = near.normal;
+  const shine = mirrored(mood.wet.mul(0.35));
+  m.emissiveNode = (m.colorNode as any).rgb.mul(lamplight).add(shine.light);
+  m.aoNode = shine.open;
+  m.roughnessNode = mix(float(0.75), float(0.3), mood.wet);
   return m;
 }
 
-/** Painted plaster on the street side and bare cement on the others, stained by years of rain. */
+/** Painted plaster on the street side and bare cement on the others, with mould where rain runs down from ledges and roofs. */
 function walls(photo: Surface, dirt: Surface, allPainted = false) {
   const m = solid({ roughness: 0.92 });
   const p: any = positionWorld;
@@ -123,9 +136,15 @@ function walls(photo: Surface, dirt: Surface, allPainted = false) {
   const splash = smoothstep(1.3, 0.2, p.y.add(drips.mul(0.5))).mul(0.45);
   const front = allPainted ? float(1) : step(0.5, normalGeometry.z);
   const bare = smoothstep(0.42, 0.54, faded.add(drips.mul(0.35))).mul(0.75);
+  const storey: any = p.y.sub(KERB + SHOP_H).div(FLOOR_H);
+  const under: any = storey.fract().oneMinus();
+  const runs: any = mx_noise_float(vec3(p.x.mul(4.7), floor(storey).mul(3.1), p.z.mul(4.7))).mul(0.65).add(mx_noise_float(vec3(p.x.mul(12), floor(storey).mul(5.7), p.z.mul(12))).mul(0.35));
+  const crest = allPainted ? smoothstep(0.1, 1.1, (positionGeometry as any).y.add(drips.mul(1.1))) : float(0);
+  const mould = smoothstep(0, 0.5, runs.mul(1.3).sub(under.mul(0.75)).add(0.12)).mul(smoothstep(-0.4, 0.3, faded).mul(0.4).add(0.6)).max(crest).mul(0.64);
   const cement = vec3(0.36, 0.34, 0.31);
   const coat = mix(cement, paint.mul(faded.mul(0.14).add(0.95)), front.mul(bare.oneMinus()));
-  m.colorNode = mix(coat.mul(drips.mul(0.3).add(0.92).min(1.02)).mul(tone.mul(0.45).add(0.55)).mul(stain.mul(0.45).add(0.55).min(1.08)), vec3(0.13, 0.115, 0.095), splash);
+  const aged = coat.mul(drips.mul(0.3).add(0.92).min(1.02)).mul(tone.mul(0.45).add(0.55)).mul(stain.mul(0.55).add(0.45).min(1.08));
+  m.colorNode = mix(mix(aged, vec3(0.075, 0.078, 0.064), mould), vec3(0.13, 0.115, 0.095), splash);
   m.normalNode = normal;
   m.emissiveNode = (m.colorNode as any).mul(lamplight);
   return m;
@@ -196,7 +215,9 @@ export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: bool
 
           const kind = pick(OPEN);
           const shut = SHOPS[kind] === 'shut';
-          put(SHOPS[kind], KERB, pick(SHUTTERS), shut ? DARK : pick(BULBS));
+          const doors = pick(SHUTTERS);
+          const bulbs = shut ? DARK : pick(BULBS);
+          put(SHOPS[kind], KERB, doors, bulbs);
           const blinds = pick(SHUTTERS);
           const front = pick(FRONTS);
           const lit = () => (rng() < 0.55 ? pick(BULBS).clone().multiplyScalar(-0.35 - rng() * 0.65) : DARK);
@@ -223,9 +244,11 @@ export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: bool
           const gable: Spot = { x: gx + nz * 0.6, z: gz - nx * 0.6, copies: [] };
           spots.push(gable);
           const turned = Math.atan2(nz, -nx);
-          for (let f = 0; f < levels; f++) gable.copies.push({ kind: front, data: [gx, KERB + SHOP_H + f * FLOOR_H, gz, turned, CORNER / 4, 1, 1, ...blinds, ...lit()] });
-          houses.add(gx + nz * 0.01, 0, gz - nx * 0.01, CORNER, top, 0.03, turned, coat);
-          if (rng() < 0.6) sign(gx + nz * 0.07, KERB + 2 + rng(), gz - nx * 0.07, 3.1, 0.68, 0.07, turned, board(kind, Math.floor(rng() * 3)), 0.6);
+          const against = (out: number, y: number) => [gx + nz * out, y, gz - nx * out] as const;
+          gable.copies.push({ kind: GABLES[(bi * 3 + bj * 2 - nx - nz * 2 + 13) % GABLES.length], data: [...against(0.03, KERB), turned, CORNER / 4, 1, 1, ...doors, ...bulbs.clone().multiplyScalar(-0.6)] });
+          for (let f = 0; f < levels; f++) gable.copies.push({ kind: front, data: [...against(0, KERB + SHOP_H + f * FLOOR_H), turned, CORNER / 4, 1, 1, ...blinds, ...lit()] });
+          houses.add(...against(0.01, 0), CORNER, top, 0.03, turned, coat);
+          if (rng() < 0.6) sign(...against(0.1, KERB + 3.14), CORNER * 0.95, 0.84, 0.16, turned, board(kind, Math.floor(rng() * 3)), shut ? 0 : 0.35 + rng() * 0.65);
         }
       }
     }
@@ -235,7 +258,7 @@ export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: bool
   assets.parked.forEach(({ near, far }, i) => Object.assign(parts, { [`bike${i}_near`]: near, [`bike${i}_far`]: far }));
   walks.build(scene, false, paving(slab));
   kerb.build(scene, true, kerbs(dirt));
-  lines.build(scene, false, roadPaint(tar));
+  lines.build(scene, false, roadPaint(tar, dirt));
   houses.build(scene, walls(wall, dirt));
   trim.build(scene, walls(wall, dirt, true));
   signs.build(scene, true, boardMaterial(pictures), new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), { cell: { data: cells, size: 4 }, glow: { data: glows, size: 1 } });
@@ -369,7 +392,7 @@ function dress(spots: Spot[], rng: () => number, coarse: boolean) {
         for (const [kind, n, r, chance] of [['seats', LOT + 1.45, 1, 0.5], ['pots', LOT + 0.4, 0.5, 0.45], ['junk', EDGE - 0.1, 0.6, 0.4], ['box', EDGE - 0.1, 0.5, 0.22]] as const) {
           if (rng() > chance) continue;
           const t = spare(n, r);
-          if (t === null) continue;
+          if (t === null || (kind === 'pots' && t > LOT - CORNER - r)) continue;
           put(stand(n, t), kind, n, t, 0, 1);
           things.push({ n, t, r: r * 0.7 });
         }

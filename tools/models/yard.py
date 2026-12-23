@@ -30,7 +30,7 @@ SKINS = {
     "table": ("wood_table_worn", 256, 0.55), "ply": ("plywood", 256, 0.5), "boards": ("wood_cabinet_worn_long", 256, 1.0), "damask": ("floral_jacquard", 256, 0.25), "plaid": ("fabric_pattern_05", 256, 0.5), "gingham": ("fabric_pattern_07", 128, 0.4),
     "satin": ("quatrefoil_jacquard_fabric", 128, 0.28), "weave": ("book_pattern", 128, 0.3), "roof": ("clay_roof_tiles_02", 512, 2.5), "concrete": ("concrete_wall_008", 512, 2.7), "bamboo": ("bamboo_wall", 256, 1.0), "paper": ("decrepit_wallpaper", 256, 2.5),
 }
-DRAWN = {"labels": (art.labels, 512), "curtains": (art.curtains, 512), "boards_print": (art.boards, 512), "silk": (art.silk, 256)}
+DRAWN = {"labels": (art.labels, 512), "curtains": (art.curtains, 512), "boards_print": (art.boards, 512), "silk": (art.silk, 256), "murals": (art.murals, 512), "bills": (art.bills, 512)}
 GREY = {"damask", "satin", "wall", "shutter", "tin", "weave"}
 
 

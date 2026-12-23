@@ -234,6 +234,86 @@ def boards(size):
     return np.asarray(aged(big.resize((size, size), Image.LANCZOS), np.random.default_rng(2), 0.12)), rough(size, 120)
 
 
+def weathered(image, rng, bare=0.92):
+    """Wall paint after many rainy seasons: faded, streaked, and flaked off down to the plaster in places."""
+    a = np.asarray(aged(image, rng, 0.3)).astype(float)
+    tall, wide = a.shape[:2]
+    flake = 0.55 * noise(rng, tall, wide, 46) + 0.4 * noise(rng, tall, wide, 17) + 0.25 * noise(rng, tall, wide, 6)
+    streak = gaussian_filter(rng.standard_normal((tall // 8 + 1, wide)), (6, 1.2)).repeat(8, 0)[:tall] * 6
+    a *= np.clip(1 - 0.16 * np.clip(streak, 0, 1.6), 0.6, 1)[..., None]
+    plaster = np.array([168, 160, 144]) * (0.94 + 0.05 * noise(rng, tall, wide, 5))[..., None]
+    a = np.where((flake > bare)[..., None], plaster, np.where((flake > bare - 0.07)[..., None], a * 0.72, a))
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+
+
+def murals(size):
+    """Two advertisements painted straight on a wall: a motorbike taxi and a coffee stall."""
+    rng = np.random.default_rng(21)
+    w, h = size * 2, size
+    out = Image.new("RGB", (size, size))
+
+    taxi = shaded_ground(w, h, (26, 104, 70), (18, 82, 56))
+    d = ImageDraw.Draw(taxi)
+    cream, amber, coral = (244, 232, 206), (240, 172, 64), (222, 98, 62)
+    d.rectangle((w * 0.02, h * 0.04, w * 0.98, h * 0.96), outline=cream, width=8)
+    x, y, r = w * 0.22, h * 0.6, h * 0.36
+    d.pieslice((x - r, y - r, x + r, y + r), 180, 360, fill=amber)
+    d.pieslice((x - r * 0.62, y - r * 0.62, x + r * 0.62, y + r * 0.62), 180, 360, fill=coral)
+    for k in range(4):
+        d.rectangle((x - r, y - r * (0.66 - k * 0.17), x + r, y - r * (0.66 - k * 0.17) + 5 + k * 3), fill=(23, 95, 64))
+    centred(d, x, h * 0.75, "HONK SAIGON", fitted("wide", "HONK SAIGON", w * 0.32, h * 0.11), fill=cream)
+    centred(d, w * 0.67, h * 0.4, "XE ÔM", fitted("bold", "XE ÔM", w * 0.52, h * 0.42), fill=(250, 214, 92), stroke_width=6, stroke_fill=(120, 30, 20))
+    centred(d, w * 0.67, h * 0.77, "Đón là đi · Tới là cười", fitted("round", "Đón là đi · Tới là cười", w * 0.52, h * 0.12), fill=cream)
+    out.paste(weathered(taxi.resize((size, size // 2), Image.LANCZOS), rng, 1.02), (0, 0))
+
+    coffee = shaded_ground(w, h, (104, 46, 26), (74, 32, 20))
+    d = ImageDraw.Draw(coffee)
+    d.rectangle((0, h * 0.8, w, h), fill=(232, 212, 168))
+    x = w * 0.84
+    d.polygon([(x - 58, h * 0.36), (x + 58, h * 0.36), (x + 46, h * 0.76), (x - 46, h * 0.76)], fill=(226, 214, 190))
+    d.polygon([(x - 54, h * 0.46), (x + 54, h * 0.46), (x + 45, h * 0.74), (x - 45, h * 0.74)], fill=(44, 22, 14))
+    d.rectangle((x - 74, h * 0.32, x + 74, h * 0.355), fill=(196, 200, 200))
+    d.rectangle((x - 46, h * 0.14, x + 46, h * 0.32), fill=(176, 182, 184))
+    d.rectangle((x - 54, h * 0.115, x + 54, h * 0.15), fill=(214, 218, 218))
+    centred(d, w * 0.4, h * 0.3, "CÀ PHÊ PHIN", fitted("wide", "CÀ PHÊ PHIN", w * 0.7, h * 0.27), fill=(250, 226, 150))
+    centred(d, w * 0.4, h * 0.6, "Đậm đà từng giọt", fitted("book", "Đậm đà từng giọt", w * 0.5, h * 0.17), fill=(246, 236, 214))
+    centred(d, w * 0.5, h * 0.895, "TRÀ ĐÁ · NƯỚC MÍA · DỪA TƯƠI", fitted("tight", "TRÀ ĐÁ · NƯỚC MÍA · DỪA TƯƠI", w * 0.76, h * 0.11), fill=(150, 30, 24))
+    out.paste(weathered(coffee.resize((size, size // 2), Image.LANCZOS), rng, 1.02), (0, size // 2))
+    return np.asarray(out), rough(size, 215)
+
+
+def bills(size):
+    """What gets put on bare walls: four stencilled offers, four notices and four house numbers."""
+    rng = np.random.default_rng(33)
+    big = Image.new("RGB", (size * 2, size * 2), (208, 204, 192))
+    d = ImageDraw.Draw(big)
+    n = size // 2
+    offers = [("KHOAN CẮT", "BÊ TÔNG", (28, 52, 120), (214, 210, 198)), ("THÔNG CỐNG", "NHANH · RẺ", (150, 26, 26), (196, 198, 190)), ("SỬA ĐIỆN", "NƯỚC", (26, 60, 118), (222, 216, 200)), ("CẤM ĐỔ RÁC", "CẢM ƠN", (176, 24, 22), (206, 204, 196))]
+    for k, (first, second, ink, base) in enumerate(offers):
+        x, y = k % 2 * n * 2, k // 2 * n
+        d.rectangle((x, y, x + n * 2, y + n), fill=base)
+        centred(d, x + n, y + n * 0.27, first, fitted("bold", first, n * 1.76, n * 0.34), fill=ink)
+        centred(d, x + n * (0.5 if k != 3 else 1), y + n * 0.72, second, fitted("bold", second, n * (0.82 if k != 3 else 1.1), n * 0.26), fill=ink)
+        if k != 3:
+            for j in range(7):
+                left = x + n * (1.06 + j * 0.115)
+                d.line((left, y + n * (0.62 + 0.03 * (j % 3)), left + n * 0.07, y + n * (0.84 - 0.04 * (j % 2))), fill=ink, width=13)
+    sheets = [("CHO THUÊ", "NHÀ", (250, 246, 236), (196, 22, 26)), ("TUYỂN", "THỢ MAY", (252, 232, 110), (24, 40, 110)), ("GIỮ XE", "5.000", (28, 74, 150), (255, 255, 255)), ("PHÒNG", "TRỌ", (238, 240, 240), (20, 20, 24))]
+    for k, (first, second, paper, ink) in enumerate(sheets):
+        x, y = k * n, n * 2
+        d.rectangle((x, y, x + n, y + n), fill=paper)
+        centred(d, x + n / 2, y + n * 0.27, first, fitted("tight", first, n * 0.84, n * 0.28), fill=ink)
+        centred(d, x + n / 2, y + n * 0.58, second, fitted("tight", second, n * 0.84, n * 0.28), fill=ink)
+        for j in range(2):
+            d.line((x + n * 0.12, y + n * (0.8 + j * 0.09), x + n * (0.86 - j * 0.2), y + n * (0.8 + j * 0.09)), fill=ink, width=8)
+    for k, text in enumerate(("127/4", "35B", "208/11", "16")):
+        x, y = k * n, n * 3
+        d.rectangle((x, y, x + n, y + n / 2), fill=(20, 58, 140))
+        d.rectangle((x + 8, y + 8, x + n - 9, y + n / 2 - 9), outline=(240, 240, 240), width=5)
+        centred(d, x + n / 2, y + n / 4, text, fitted("bold", text, n * 0.74, n * 0.27), fill=(250, 250, 250))
+    return np.asarray(weathered(big.resize((size, size), Image.LANCZOS), rng, 1.16)), rough(size, 190)
+
+
 def silk(size):
     """Red lantern cloth between gold ribs."""
     x, y = np.meshgrid(np.linspace(0, 1, size), np.linspace(0, 1, size))

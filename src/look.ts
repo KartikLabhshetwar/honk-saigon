@@ -187,6 +187,34 @@ const mirror = Fn(() => {
 /** Light from the houses in wet ground that shines by `amount`, and how open that ground is to the sky it mirrors. */
 export const mirrored = (amount: any) => ({ light: mirror.rgb.mul(amount), open: mirror.a.mul(amount).mul(0.85).oneMinus() });
 
+/** What a window mirrors by day: the houses across the street, lit where the low sun clears the roofs behind you, and the sky above them. */
+const glazing = (glass: any) => Fn(() => {
+  const light: any = vec3(0).toVar();
+  If(glass, () => {
+    const p: any = positionWorld;
+    const n: any = normalWorldGeometry;
+    const pane: any = floor(p.mul(1.7));
+    const warp: any = vec3(mx_cell_noise_float(pane), mx_cell_noise_float(pane.add(40)), mx_cell_noise_float(pane.add(80))).sub(0.5).mul(0.035);
+    const look: any = p.sub(cameraPosition).normalize();
+    const ray: any = reflect(look, n.add(warp).normalize()).toVar();
+    const across = CELL - LOT * 2;
+    const reach: any = float(across).div(ray.dot(n).max(0.03)).toVar();
+    const hit: any = p.add(ray.mul(reach)).toVar();
+    const far: any = select(abs(n.x).greaterThan(0.5), hit.z, hit.x).div(4.37);
+    const lot: any = vec3(floor(far), floor(hit.xz.dot(n.xz).div(8)), n.x.add(n.z.mul(2)));
+    const own: any = mx_cell_noise_float(lot);
+    const holes = step(4.4, hit.y).mul(smoothstep(0.48, 0.3, abs(far.fract().sub(0.5)))).mul(-0.55).add(1);
+    const facing: any = n.negate().dot(mood.sunDir).max(0.001);
+    const sunlit = smoothstep(-1.5, 1.5, hit.y.sub(11).add(mood.sunDir.y.mul(across).div(facing)));
+    const wall = mix(vec3(0.5, 0.42, 0.3), vec3(0.34, 0.42, 0.4), own).mul(holes);
+    const houses = wall.mul(skyLight(vec3(0, 1, 0), 7).mul(0.6).add(mood.sunLight.mul(facing).mul(sunlit).div(Math.PI)));
+    const covered = smoothstep(0.25, -0.25, hit.y.sub(own.mul(9)).sub(8)).mul(smoothstep(160, 60, reach));
+    const bend: any = float(1).sub(look.negate().dot(n).max(0)).pow(5).mul(0.9).add(0.09);
+    light.assign(mix(skyLight(ray, 2).mul(skyView.seen), houses.mul(mood.night.oneMinus()), covered).mul(bend));
+  });
+  return light;
+})();
+
 /** Rings that rain drops draw on wet ground, as a slope to add to its normal. */
 export const ripples = Fn(() => {
   const slope: any = vec2(0).toVar();
@@ -331,11 +359,13 @@ export function streetMaterial(map: THREE.Texture, bump: THREE.Texture, use: 'so
   m.metalnessNode = look.y;
   m.aoNode = tone.w;
   if (leaf) {
+    m.receivedShadowNode = Fn(([shadow]: any) => shadow.mul(0.5)) as any;
     const through = (positionWorld as any).sub(cameraPosition).normalize().dot(mood.sunDir).max(0).pow(2).mul(0.5).add(0.12);
     m.emissiveNode = paint.mul(vec3(1.05, 1.1, 0.4)).mul(mood.sunLight).mul(through.mul(tone.w).mul(0.16)).add(paint.mul(lamplight).mul(tone.w));
     return m;
   }
-  m.emissiveNode = tone.rgb.mul(image.rgb).mul(look.w.mul(look.w)).mul(lamp).add(paint.mul(lamplight).mul(tone.w));
+  const lit = tone.rgb.mul(image.rgb).mul(look.w.mul(look.w)).mul(lamp).add(paint.mul(lamplight).mul(tone.w));
+  m.emissiveNode = use === 'wire' ? lit : lit.add(glazing(shape.z.lessThan(0.1).and(look.w.greaterThan(0.4))));
   return m;
 }
 
@@ -414,10 +444,13 @@ function skyLight(dir: any, blur: number) {
   return mix(light, skyView.rain.mul(light.dot(vec3(0.3, 0.5, 0.2)).mul(0.5).add(skyView.light.mul(0.16))), mood.rain.mul(0.9));
 }
 
-/** The colour of lit air along a direction: the sky just above the horizon there, warmer toward the sun. */
+/** The colour of lit air along a direction: the sky just above the horizon there, greyed by dust and warmer toward the sun. */
 export function air(dir: any) {
+  const day: any = mood.night.oneMinus();
   const toward: any = dir.dot(mood.sunDir).max(0);
-  return skyLight(vec3(dir.x, 0.05, dir.z).normalize(), 5).mul(skyView.seen).mul(mix(vec3(0.92, 0.97, 1.05), vec3(1, 0.8, 0.52), toward.pow(6).mul(mood.night.oneMinus())));
+  const sky: any = skyLight(vec3(dir.x, 0.05, dir.z).normalize(), 5).mul(skyView.seen);
+  const dusty = mix(sky, vec3(sky.dot(vec3(0.3, 0.5, 0.2))).mul(vec3(1.04, 1, 0.95)), day.mul(0.55));
+  return dusty.mul(mix(mix(vec3(0.92, 0.97, 1.05), vec3(1), day), vec3(1, 0.8, 0.52), toward.pow(6).mul(day)));
 }
 
 /** Stands two rows of far towers in the haze at the foot of the sky, with some windows lit at night. */
