@@ -57,7 +57,11 @@ npm run build
 `npm run build` type-checks with `tsc` and writes a static bundle to `dist/`. `npm run check` runs a headless traffic self-check: it boxes the bike in with riders and asserts it can drive out.
 `npm test` checks the Worker's content negotiation and 404s, the no-JavaScript homepage text, the JSON-LD and the agent files (`llms.txt`, `robots.txt`, `sitemap.xml`).
 
-The logo mark is `public/favicon.svg`. `tools/brand/build.sh` renders the share image (`og.png`), the logo lockup (`logo.png`), the Apple touch icon and `favicon.ico` from it with headless Chrome, `rsvg-convert` and Pillow.
+### Blog
+
+Posts live in `content/blog/<slug>.md`, one Markdown file each, with a frontmatter block (`title`, `description`, `published`, optional `updated`, `image`, `imageAlt`). The body starts at `##`; the template renders the title as the H1. `npm run blog` (also run by `dev` and `build`) turns them into `public/blog/<slug>/index.html` and `index.md`, the blog index, `public/sitemap.xml` and the Blog section of `public/llms.txt`. Commit the generated files: `npm test` fails when they are stale. The stylesheet is `public/blog/blog.css`.
+
+The logo mark is `public/favicon.svg`. `tools/brand/build.sh` renders the share image (`og.png`), the logo lockup (`logo.png`), the Apple touch icon and `favicon.ico` from it with headless Chrome, `rsvg-convert` and Pillow. `tools/brand/screenshots.mjs` drives the built game in headless Chrome over the DevTools protocol and saves gameplay shots to `public/screenshots/`: run `npx vite preview --port 4180`, then pass the shots as a `SCENARIOS` JSON list of key taps, holds, waits and `localStorage` seeds.
 
 ## Deploy to Cloudflare
 
