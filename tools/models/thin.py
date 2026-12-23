@@ -6,7 +6,14 @@ import bpy
 import numpy as np
 
 
-def mesh_of(name, points, tris, uvs, values, keep):
+def hold(thing, keep):
+    """Marks how much of the detail round each point has to stay; 1 keeps all of it."""
+    group = thing.vertex_groups.get("keep") or thing.vertex_groups.new(name="keep")
+    for level in np.unique(np.round(keep, 2)):
+        group.add([int(i) for i in np.nonzero(np.round(keep, 2) == level)[0]], float(level), "REPLACE")
+
+
+def mesh_of(name, points, tris, uvs, values):
     mesh = bpy.data.meshes.new(name)
     mesh.vertices.add(len(points))
     mesh.vertices.foreach_set("co", points.astype(np.float32).ravel())
@@ -21,9 +28,6 @@ def mesh_of(name, points, tris, uvs, values, keep):
     mesh.validate()
     thing = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(thing)
-    group = thing.vertex_groups.new(name="keep")
-    for level in np.unique(np.round(keep, 2)):
-        group.add([int(i) for i in np.nonzero(np.round(keep, 2) == level)[0]], float(level), "REPLACE")
     return thing
 
 
@@ -71,9 +75,10 @@ def main(folder):
         for name in raw["names"]:
             get = lambda key, name=name: raw[f"{name}/{key}"]
             wide = get("values").shape[1]
-            thing = mesh_of(str(name), get("points"), get("tris"), get("uvs"), get("values"), get("keep"))
-            for level, count in zip(("near", "far"), get("counts")):
+            thing = mesh_of(str(name), get("points"), get("tris"), get("uvs"), get("values"))
+            for level, count, most in zip(("near", "far"), get("counts"), (1, 0.95)):
                 if count > 0:
+                    hold(thing, np.minimum(get("keep"), most))
                     for key, value in zip(("points", "tris", "uvs", "values"), thinned(thing, int(count), wide)):
                         out[f"{name}/{level}/{key}"] = value
             bpy.data.objects.remove(thing)

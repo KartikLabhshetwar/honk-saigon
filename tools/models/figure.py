@@ -46,10 +46,10 @@ def pictures(folder):
 
 
 def gaze(c, rgba, inside, normal):
-    """Dark brown eyes with a clean white and a spark of sky in each."""
+    """Dark brown eyes in the shade of the upper lid, with a spark of sky in each."""
     at = c.spread_out(c.part.points)
     tone = rgba[..., :3].mean(-1)
-    out = tone[..., None] * np.array([1.0, 0.975, 0.95])
+    out = tone[..., None] * np.array([0.84, 0.80, 0.77])
     for side in (1, -1):
         mine = at[..., 0] * side > 0
         if not (mine & inside & (tone < 0.05)).any():
@@ -57,10 +57,11 @@ def gaze(c, rgba, inside, normal):
         pupil = at[mine & inside & (tone < 0.05)].mean(0)
         far = np.linalg.norm(at - pupil, axis=-1)
         iris = np.clip((0.0061 - far) / 0.0007, 0, 1)[..., None]
-        threads = np.clip(tone / np.median(tone[mine & (far < 0.005)]), 0.4, 2.2)[..., None]
-        brown = np.array([0.27, 0.155, 0.095]) * threads * np.clip((0.0066 - far) / 0.0024, 0.25, 1)[..., None] * np.clip((far - 0.0016) / 0.0006, 0.04, 1)[..., None]
-        spark = np.clip((0.00125 - np.linalg.norm(at - pupil - [-0.0017, 0.0019, 0], axis=-1)) / 0.0004, 0, 1)[..., None]
-        shown = out * (1 - iris) + brown * iris
+        threads = np.clip(tone / np.median(tone[mine & (far < 0.005)]), 0.5, 1.6)[..., None]
+        brown = np.array([0.185, 0.115, 0.08]) * threads * np.clip((0.0066 - far) / 0.0024, 0.25, 1)[..., None] * np.clip((far - 0.0016) / 0.0006, 0.04, 1)[..., None]
+        spark = np.clip((0.0011 - np.linalg.norm(at - pupil - [-0.0017, 0.0019, 0], axis=-1)) / 0.0004, 0, 1)[..., None]
+        shade = 1 - 0.55 * np.clip((at[..., 1:2] - pupil[1] - 0.0005) / 0.0045, 0, 1)
+        shown = (out * (1 - iris) + brown * iris) * shade
         out = np.where(mine[..., None], shown * (1 - spark) + 0.92 * spark, out)
     return np.dstack([np.clip(out, 0, 1), np.ones(tone.shape)])
 

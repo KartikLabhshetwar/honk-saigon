@@ -1,4 +1,5 @@
 """Everyone in the game: how they are built, what they wear and how their clothes are coloured."""
+from functools import cache
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -314,15 +315,41 @@ def no_tail(locks, head):
     locks.faces = [f for f in locks.faces if locks.points[[c[0] for c in f], 2].min() > behind]
 
 
+def flushed(figure, at, lips, ears, nod, pixel):
+    """How the colour of a living face departs from an even tone: a red nose, cheeks and ears, tired eyes, darker lips, a shaved jaw on men, and blotches."""
+    man = figure.shape.gender > 0.5
+    x, y = np.abs(at[..., 0]), at[..., 1] - figure.head.eyes
+    front = np.clip((at[..., 2] - figure.head.centre[2] - 0.01) / 0.03, 0, 1)
+    spotted = lambda px, py, wide, tall: np.exp(-((x - px) / wide) ** 2 - ((y - py) / tall) ** 2) * front
+    low = figure.mouth[1] - figure.head.eyes
+    out = np.ones(at.shape)
+    for amount, colour in (
+        (np.clip(spotted(0, low * 0.6, 0.013, 0.013) + 0.8 * spotted(0.036, low * 0.55, 0.018, 0.015) + 0.8 * ears * np.clip((x - 0.07) / 0.007, 0, 1), 0, 1), (0.03, -0.09, -0.09)),
+        (spotted(0.031, -0.0145, 0.013, 0.0055), (-0.07, -0.11, -0.08)),
+        (spotted(0.031, 0.0085, 0.017, 0.005), (-0.10, -0.14, -0.13)),
+        (np.clip((lips - 0.72) / 0.28, 0, 1) ** 1.5 * front, (-0.13, -0.21, -0.19) if man else (-0.09, -0.25, -0.22)),
+        (np.clip((low * 0.76 - y) / 0.01, 0, 1) * np.clip((y - low * 1.95) / 0.02, 0, 1) * np.clip((at[..., 2] - figure.head.centre[2] + 0.02) / 0.03, 0, 1) * (1 - np.clip((lips - 0.3) / 0.4, 0, 1)) * np.clip((nod - 0.35) / 0.4, 0, 1) * man, (-0.15, -0.125, -0.09)),
+    ):
+        out = out * (1 + amount[..., None] * np.array(colour))
+    for seed, size, much in ((5, 0.009, 0.045), (6, 0.0022, 0.035)):
+        n = things.smooth_noise(np.random.default_rng(seed), *(max(16, k) for k in x.shape), (max(2, size / pixel),) * 2)[: x.shape[0], : x.shape[1]]
+        out = out * (1 + n[..., None] * much * np.array([0.7, 1.15, 1.15]))
+    return out
+
+
 def complexion(figure, hair=None, reach=0.013, skin=LIGHT, moustache=None):
     """Brings face and limbs to one skin colour, draws brows and lashes on it, darkens the mouth and gives skin under hair the hair's colour."""
     body = figure.body
     skin = np.array(skin)
-    mouth = figure.mouth
     cheek = figure.cheeks()
     under = np.zeros((len(body.points), 1))
     mouth_hole = inner(figure)
-    hairs, lashes = brow_hairs(figure), sampled(figure.lashes)
+
+    @cache
+    def drawn():
+        """Where the mouth, the brows and the lashes are by the time of painting, since sandals raise the whole figure."""
+        return figure.mouth, brow_hairs(figure), sampled(figure.lashes)
+
     if hair is not None:
         locks = [p for p in figure.parts if p.name in hair[0]]
         d, _ = things.cKDTree(np.concatenate([p.points for p in locks])).query(body.points)
@@ -333,6 +360,7 @@ def complexion(figure, hair=None, reach=0.013, skin=LIGHT, moustache=None):
         under[:, 0] = np.clip(1.6 - d / reach, 0, 1) * (y > -0.045) * (1 - 0.88 * brow) * (1 - figure.ears)
 
     def go(c, rgba, inside, normal):
+        mouth, hairs, lashes = drawn()
         rgb = rgba[..., :3]
         head = c.part.weights[[k[0] for f in c.faces for k in f]][:, BONES.index("Head")].mean()
         middle = cheek if head > 0.1 else np.median(rgb[inside], 0)
@@ -349,6 +377,7 @@ def complexion(figure, hair=None, reach=0.013, skin=LIGHT, moustache=None):
             clean = ndimage.grey_closing(tone, size=max(3, int(0.004 / fine)))
             rgb = rgb * (1 + (clean / np.maximum(tone, 0.02) - 1) * edge)[..., None]
             tone = light(rgb)
+            rgb = rgb * flushed(figure, at, c.spread_out(figure.lips[:, None])[..., 0], c.spread_out(figure.ears[:, None])[..., 0], c.spread_out(c.part.weights[:, BONES.index("Head")][:, None])[..., 0], fine)
         if hair is not None and head > 0.1:
             k = c.spread_out(under)
             rgb = rgb * (1 - k * 0.93) + np.array(hair[1]) * k * 0.93
@@ -479,7 +508,7 @@ WHITE = (0.86, 0.85, 0.82)
 DENIM = (0.145, 0.19, 0.265)
 
 
-def crowd_budget(suit, *hair, suit_near=2100, skin=2300):
+def crowd_budget(suit, *hair, suit_near=2100, skin=4400):
     """Triangles for people who are mostly seen in passing."""
     near = {"skin": skin, suit: suit_near}
     far = {"skin": 250, suit: 420}
@@ -509,9 +538,9 @@ def driver():
     suit = f.wear("clothes/male_casualsuit05", rough=0.82, flaps=True, density=1.15)
     shoes = f.wear("clothes/shoes05", rough=0.7)
     hair = f.wear("hair/short02", rough=0.6)
-    f.face(lift=0.0145)
+    f.face(lift=0.0145, full=1.5)
     f.settle()
-    f.body.paint = complexion(f, (["short02"], BLACK))
+    f.body.paint = complexion(f, (["short02"], BLACK), skin=TAN)
     hair.paint = hair_colour(BLACK)
     high = f.joints["UpperArmL"][1]
     jacket = (0.10, 0.36, 0.28)
@@ -673,6 +702,19 @@ def hide_socks(shoes, joints):
     shoes.faces = [f for f in shoes.faces if shoes.points[[c[0] for c in f]][:, 1].max() < top]
 
 
+def smooth_skirt(figure, suit):
+    """Takes away the thighs that a skirt covers, slims what is left at its hem and draws its waistband in under the blouse, so that no stride pushes one through the other."""
+    body, skirt = figure.body, below(suit, figure.waist)
+    hem = suit.points[skirt][:, 1].min()
+    legs = body.weights[:, [BONES.index(b) for b in ("Hips", "ThighL", "ThighR")]].sum(1) > 0.5
+    up = body.points[:, 1] - hem
+    body.points = body.points - normals(body.points, body.faces) * (np.clip((up + 0.02) / 0.04, 0, 1) * legs * 0.012)[:, None]
+    body.faces = [f for f in body.faces if not all(legs[c[0]] and up[c[0]] > 0.05 for c in f)]
+    trunk = suit.weights[:, [BONES.index(b) for b in ("Hips", "Spine")]].sum(1) > 0.6
+    tail = suit.points[~skirt & trunk][:, 1].min()
+    suit.points = suit.points - normals(suit.points, suit.faces) * (np.clip((suit.points[:, 1] - tail) / 0.02, 0, 1) * skirt * 0.012)[:, None]
+
+
 def rider(shape, skin, suit, rules, hair, hair_tone, shell, veil=None, shoes=None, sandal=None, visor=True, skin_tone=LIGHT, dyed=0.0, gap=0.013):
     """Someone on a scooter: helmet on, and often a cloth mask."""
     f = Figure(shape, skin, curl=1.05, thumb=0.75)
@@ -747,6 +789,8 @@ def walker(shape, skin, suit, rules, hair, hair_tone, shoes=None, sandal=None, s
     f.settle()
     if shoes and suit != "female_casualsuit02":
         hide_socks(shod, f.joints)
+    if suit == "female_elegantsuit01":
+        smooth_skirt(f, top)
     f.body.paint = complexion(f, ([hair], hair_tone), skin=skin_tone, moustache=moustache)
     if hair == "short04":
         open_brow(locks, f.head)

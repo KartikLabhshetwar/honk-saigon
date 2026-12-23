@@ -27,19 +27,21 @@ def face_of(figure):
 
 
 def regions(figure):
-    """Gives the face most of the texture, then the hands, and the scalp under the hair the least."""
+    """Gives the face most of the texture, then the hands, and the scalp under the hair the least; a mouth that never opens stays apart, so that simplifying cannot pull it out between the lips."""
     body, front = figure.body, face_of(figure)
-    share = {"face": 4.6, "head": 1.0, "hand": 1.1, "limb": 0.8}
+    share = {"face": 4.6, "head": 1.0, "mouth": 1.0, "hand": 1.1, "limb": 0.8}
     up, hand = body.weights[:, BONES.index("Head")], body.weights[:, BONES.index("HandL")] + body.weights[:, BONES.index("HandR")]
+    lips = body.points - figure.mouth
+    closed = (np.abs(lips[:, 0]) < 0.045) & (np.abs(lips[:, 1]) < 0.035) & (lips[:, 2] > -0.09) & (not figure.moods)
 
     def kind(f):
         mine = [c[0] for c in f]
         if up[mine].mean() > 0.25:
-            return "face" if front[mine].all() else "head"
+            return "face" if front[mine].all() else "mouth" if closed[mine].all() else "head"
         return "hand" if hand[mine].mean() > 0.6 else "limb"
 
     kinds = [kind(f) for f in body.faces]
-    return [replace(body, faces=[f for f, k in zip(body.faces, kinds) if k == name], density=body.density * d) for name, d in share.items() if name in kinds]
+    return [replace(body, faces=[f for f, k in zip(body.faces, kinds) if k == name], density=body.density * d, points=body.points.copy() if name == "mouth" else body.points) for name, d in share.items() if name in kinds]
 
 
 def looseness(part, normal, joints):
@@ -53,13 +55,17 @@ def looseness(part, normal, joints):
 
 
 def solid(name, pieces, figure, side):
-    """Joins parts that are simplified together into plain arrays."""
+    """Joins parts that are simplified together into plain arrays; the regions of the skin stay sewn to each other."""
     points, tris, uvs, values, keep, start = [], [], [], [], [], 0
+    sewn = {}
     for part, charts in pieces:
-        used = np.unique([c[0] for f in part.faces for c in f])
+        sewn.setdefault(id(part.points), []).append((part, charts))
+    for shared in sewn.values():
+        part, faces = shared[0][0], [f for p, _ in shared for f in p.faces]
+        used = np.unique([c[0] for f in faces for c in f])
         new = np.full(len(part.points), -1)
         new[used] = np.arange(len(used)) + start
-        n = normals(part.points, part.faces)
+        n = normals(part.points, faces)
         look = np.zeros((len(part.points), 6))
         look[:, 0], look[:, 1], look[:, 2] = part.rough, part.metal, part.dye
         look[:, 3] = looseness(part, n, figure.joints) if part.flaps else 0
@@ -69,22 +75,26 @@ def solid(name, pieces, figure, side):
             if d is None:
                 moved += [np.zeros((len(used), 6))]
                 continue
-            turned = normals(part.points + d, part.faces) - n
+            turned = normals(part.points + d, faces) - n
             moved += [d[used], turned[used]]
         points.append(part.points[used])
         values.append(np.concatenate([n[used], np.pad(part.weights[used], ((0, 0), (0, 1))), look[used], *moved], 1))
         care = np.zeros(len(part.points))
         if part.name == "body":
             hands = part.weights[:, BONES.index("HandL")] + part.weights[:, BONES.index("HandR")]
-            care = np.where(face_of(figure), 0.97, np.clip(part.weights[:, BONES.index("Head")] * 0.45 + hands * 0.85 + figure.ears * 0.5, 0, 0.97)) if figure.moods else np.clip(part.weights[:, BONES.index("Head")] * 0.7 + hands * 0.85, 0, 1)
+            rest = part.weights[:, BONES.index("Head")] * 0.45 + hands * 0.85
+            lips = np.abs(part.points - figure.mouth)
+            still = (lips[:, 0] < 0.034) & (lips[:, 1] < 0.022) & (lips[:, 2] < 0.04)
+            care = np.where(face_of(figure), 0.97, np.clip(rest + figure.ears * 0.5, 0, 0.97)) if figure.moods else np.where(face_of(figure), np.where(still, 1, 0.95), np.clip(rest, 0, 1))
         keep.append(care[used])
-        for chart in charts:
-            flat = atlas.place(chart, part.uvs, side)
-            for f in chart.faces:
-                for k in range(1, len(f) - 1):
-                    tri = [f[0], f[k], f[k + 1]]
-                    tris.append([new[c[0]] for c in tri])
-                    uvs.append(flat[[c[1] for c in tri]])
+        for p, charts in shared:
+            for chart in charts:
+                flat = atlas.place(chart, p.uvs, side)
+                for f in chart.faces:
+                    for k in range(1, len(f) - 1):
+                        tri = [f[0], f[k], f[k + 1]]
+                        tris.append([new[c[0]] for c in tri])
+                        uvs.append(flat[[c[1] for c in tri]])
         start += len(used)
     return {"points": np.concatenate(points), "tris": np.array(tris), "uvs": np.array(uvs), "values": np.concatenate(values), "keep": np.concatenate(keep)}
 

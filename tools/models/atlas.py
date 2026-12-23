@@ -208,6 +208,8 @@ def crop(source, chart, alpha=True):
     for f in chart.faces:
         draw.polygon([tuple(flat[c[1]]) for c in f], fill=255)
     inside = np.asarray(mask.resize((cw, ch), Image.BOX)) > 200
+    if not inside.any():
+        inside = np.ones_like(inside)
     solid = inside & (out[..., 3] > 0.5) if alpha else inside
     if not solid.any():
         solid = np.ones_like(inside)
@@ -237,7 +239,7 @@ def lay_out(parts, side, limit=1.3):
 
 
 def paint(found, side):
-    """Draws the atlas; each part may repaint its own charts."""
+    """Draws the atlas; each part may repaint its own charts, and the new colours then replace the old ones past the edges too."""
     colour = np.zeros((side, side, 4), np.float32)
     colour[..., :3] = 0.4
     bump = np.zeros((side, side, 3), np.float32)
@@ -245,11 +247,13 @@ def paint(found, side):
     for c in found:
         (x, y), (w, h) = c.spot, c.size
         rgba, inside = crop(c.part.image, c)
-        c.colour = rgba[..., :3][inside].mean(0) if inside.any() else rgba[..., :3].mean((0, 1))
+        c.colour = rgba[..., :3][inside].mean(0)
         normal = crop(c.part.bump, c, False)[0][..., :3] if c.part.bump else None
         if c.part.paint:
             painted = c.part.paint(c, rgba, inside, normal)
             rgba, normal = painted if isinstance(painted, tuple) else (painted, normal)
+            rgba = np.dstack([spread(rgba[..., :3], inside), rgba[..., 3:]])
+            normal = None if normal is None else spread(normal, inside)
         colour[y:y + h, x:x + w] = rgba
         if normal is not None:
             bump[y:y + h, x:x + w] = normal

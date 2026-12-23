@@ -216,8 +216,8 @@ export class Rig {
     };
   }
 
-  setMood(mood: Mood) {
-    FACES.forEach((face, i) => (this.feeling[i] = face === mood ? 1 : 0));
+  setMood(mood: Mood, much = 1) {
+    FACES.forEach((face, i) => (this.feeling[i] = face === mood ? much : 0));
   }
 
   /** Eases the face toward its mood and blinks now and then. */

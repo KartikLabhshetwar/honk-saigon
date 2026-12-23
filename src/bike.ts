@@ -74,6 +74,8 @@ const WHEEL_R = 0.275;
 const CRASH_T = 0.9;
 const STEER_AXIS = new THREE.Vector3(0, 2, -1).normalize();
 const PARKED_LEAN = 0.075;
+/** How much of a full grin the driver shows on the road. */
+const SMILE = 0.5;
 /** Real paint is darker than the swatch it is sold by. */
 const LACQUER = 0.68;
 const OPENING = [
@@ -330,7 +332,9 @@ export class Bike {
       this.rider?.body.jolt(body.bumped * 1.1);
     }
     this.grin = Math.max(0, this.grin - dt * 0.4);
-    rig.setMood(this.crashT > 0 ? 'scared' : this.crashCooldown > 0 ? 'angry' : this.grin > 0 || drive.pace > 0.8 ? 'happy' : 'neutral');
+    if (this.crashT > 0) rig.setMood('scared');
+    else if (this.crashCooldown > 0) rig.setMood('angry');
+    else rig.setMood(this.grin > 0 || drive.pace > 0.8 ? 'happy' : 'neutral', SMILE);
     rig.skin.userData.wind = drive.pace;
     if (!this.rider) return;
     const { body: pillion, rig: riderRig } = this.rider;
