@@ -42,6 +42,8 @@ export const DYES = [0xe9e6df, 0x9fb4c8, 0x2f3b52, 0xb9b2a4, 0x6d7f6a, 0x8c3b36,
 
 /** Faces a skin can pull, in the order its model stores them. */
 export const FACES = ['happy', 'scared', 'angry', 'blink'] as const;
+/** How much of each a calm face shows: lids a little low against the light, relaxed brows and the hint of a smile. */
+const CALM = [0.15, 0, 0.15, 0.2];
 
 /** Where a palm or an ankle goes and which way the elbow or knee points; a firm hand lines its knuckles up with `across`. */
 export class Reach {
@@ -142,7 +144,7 @@ export class Rig {
   private arms: Limb[];
   private legs: Limb[];
   private grips: { at: THREE.Vector3; rest: THREE.Quaternion }[];
-  private feeling: number[] = FACES.map(() => 0);
+  private feeling = [...CALM];
   private blink = Math.random() * 4;
   private lap = 0;
   private offset: Record<'Spine' | 'Chest', THREE.Vector3>;
@@ -232,7 +234,7 @@ export class Rig {
   }
 
   setMood(mood: Mood, much = 1) {
-    FACES.forEach((face, i) => (this.feeling[i] = face === mood ? much : 0));
+    FACES.forEach((face, i) => (this.feeling[i] = mood === 'neutral' ? CALM[i] : face === mood ? much : 0));
   }
 
   /** Eases the face toward its mood and blinks now and then. */
@@ -241,8 +243,10 @@ export class Rig {
     if (!pull) return;
     this.blink -= 1 / 60;
     if (this.blink < 0) this.blink = 1.6 + Math.random() * 3.6;
-    this.feeling[3] = this.blink < BLINK ? 1 : 0;
-    for (let i = 0; i < pull.length; i++) pull[i] += (this.feeling[i] - pull[i]) * (i === 3 ? 0.55 : FEEL);
+    pull.forEach((now, i) => {
+      const lids = FACES[i] === 'blink';
+      pull[i] += ((lids && this.blink < BLINK ? 1 : this.feeling[i]) - now) * (lids ? 0.55 : FEEL);
+    });
   }
 
   private euler(v: THREE.Vector3, out: THREE.Quaternion) {

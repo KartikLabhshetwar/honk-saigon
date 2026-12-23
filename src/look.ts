@@ -309,10 +309,14 @@ function creased(way: any) {
   return select((frontFacing as any).not().and(out.dot(positionViewDirection).greaterThan(0)), reflect(way, out), way);
 }
 
+/** Nothing else on a person is as smooth as an eye. A real one curves more tightly than its model, so it glints less. */
+const EYE = 0.14;
+const GLINT = 0.3;
+
 /** Skin, cloth and hair of one person: `look` holds roughness, metal, how much of the `dye` in the mesh's userData a point takes, and how freely it flaps with `wind`. */
 export function clothMaterial(map: THREE.Texture, bump: THREE.Texture, crowd = false) {
   map.flipY = false;
-  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.5 });
+  const m = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.5 });
   const look: any = attribute('look', 'vec4');
   const dye: any = crowd ? attribute('dye', 'vec3') : own('dye', WHITE);
   const image: any = texture(map);
@@ -321,6 +325,7 @@ export function clothMaterial(map: THREE.Texture, bump: THREE.Texture, crowd = f
   m.roughnessNode = look.x;
   m.metalnessNode = look.y;
   m.emissiveNode = (m.colorNode as any).rgb.mul(lamplight);
+  m.specularIntensityNode = mix(float(GLINT), float(1), step(EYE, look.x));
   if (crowd) return m;
   m.maskNode = present();
   const rest: any = positionGeometry;
