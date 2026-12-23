@@ -14,7 +14,7 @@ try {
   };
 
   const faces = ['driver', ...PERSONAS.map((p) => p.id)];
-  const people = [...faces, 'cyclist', 'fare', ...[0, 1, 2, 3, 4].map((i) => `rider_${i}`), ...[0, 1, 2, 3, 4, 5].map((i) => `ped_${i}`)];
+  const people = [...faces, 'cyclist', 'fare', ...[0, 1, 2, 3, 4].map((i) => `rider_${i}`), ...[0, 1, 2, 3, 4, 5].map((i) => `ped_${i}`), 'troupe_0', 'troupe_1', 'police_0', 'police_1'];
   for (const name of people) {
     const file = model(`people/${name}`);
     const { grips, moods } = file.scenes[0].extras;
@@ -33,12 +33,13 @@ try {
   for (const [name, parts] of Object.entries({
     cub: ['Body', 'Fork', 'WheelF', 'WheelR'], cub_far: ['Body', 'Fork', 'WheelF', 'WheelR'], scooter: ['Body', 'Fork', 'WheelF', 'WheelR'],
     cyclo: ['Cyclo', 'Pedals', 'WheelL', 'WheelR', 'WheelB'], cub_low: ['Body'], scooter_low: ['Body'],
+    events: ['Head', 'Lids', 'Jaw', 'EarL', 'EarR', 'Cart', 'Drum', 'Wheel', 'Stick', 'Cymbal', 'Flag', 'Cone', 'Fence', 'Red', 'Blue', 'Warning', 'Line', 'Baton', 'Silk', 'Cuff'],
   })) assert.deepEqual(model(name).nodes.map((n) => n.name), parts, `${name} comes in the parts the game turns`);
 
   const street = model('street').nodes.map((n) => n.name);
   const kinds = new Set(street.map((n) => n.replace(/_(near|far)(_leaf)?$/, '')));
   for (const kind of kinds) for (const level of ['near', 'far']) assert.ok(street.includes(`${kind}_${level}`) || street.includes(`${kind}_${level}_leaf`), `${kind} can be seen from ${level === 'near' ? 'close by' : 'far away'}`);
-  console.log(`models ok: ${people.length} people, 6 vehicles, ${kinds.size} street pieces`);
+  console.log(`models ok: ${people.length} people, 6 vehicles, 20 things for street events, ${kinds.size} street pieces`);
 } finally {
   await vite.close();
 }

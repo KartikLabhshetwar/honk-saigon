@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { clothMaterial, machineMaterial, paint, relief } from './look';
+import { clothMaterial, eventMaterial, machineMaterial, paint, relief } from './look';
 import { PERSONAS, type PersonaId } from './personas';
 import { BONES, FACES, type Person } from './rig';
 
@@ -29,6 +29,8 @@ export interface Assets {
   pedestrians: Person[];
   cyclist: Person;
   fare: Person;
+  /** What only street events need: their models by name, and the people of the lion dance and the checkpoint. */
+  events: { kit: Machine; stuff: THREE.Material; troupe: Person[]; police: Person[] };
 }
 
 /** Lacquer seen on motorbikes here. */
@@ -133,7 +135,7 @@ export async function person(name: string): Promise<Person> {
 
 export async function loadAssets(): Promise<Assets> {
   const people = (names: string[]) => Promise.all(names.map(person));
-  const [bike, cub, cubLow, scooter, scooterLow, cyclo, sheet, [driver, cyclist, fare], riders, pedestrians, regulars] = await Promise.all([
+  const [bike, cub, cubLow, scooter, scooterLow, cyclo, sheet, [driver, cyclist, fare], riders, pedestrians, regulars, kit, fair, fairBump, troupe, police] = await Promise.all([
     machine('cub'),
     machine('cub_far'),
     machine('cub_low'),
@@ -145,9 +147,14 @@ export async function loadAssets(): Promise<Assets> {
     people(range(RIDERS).map((i) => `rider_${i}`)),
     people(range(PEDESTRIANS).map((i) => `ped_${i}`)),
     people(PERSONAS.map((p) => p.id)),
+    machine('events'),
+    paint('events.webp'),
+    relief('events_n.webp'),
+    people(['troupe_0', 'troupe_1']),
+    people(['police_0', 'police_1']),
   ]);
-  sheet.flipY = false;
+  sheet.flipY = fair.flipY = false;
   const personas = Object.fromEntries(PERSONAS.map((p, i) => [p.id, regulars[i]])) as Assets['personas'];
   const parked = [[cub, cubLow], [scooter, scooterLow]].map(([near, far]) => ({ near: joined(Object.values(near)), far: joined(Object.values(far)) }));
-  return { bike, scooters: [cub, scooter], parked, cyclo, metal: machineMaterial(sheet, 'one'), fleet: machineMaterial(sheet, 'many'), asleep: machineMaterial(sheet, 'parked'), driver, cyclist, fare, riders, pedestrians, personas };
+  return { bike, scooters: [cub, scooter], parked, cyclo, metal: machineMaterial(sheet, 'one'), fleet: machineMaterial(sheet, 'many'), asleep: machineMaterial(sheet, 'parked'), driver, cyclist, fare, riders, pedestrians, personas, events: { kit, stuff: eventMaterial(fair, fairBump), troupe, police } };
 }

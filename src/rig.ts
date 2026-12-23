@@ -40,7 +40,6 @@ export interface Person {
 /** Cloth colours seen on any street here. */
 export const DYES = [0xe9e6df, 0x9fb4c8, 0x2f3b52, 0xb9b2a4, 0x6d7f6a, 0x8c3b36, 0xd9b9a8, 0x3c3f45, 0xc9c27f, 0x7e93a8, 0xc78fa0, 0x5b4a6a].map((hex) => new THREE.Color(hex));
 
-
 /** Faces a skin can pull, in the order its model stores them. */
 export const FACES = ['happy', 'scared', 'angry', 'blink'] as const;
 
@@ -137,7 +136,7 @@ export class Rig {
   readonly standing: number;
   /** Where a relaxed left palm hangs beside the body. */
   readonly hang: THREE.Vector3;
-  private bones: Record<Bone, THREE.Bone>;
+  readonly bones: Record<Bone, THREE.Bone>;
   private arms: Limb[];
   private legs: Limb[];
   private grips: { at: THREE.Vector3; rest: THREE.Quaternion }[];

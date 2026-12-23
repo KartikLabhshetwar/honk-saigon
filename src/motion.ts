@@ -321,8 +321,9 @@ export class Upright {
   fidget = 0;
   gaze = 0;
   turning = 0;
+  /** How far the body is through its step, from 0 to 1. */
+  phase = Math.random();
   private rig: Rig;
-  private phase = Math.random();
   private t = Math.random() * 40;
   private go = new Spring(1.8, 0.9);
   private weight = new Spring(0.75, 0.75);

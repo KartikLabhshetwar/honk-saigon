@@ -12,7 +12,7 @@ export class Shutter {
     root.append(this.el);
   }
 
-  async run(swap: () => Promise<void>) {
+  async run(swap: () => Promise<unknown>) {
     if (this.busy) return;
     this.busy = true;
     await this.fade(0, 1, CLOSE_MS);

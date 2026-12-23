@@ -7,6 +7,7 @@ try {
   const THREE = await vite.ssrLoadModule('three/webgpu');
   const mods = await vite.ssrLoadModule('/src/modifiers.ts');
   const ev = await vite.ssrLoadModule('/src/events.ts');
+  const { FLOOD_SPEED } = await vite.ssrLoadModule('/src/flood.ts');
   const { Bike } = await vite.ssrLoadModule('/src/bike.ts');
   const { collideCity, nodePos, CELL, GRID } = await vite.ssrLoadModule('/src/city.ts');
 
@@ -25,7 +26,8 @@ try {
   for (let i = 0; i < 30000; i++) if (rollModifier()) rolled++;
   assert.ok(Math.abs(rolled / 30000 - 1 / 3) < 0.02, `about 1 in 3 rides get a modifier (${(rolled / 30000).toFixed(3)})`);
 
-  const real = new Bike({ add() {} }, await testAssets(vite));
+  const assets = await testAssets(vite);
+  const real = new Bike({ add() {} }, assets);
   const makeBike = () => Object.assign(Object.create(real), { pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, speed: 0, crashCooldown: 0, crashT: 0, shakeAmt: 0 });
   const dt = 1 / 60;
 
@@ -33,14 +35,14 @@ try {
   wet.speed = 19;
   wet.vel.set(0, 0, 19);
   for (let t = 0; t < 1; t += dt) ev.slowInFlood(wet, dt);
-  assert.ok(wet.speed <= ev.FLOOD_SPEED + 0.5, `flood slows the bike sharply (speed ${wet.speed.toFixed(2)})`);
+  assert.ok(wet.speed <= FLOOD_SPEED + 0.5, `flood slows the bike sharply (speed ${wet.speed.toFixed(2)})`);
   for (let t = 0; t < 3; t += dt) {
     wet.speed = Math.min(19, wet.speed + 11 * dt);
     ev.slowInFlood(wet, dt);
   }
-  assert.ok(wet.speed > ev.FLOOD_SPEED - 0.5, `throttle still moves the bike through a flood (speed ${wet.speed.toFixed(2)})`);
+  assert.ok(wet.speed > FLOOD_SPEED - 0.5, `throttle still moves the bike through a flood (speed ${wet.speed.toFixed(2)})`);
 
-  const street = new ev.StreetEvents({ add() {} });
+  const street = new ev.StreetEvents({ add() {} }, assets);
   street.reset('festival');
   assert.equal(street.kind, 'lion');
   const mid = nodePos(3, 3).add(nodePos(4, 3)).multiplyScalar(0.5);
@@ -102,7 +104,7 @@ try {
   }
   assert.ok(wedged < 0.3, `a bike parked in the path at the map edge is never wedged (overlap ${wedged.toFixed(2)} m)`);
 
-  const cop = new ev.StreetEvents({ add() {} });
+  const cop = new ev.StreetEvents({ add() {} }, assets);
   cop.reset('night');
   cop.start(mid, new THREE.Vector3(1, 0, 0), 1);
   const drive = (speed) => {

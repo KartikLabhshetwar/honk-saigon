@@ -161,7 +161,7 @@ export class Bike {
     }
     this.setPassenger(null);
     this.setPaint(PAINTS[0].color);
-    this.headlight = new THREE.SpotLight(0xfff1c8, 0, 55, 0.5, 1, 1.3);
+    this.headlight = new THREE.SpotLight(0xfff1c8, 0, 55, 0.5, 1, 0.7);
     this.headlight.position.set(0, 0.9, 0.6);
     this.headlight.target.position.set(0, 0.2, 14);
     this.group.add(this.headlight, this.headlight.target);
@@ -234,7 +234,7 @@ export class Bike {
   }
 
   setHeadlight(on: boolean) {
-    this.headlight.intensity = on ? 130 : 0;
+    this.headlight.intensity = on ? 24 : 0;
   }
 
   forward(out = this.fwd) {

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, Loop, abs, asin, atan, attribute, cameraPosition, cameraViewMatrix, convertToTexture, cos, dFdx, dFdy, deltaTime, exp, float, floor, fog, frameId, hash, instanceIndex, int, interleavedGradientNoise, log2, mix, mod, mrt, normalLocal, normalWorld,
+  Fn, If, Loop, abs, asin, atan, attribute, cameraPosition, cameraViewMatrix, convertToTexture, cos, dFdx, dFdy, deltaTime, exp, float, floor, fog, frameId, frontFacing, hash, instanceIndex, int, interleavedGradientNoise, log2, mix, mod, mrt, normalLocal, normalWorld,
   max, mx_cell_noise_float, mx_noise_float, normalGeometry, normalMap, normalWorldGeometry, output, pass, positionGeometry, positionLocal, positionPrevious, positionWorld, reflect, renderOutput, rotate, screenCoordinate, screenSize, screenUV, select, sin, smoothstep, step, texture, time, uint, uniform, uv, vec2, vec3, vec4, velocity, vogelDiskSample,
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -17,6 +17,9 @@ export const mood = {
   density: uniform(0.006),
   sunDir: uniform(new THREE.Vector3(0.2, 0.3, 1).normalize()),
   sunLight: uniform(new THREE.Color()),
+  /** Lamps of the police that light the street around them, and the colour they flash in just now. */
+  beacons: [uniform(new THREE.Vector3()), uniform(new THREE.Vector3())],
+  flash: uniform(new THREE.Color(0, 0, 0)),
 };
 
 const loader = new THREE.TextureLoader();
@@ -80,6 +83,8 @@ export function onStreet() {
 const LAMPPOSTS = [[-4.3, -17.3], [-4.3, 0], [4.3, 17.3], [-4.3, 30.7], [4.3, -30.7]];
 const LAMP_Y = 8;
 const SODIUM = new THREE.Vector3(1, 0.64, 0.3);
+/** How bright the lamps of the police are. */
+const BEACON = 1.8;
 
 /** Light that street lamps and open shops throw at night, as the glow of a white surface at this point. */
 export const lamplight = Fn(() => {
@@ -103,6 +108,13 @@ export const lamplight = Fn(() => {
       for (const [across, along] of LAMPPOSTS) light.addAssign(shine(vec3(at.x.negate().sub(along), p.y.negate().add(LAMP_Y), off.y.negate().add(across))));
     });
     light.assign(light.mul(SODIUM).mul(0.95));
+    If(mood.flash.r.add(mood.flash.b).greaterThan(0.01), () => {
+      for (const lamp of mood.beacons) {
+        const to: any = (lamp as any).sub(p);
+        const far: any = to.length();
+        light.addAssign((mood.flash as any).mul(to.dot(n).div(far).mul(0.8).add(0.2).max(0)).mul(BEACON).div(far.mul(far).add(0.5)));
+      }
+    });
     const wide = abs(at.x).greaterThan(abs(at.y));
     const out: any = max(abs(at.x), abs(at.y)).sub(LOT);
     const block: any = floor(q.div(CELL));
@@ -151,11 +163,14 @@ const mirror = Fn(() => {
     const level: any = flatRay.length();
     const heading: any = flatRay.div(level);
     const at: any = (mod as any)(q, CELL).sub(half);
-    const streak = (to: any) => {
+    const streak = (to: any, high: any = float(LAMP_Y), tint: any = vec3(1, 0.68, 0.36)) => {
       const near: any = to.length();
-      const miss = abs(ray.y.max(0.002).div(level).sub(float(LAMP_Y).div(near)));
-      night.addAssign(vec3(1, 0.68, 0.36).mul(smoothstep(0.9975, 0.99995, heading.dot(to.div(near)))).mul(exp(miss.mul(-5))).mul(2.4));
+      const miss = abs(ray.y.max(0.002).div(level).sub(high.div(near)));
+      night.addAssign(tint.mul(smoothstep(0.9975, 0.99995, heading.dot(to.div(near)))).mul(exp(miss.mul(-5))).mul(2.4));
     };
+    If(mood.flash.r.add(mood.flash.b).greaterThan(0.01), () => {
+      for (const lamp of mood.beacons) streak((lamp as any).xz.sub(p.xz), (lamp as any).y.sub(p.y), (mood.flash as any).mul(4));
+    });
     for (const [across, along] of LAMPPOSTS) {
       If(abs(off.x).lessThan(11), () => streak(vec2(off.x.negate().add(across), at.y.negate().add(along))));
       If(abs(off.y).lessThan(11), () => streak(vec2(at.x.negate().sub(along), off.y.negate().add(across))));
@@ -191,34 +206,41 @@ export const ripples = Fn(() => {
   return slope.mul(mood.rain).mul(0.2);
 })();
 
-export interface SolidOptions {
-  vertexColors?: boolean;
-  side?: THREE.Side;
-  roughness?: number;
-  metalness?: number;
-}
-
 /** Plain lit material for everything without a photographed surface. */
-export const solid = ({ vertexColors = false, side = THREE.FrontSide, roughness = 0.82, metalness = 0 }: SolidOptions = {}) =>
-  new THREE.MeshStandardNodeMaterial({ vertexColors, side, roughness, metalness });
+export const solid = ({ side = THREE.FrontSide, roughness = 0.82 }: { side?: THREE.Side; roughness?: number } = {}) =>
+  new THREE.MeshStandardNodeMaterial({ side, roughness });
 
 const WHITE = new THREE.Color(1, 1, 1);
+const GOLDEN = 0.618034;
+
+/** Noise from pixel to pixel that also turns from frame to frame, so that frames laid over each other smooth it out. */
+const restless: any = interleavedGradientNoise(screenCoordinate.xy).add(float(frameId.mod(uint(64))).mul(GOLDEN)).fract();
+
+/** The pictures of bends call up the way out of the top edge, while these textures are read from the top down. */
+const embossed = (picture: any) => normalMap(picture, vec2(1, -1));
+
+/** A value that each mesh may carry in its userData. */
+const own = (key: string, rest: unknown): any => (uniform(rest as any) as any).onObjectUpdate(({ object }: any) => object?.userData[key] ?? rest);
+
+/** Lets a mesh dissolve: `here` in its userData goes from 0, gone, to 1, solid. */
+const present = () => restless.lessThan(own('here', 1));
 
 /** Skin, cloth and hair of one person: `look` holds roughness, metal, how much of the `dye` in the mesh's userData a point takes, and how freely it flaps with `wind`. */
 export function clothMaterial(map: THREE.Texture, bump: THREE.Texture, crowd = false) {
   map.flipY = false;
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.5 });
   const look: any = attribute('look', 'vec4');
-  const dye: any = crowd ? attribute('dye', 'vec3') : uniform(WHITE).onObjectUpdate(({ object }: any) => object?.userData.dye ?? WHITE);
+  const dye: any = crowd ? attribute('dye', 'vec3') : own('dye', WHITE);
   const image: any = texture(map);
   m.colorNode = vec4(image.rgb.mul(mix(vec3(1), dye, look.z)), image.a);
-  m.normalNode = normalMap(texture(bump));
+  m.normalNode = embossed(texture(bump));
   m.roughnessNode = look.x;
   m.metalnessNode = look.y;
   m.emissiveNode = (m.colorNode as any).rgb.mul(lamplight);
   if (crowd) return m;
+  m.maskNode = present();
   const rest: any = positionGeometry;
-  const wind: any = uniform(0).onObjectUpdate(({ object }: any) => object?.userData.wind ?? 0);
+  const wind = own('wind', 0);
   const ripple = sin(rest.y.mul(27).add(time.mul(21)).add(rest.x.mul(9))).mul(0.45).add(sin(rest.y.mul(15).sub(time.mul(13)).add(rest.x.mul(-16))).mul(0.55));
   m.positionNode = (positionLocal as any).add((normalLocal as any).mul(look.w.mul(wind).mul(ripple.mul(0.013).add(0.02))));
   return m;
@@ -244,7 +266,6 @@ export function machineMaterial(map: THREE.Texture, use: 'one' | 'many' | 'parke
   if (use === 'parked') m.positionNode = stand();
   const look: any = attribute('look', 'vec4');
   const tone: any = attribute('tone', 'vec4');
-  const own = (key: string, rest: unknown) => (uniform(rest as any) as any).onObjectUpdate(({ object }: any) => object?.userData[key] ?? rest);
   const dye: any = use === 'one' ? own('dye', WHITE) : attribute('dye', 'vec3');
   const at: any = positionGeometry;
   const low: any = smoothstep(0.62, 0.02, positionWorld.y);
@@ -256,7 +277,7 @@ export function machineMaterial(map: THREE.Texture, use: 'one' | 'many' | 'parke
   m.roughnessNode = look.x.add(speck.mul(0.07)).add(dust.mul(0.55)).clamp(0.03, 1);
   m.metalnessNode = look.y.mul(film.oneMinus());
   m.aoNode = tone.w;
-  const lamp = mix((own('brake', 0) as any).mul(4).add(mood.night.mul(1.4)).add(0.16), mood.night.mul(7).add(0.05), step(0.8, look.w));
+  const lamp = mix(own('brake', 0).mul(4).add(mood.night.mul(1.4)).add(0.16), mood.night.mul(7).add(0.05), step(0.8, look.w));
   m.emissiveNode = tone.rgb.mul(look.w).mul(use === 'parked' ? float(0) : lamp).add((m.colorNode as any).mul(lamplight));
   return m;
 }
@@ -304,7 +325,7 @@ export function streetMaterial(map: THREE.Texture, bump: THREE.Texture, use: 'so
   m.colorNode = leaf ? vec4(paint, image.a.mul(shrunk(map).mul(0.1).add(1))) : paint;
   const tilt = shape.xy.mul(2).sub(1);
   const frond = vec3(tilt.x, tilt.y.mul(0.6), tilt.x.sub(tilt.y).mul(0.7)).mul(1.7);
-  m.normalNode = leaf ? (cameraViewMatrix as any).transformDirection(normalWorldGeometry.add(frond)).normalize() : normalMap(vec3(shape.xy, tilt.dot(tilt).oneMinus().max(0).sqrt().mul(0.5).add(0.5)));
+  m.normalNode = leaf ? (cameraViewMatrix as any).transformDirection(normalWorldGeometry.add(frond)).normalize() : embossed(vec3(shape.xy, tilt.dot(tilt).oneMinus().max(0).sqrt().mul(0.5).add(0.5)));
   const brushed: any = mx_noise_float(p.mul(vec3(160, 5, 160))).mul(0.05).mul(look.y);
   m.roughnessNode = leaf ? float(0.82) : shape.z.mul(look.x).add(speck.mul(0.06)).add(brushed).clamp(0.04, 1);
   m.metalnessNode = look.y;
@@ -315,6 +336,40 @@ export function streetMaterial(map: THREE.Texture, bump: THREE.Texture, use: 'so
     return m;
   }
   m.emissiveNode = tone.rgb.mul(image.rgb).mul(look.w.mul(look.w)).mul(lamp).add(paint.mul(lamplight).mul(tone.w));
+  return m;
+}
+
+const [RED, GREEN, BLUE] = [0xff0000, 0x00ff00, 0x0000ff].map((hex) => new THREE.Color(hex));
+
+/** What a parade or the police bring along. The picture holds shares of three colours, which a mesh may change as `main`, `trim` and `pale`; `tone` holds colour and how open a point is to the sky, `look` roughness, metal, how freely a point swings (1 is a flag that flies along -z from its pole) and how much it shines. Hair has short normals and is lit alike on both faces. */
+export function eventMaterial(map: THREE.Texture, bump: THREE.Texture) {
+  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.5 });
+  const look: any = attribute('look', 'vec4');
+  const tone: any = attribute('tone', 'vec4');
+  const image: any = texture(map);
+  const shape: any = texture(bump);
+  const hair: any = (normalGeometry as any).length().lessThan(0.75);
+  const paint: any = tone.rgb.mul(own('main', RED).mul(image.r).add(own('trim', GREEN).mul(image.g)).add(own('pale', BLUE).mul(image.b))).mul(select(hair, float(1.5), select(frontFacing.or(look.z.greaterThan(0.9)), float(1), float(0.4)))).min(0.7);
+  const tilt = shape.xy.mul(2).sub(1);
+  const p: any = positionGeometry;
+  const swing = (t: any) => vec3(sin(t.mul(9).add(p.x.mul(31)).add(p.y.mul(17))), sin(t.mul(11).add(p.z.mul(29))).mul(0.6), cos(t.mul(8).add(p.y.mul(23)).add(p.x.mul(19)))).mul(look.z.mul(0.008));
+  const along = p.z.negate();
+  const roll = (t: any) => along.mul(6.5).sub(t.mul(7.5)).add(p.y.mul(1.6));
+  const flutter = (t: any): any => sin(roll(t)).mul(along).mul(0.13).add(sin(roll(t).mul(2.3).add(1)).mul(along).mul(0.03));
+  const moved = (t: any) => (positionLocal as any).add(select(look.z.greaterThan(0.9), vec3(flutter(t), 0, 0), swing(t)));
+  m.maskNode = present();
+  m.positionNode = Fn((builder: any) => {
+    const bent: any = cos(roll(time)).mul(along).mul(0.13 * 6.5).add(sin(roll(time)).mul(0.13));
+    normalLocal.assign(select(look.z.greaterThan(0.9), vec3(1, 0, bent).normalize().mul((normalLocal as any).x.sign()), normalLocal));
+    if (builder.needsPreviousData()) positionPrevious.assign(moved((time as any).sub(deltaTime)));
+    return moved(time);
+  })();
+  m.colorNode = vec4(paint, image.a.mul(shrunk(map).mul(0.1).add(1)));
+  m.normalNode = select(hair, (cameraViewMatrix as any).transformDirection(normalWorldGeometry), embossed(vec3(shape.xy, tilt.dot(tilt).oneMinus().max(0).sqrt().mul(0.5).add(0.5))));
+  m.roughnessNode = shape.z.mul(look.x).clamp(0.04, 1);
+  m.metalnessNode = look.y.mul(image.g);
+  m.aoNode = tone.w;
+  m.emissiveNode = paint.mul(lamplight.mul(tone.w).add(look.w.mul(mood.night.mul(6).add(0.12))));
   return m;
 }
 
@@ -399,7 +454,7 @@ export class Sky {
   private room = new THREE.Scene();
   private calm = uniform(SKY_TOP);
   private baker: THREE.PMREMGenerator;
-  private baked: THREE.RenderTarget | null = null;
+  private baked: THREE.CubeRenderTarget | null = null;
   private bakedWet = 0;
   private scene: THREE.Scene;
   private pictures = new Map<string, Promise<THREE.Texture>>();
@@ -455,13 +510,11 @@ export class Sky {
     skyView.seen.value = 1;
     this.room.add(this.dome);
     this.dome.position.set(0, 0, 0);
-    const next = this.baker.fromScene(this.room, 0.02, 1, 900);
+    this.baked = this.baker.fromScene(this.room, 0.02, 1, 900, { renderTarget: this.baked });
     this.scene.add(this.dome);
     this.calm.value = SKY_TOP;
     skyView.seen.value = FILTER;
-    this.scene.environment = next.texture;
-    this.baked?.dispose();
-    this.baked = next;
+    this.scene.environment = this.baked.texture;
   }
 
   /** Thickens the air in the rain and follows a change of weather with new light. */
@@ -582,11 +635,6 @@ const LENS = 0.009;
 const SHUTTER = 0.4;
 const LONGEST = 0.05;
 const JUMP = 0.12;
-const GOLDEN = 0.618034;
-
-/** Noise from pixel to pixel that also turns from frame to frame, so that frames laid over each other smooth it out. */
-const restless: any = interleavedGradientNoise(screenCoordinate.xy).add(float(frameId.mod(uint(64))).mul(GOLDEN)).fract();
-
 /** Gives a light a soft shadow edge without the dots that a standing noise leaves in it. */
 export function soften(shadow: THREE.LightShadow) {
   shadow.filterNode = Fn(({ depthTexture, shadowCoord }: any) => {

@@ -59,6 +59,7 @@ export async function testAssets(vite) {
     riders: range(5).map((i) => person(`rider_${i}`)),
     pedestrians: range(6).map((i) => person(`ped_${i}`)),
     personas: Object.fromEntries(PERSONAS.map((p) => [p.id, person(p.id)])),
+    events: { kit: machine('events'), stuff: plain, troupe: range(2).map((i) => person(`troupe_${i}`)), police: range(2).map((i) => person(`police_${i}`)) },
     rig: (who) => new Rig(who),
   };
 }

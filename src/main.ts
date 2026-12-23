@@ -77,7 +77,7 @@ const shutter = new Shutter(root);
 const net = new Net();
 const account = net.refresh();
 const cruise = new Cruise();
-const events = new StreetEvents(scene);
+const events = new StreetEvents(scene, assets, coarse);
 const COUNTDOWN = 3;
 const LOOK_AHEAD = 24;
 const ARRIVING = 18;
@@ -120,7 +120,7 @@ let nightBest = loadNightBest();
 let rampTraffic = 0;
 let daily: { day: number; scored: boolean } | null = null;
 let dipping = false;
-let lit: Promise<void> = Promise.resolve();
+let lit: Promise<unknown> = Promise.resolve();
 
 /** Turns the shift that was picked into the one to ride. */
 function choose(shift: Shift) {
@@ -141,7 +141,7 @@ function setScene() {
   view.set(level);
   traffic.setDensity(level.traffic, level.cyclos, bike);
   wet = level.rain && level.rain[0] < 20 && state === 'menu' ? 1 : 0;
-  lit = heavens.set(level, wet);
+  lit = Promise.all([heavens.set(level, wet), events.rehearse(bike, traffic)]);
 }
 
 /** Puts the bike at the start of the shift. */
@@ -571,7 +571,7 @@ renderer.setAnimationLoop((time) => {
 
   if (state === 'play') play(dt);
   else if (state === 'countdown') {
-    countT -= dt;
+    if (!shutter.busy) countT -= dt;
     if (countT < 0.85) hud.cinema(false);
     traffic.update(dt, bike);
     bike.idle(dt, 'ready');
@@ -598,6 +598,7 @@ renderer.setAnimationLoop((time) => {
     if (done && !parked) void dip(strollOut);
   } else if (state === 'result') {
     input.takeHonk();
+    events.go(dt, bike, traffic);
     traffic.update(dt, bike);
     bike.idle(dt, won ? 'win' : 'wait');
     fares.animate(dt, bike);
@@ -620,7 +621,7 @@ renderer.setAnimationLoop((time) => {
 
   if (state !== 'pause') {
     city.crowd.update(dt, camera.position, bike);
-    effects.ride(bike, wet, dt);
+    effects.ride(bike, wet, dt, events.wading);
     effects.update(dt, camera);
   }
   weather(dt);

@@ -18,6 +18,7 @@ interface Kind {
 /** How dust and water behave once a wheel has thrown them into the air. */
 const DUST: Kind = { wet: 0, life: 1.5, grow: [0.34, 2.4], lift: 0.42, drag: 2.6, thick: 0.17 };
 const SPRAY: Kind = { wet: 1, life: 0.55, grow: [0.14, 1.05], lift: -2.4, drag: 1.6, thick: 0.3 };
+const WASH: Kind = { wet: 1, life: 0.6, grow: [0.1, 0.62], lift: -6.5, drag: 1.1, thick: 0.42 };
 
 interface Puff {
   kind: Kind;
@@ -67,9 +68,15 @@ export class Effects {
     s.v.copy(v);
   }
 
-  /** Throws up what the wheels lift from the road: dust while it is dry, water while it is wet. */
-  ride(bike: Bike, wet: number, dt: number) {
+  /** Throws up what the wheels lift from the road: dust while it is dry, water while it is wet, and a wash to both sides where the street is flooded. */
+  ride(bike: Bike, wet: number, dt: number, wading = false) {
     bike.forward(this.fwd);
+    if (wading) {
+      bike.dust = 0;
+      this.owed = Math.min(6, this.owed + Math.abs(bike.speed) * 9 * dt);
+      for (; this.owed >= 1; this.owed--) this.part(bike);
+      return;
+    }
     const soaked = wet > 0.35;
     if (soaked) bike.dust = 0;
     this.owed = soaked ? this.owed + Math.max(0, Math.abs(bike.speed) - 4) * 3.4 * dt : 0;
@@ -87,6 +94,21 @@ export class Effects {
     this.v.z += around(spread);
     this.v.y = up * (0.6 + Math.random() * 0.6);
     this.emit(kind, this.p, this.v);
+  }
+
+  /** Water that the front wheel pushes aside. */
+  private part(bike: Bike) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const pace = Math.abs(bike.speed);
+    this.p.copy(bike.pos).addScaledVector(this.fwd, 0.45 + around(0.25)).setY(0.3);
+    this.p.x += this.fwd.z * side * 0.09;
+    this.p.z -= this.fwd.x * side * 0.09;
+    this.v.copy(bike.vel).multiplyScalar(0.45);
+    const out = side * (0.35 + pace * 0.16) * (0.6 + Math.random() * 0.7);
+    this.v.x += this.fwd.z * out;
+    this.v.z -= this.fwd.x * out;
+    this.v.y = (0.5 + pace * 0.24) * (0.5 + Math.random() * 0.7);
+    this.emit(WASH, this.p, this.v);
   }
 
   /** Dust knocked loose at the front wheel. */
