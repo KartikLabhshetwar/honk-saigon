@@ -4,7 +4,7 @@ description: A xe om is a Vietnamese motorbike taxi where you ride on the back s
 published: 2026-12-23
 updated: 2026-12-23
 image: /screenshots/title.jpg
-imageAlt: The Honk Saigon title screen over a low-poly Saigon skyline, with buttons for Start your shift, Daily Shift, Levels, Contacts and Garage
+imageAlt: The Honk Saigon title screen: a hand-painted Saigon street with the driver and his six regulars, and buttons for Start your shift, Daily Shift, Levels, Contacts and Garage
 ---
 A xe om is a motorbike taxi in Vietnam. You sit on the back seat of a scooter, behind the driver, and they take you through traffic to wherever you need to go. The name comes from two Vietnamese words: "xe" means vehicle and "ôm" means to hug, because the passenger holds on to the driver ([Wiktionary](https://en.wiktionary.org/wiki/xe_%C3%B4m)). In Ho Chi Minh City, which most people still call Saigon, the xe om is one of the fastest ways to cross town.
 

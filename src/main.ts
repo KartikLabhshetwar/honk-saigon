@@ -1,9 +1,11 @@
 import * as THREE from 'three/webgpu';
 import './style.css';
-import { buildCity, nodePos } from './city';
+import { CELL, nodePos } from './city';
+import { buildCity } from './street';
+import { Finish, Petals, Sky, glow, mood, paint } from './look';
 import { Bike, Input } from './bike';
 import { Traffic } from './traffic';
-import { Fares } from './fares';
+import { Fares, vnd } from './fares';
 import { Hud } from './hud';
 import { Sfx } from './audio';
 import { LEVELS, NIGHT_INDEX, NIGHT_SHIFT, loadNightBest, loadProgress, nightRamp, saveNightBest, saveProgress, starsFor, timeBonus } from './levels';
@@ -13,13 +15,21 @@ import { Chain } from './chain';
 import { Run, loadGoals } from './goals';
 import { dailyLevel, dailyRng, dayNumber, finishDaily, loadDaily, shareText, startDaily } from './daily';
 import { bank, buyUpgrade, choosePaint, loadGarage, paintColor, perks, saveGarage, type UpgradeId } from './garage';
+import type { PersonaId } from './personas';
 import { StreetEvents } from './events';
+import { Net } from './net';
+import { Cover } from './ui/cover';
+import { Shutter } from './ui/shutter';
 
 type State = 'menu' | 'intro' | 'countdown' | 'play' | 'pause' | 'result';
 
 const coarse = matchMedia('(pointer: coarse)').matches;
 if (coarse) document.body.classList.add('touch');
 window.addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
+
+const boot = document.querySelector<HTMLElement>('#boot')!;
+const loading = (p: number) => boot.style.setProperty('--p', String(p));
+THREE.DefaultLoadingManager.onProgress = (_url, loaded, total) => loading((loaded / Math.max(total, 40)) * 0.8);
 
 const root = document.querySelector<HTMLElement>('#app')!;
 root.replaceChildren();
@@ -30,30 +40,48 @@ renderer.shadowMap.enabled = true;
 root.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const sky = new THREE.Color(LEVELS[0].sky);
-scene.background = sky;
+const sky = mood.horizon.value;
+sky.setHex(LEVELS[0].sky);
 const fog = new THREE.Fog(sky.getHex(), 50, 210);
 scene.fog = fog;
 
-const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 400);
-const hemi = new THREE.HemisphereLight(0xfff0d8, 0x5a5560, 1.7);
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 460);
+const hemi = new THREE.HemisphereLight(0xfff0d8, 0x8a6f86, 1.7);
 const sun = new THREE.DirectionalLight(0xffd6a0, 2.4);
 sun.castShadow = true;
+sun.shadow.normalBias = 0.07;
+sun.shadow.bias = -0.0004;
 sun.shadow.mapSize.setScalar(coarse ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 260 });
 scene.add(hemi, sun, sun.target);
 
-const assets = await loadAssets();
-const city = buildCity(scene, assets);
+const painted = Promise.all(['cloud_0.webp', 'cloud_1.webp', 'cloud_2.webp', 'cover/skyline.webp'].map(paint));
+const [assets] = await Promise.all([loadAssets(), renderer.init()]);
+loading(0.85);
+const city = await buildCity(scene, assets, coarse);
+loading(0.92);
+const [skyline, ...clouds] = (await painted).reverse();
+const heavens = new Sky(scene, clouds, skyline);
+const petals = new Petals(scene, coarse ? 90 : 220);
+const view = new Finish(renderer, scene, camera, coarse);
 const input = new Input();
 const bike = new Bike(scene, assets);
 const traffic = new Traffic(scene, Math.max(...LEVELS.map((l) => l.traffic)), Math.max(...LEVELS.map((l) => l.cyclos)), assets);
 const fares = new Fares(scene, assets);
 const chain = new Chain();
 const sfx = new Sfx();
-const hud = new Hud(root, onAction);
+const cover = new Cover(root, (id) => {
+  sfx.start();
+  if (id === 'tuan') sfx.honk();
+  else sfx.bark(id as PersonaId, 'happy');
+});
+const hud = new Hud(root, onAction, (name) => cover.show(name === 'menu'));
+const shutter = new Shutter(root, () => sfx.shutter());
+const net = new Net();
+const account = net.refresh();
 const navArrow = new NavArrow(scene);
 const events = new StreetEvents(scene);
+const COUNTDOWN = 3;
 const LEGEND_KEY = 'honk-saigon-seen-controls';
 let legendT = 0;
 let firstRide = false;
@@ -65,7 +93,7 @@ try {
 
 const DROPS = coarse ? 400 : 700;
 const drops = Array.from({ length: DROPS }, () => new THREE.Vector3((Math.random() - 0.5) * 70, Math.random() * 26, (Math.random() - 0.5) * 70));
-const rain = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 1.2, 0.03), new THREE.MeshBasicMaterial({ color: 0xc8dcf0, transparent: true, opacity: 0.5 }), DROPS);
+const rain = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 1.2, 0.03), glow(0xe6f2ff, 0.5), DROPS);
 rain.frustumCulled = false;
 rain.visible = false;
 scene.add(rain);
@@ -87,6 +115,8 @@ let goT = 0;
 let wet = 0;
 let raining = false;
 let orbit = 0;
+let won = false;
+let boardShown = '';
 let progress = loadProgress();
 const goals = loadGoals();
 let run = new Run(goals, 0);
@@ -115,7 +145,9 @@ function applyLevel(i: number) {
   navArrow.hide();
   events.reset(level.track);
   bike.setHeadlight(level.night);
-  city.setNight(level.night);
+  mood.night.value = level.night ? 1 : 0;
+  city.setFestival(level.track === 'festival');
+  view.set(level);
   traffic.setDensity(level.traffic, level.cyclos, bike);
   hud.setLevelName(daily ? `Daily #${daily.day}` : endless ? level.name : `Level ${levelIndex + 1}`);
   hud.setEndless(endless);
@@ -141,7 +173,29 @@ function showMenu() {
   sfx.setAmbience(false, false);
   sfx.playMusic('menu');
   hud.countdown('');
-  hud.menu(progress, sfx.muted, garage.savings);
+  hud.menu(progress, sfx.muted, garage.savings, net.account);
+}
+
+const boardId = () => (daily ? `d${daily.day}` : endless ? 'night' : `l${levelIndex}`);
+
+async function openBoard(id: string) {
+  state = 'menu';
+  boardShown = id;
+  hud.board(id, undefined, net.account);
+  const data = await net.board(id);
+  if (boardShown === id) hud.board(id, data, net.account);
+}
+
+/** Loads the signed-in player and saves a shift that was waiting for the sign-in. */
+async function greet() {
+  const back = new URLSearchParams(location.search).get('x');
+  if (back) history.replaceState(null, '', location.pathname);
+  const drawn = net.account.online;
+  await account;
+  const saved = back === 'ok' ? await net.claim() : null;
+  if (saved && state === 'menu') await openBoard(saved.board);
+  else if (!drawn && cover.open) showMenu();
+  if (back === 'denied' && cover.open) hud.shareToast('X did not connect. You can try again.', 'error');
 }
 
 function showIntro(i: number) {
@@ -175,11 +229,13 @@ function ride() {
   hud.ghost(null);
   clock = level.time;
   elapsed = 0;
-  countT = 3;
+  if (!daily || daily.scored) net.startRun(boardId());
+  countT = COUNTDOWN;
   countShown = '';
   state = 'countdown';
   hud.hideOverlay();
   hud.showHud(true);
+  hud.cinema(true, level.name, endless ? 'Endless shift' : `Goal ${vnd(level.goal)}`);
   hud.update(hudState());
   legendT = firstRide ? 60 : 7;
   hud.legend(true);
@@ -214,6 +270,14 @@ function finish() {
   sfx.setEngine(0, false);
   sfx.setRain(false);
   sfx.setAmbience(false, false);
+  won = endless ? fares.cash > nightBest : starsFor(fares.cash, level.goal) > 0;
+  showResult(banked);
+  const id = boardId();
+  const counts = !daily || daily.scored;
+  void (counts ? net.finishRun(fares.cash, fares.rides) : Promise.resolve({ kind: 'offline' } as const)).then((saved) => hud.rank(saved, net.account.signIn, id));
+}
+
+function showResult(banked: number) {
   if (endless) {
     const record = fares.cash > nightBest;
     nightBest = Math.max(nightBest, fares.cash);
@@ -241,6 +305,8 @@ function finish() {
 }
 
 function onAction(action: string, arg?: string) {
+  if (shutter.busy) return;
+  boardShown = '';
   sfx.start();
   sfx.uiClick();
   if (action === 'level') showIntro(Number(arg));
@@ -262,15 +328,21 @@ function onAction(action: string, arg?: string) {
     state = 'menu';
     hud.garage(garage);
   }
-  else if (action === 'back' || action === 'menu') showMenu();
-  else if (action === 'ride' || action === 'retry' || action === 'restart') ride();
+  else if (action === 'board') void openBoard(arg!);
+  else if (action === 'connect') net.signIn(arg);
+  else if (action === 'account' && net.account.user) hud.account(net.account.user);
+  else if (action === 'signout') void net.signOut().then(showMenu);
+  else if (action === 'forget') void net.forget().then(showMenu);
+  else if (action === 'back') showMenu();
+  else if (action === 'menu') void shutter.run(showMenu);
+  else if (action === 'ride' || action === 'retry' || action === 'restart') void shutter.run(ride);
   else if (action === 'next') showIntro(levelIndex + 1);
   else if (action === 'pause') pause();
   else if (action === 'resume') resume();
   else if (action === 'mute') {
     sfx.setMuted(!sfx.muted);
     if (state === 'pause') hud.pause(sfx.muted);
-    else hud.menu(progress, sfx.muted, garage.savings);
+    else hud.menu(progress, sfx.muted, garage.savings, net.account);
   }
 }
 
@@ -294,7 +366,7 @@ async function share() {
 }
 
 window.addEventListener('keydown', (e) => {
-  if (e.repeat) return;
+  if (e.repeat || shutter.busy) return;
   if (e.code === 'Enter' && hud.overlayOpen) {
     e.preventDefault();
     hud.primary();
@@ -305,7 +377,7 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'KeyM') {
     sfx.setMuted(!sfx.muted);
     fares.say(sfx.muted ? 'Sound off' : 'Sound on', 1.2);
-  } else if (e.code === 'KeyR' && (state === 'pause' || state === 'result')) ride();
+  } else if (e.code === 'KeyR' && (state === 'pause' || state === 'result')) void shutter.run(ride);
 });
 document.addEventListener('visibilitychange', () => document.hidden && pause());
 
@@ -361,10 +433,13 @@ function weather(dt: number) {
   }
   if (state !== 'pause') wet += ((raining ? 1 : 0) - wet) * Math.min(1, dt * 0.7);
   sky.lerpColors(dry, wetSky, wet);
+  mood.wet.value = wet;
+  heavens.tint(level, wet);
+  petals.set(level, wet);
   fog.color.copy(sky);
   fog.near = level.night ? 35 - 10 * wet : 50 - 25 * wet;
   fog.far = (level.night ? 170 : 210) - 80 * wet;
-  hemi.intensity = level.hemiIntensity * (1 - 0.4 * wet);
+  hemi.intensity = level.hemiIntensity * 1.38 * (1 - 0.3 * wet);
   sun.intensity = level.sunIntensity * (1 - 0.7 * wet);
   rain.visible = wet > 0.05;
   if (!rain.visible) return;
@@ -470,7 +545,9 @@ renderer.setAnimationLoop((time) => {
   if (state === 'play') play(dt);
   else if (state === 'countdown') {
     countT -= dt;
+    if (countT < 0.85) hud.cinema(false);
     traffic.update(dt, bike);
+    bike.idle(dt, true);
     fares.update(0, bike);
     input.takeHonk();
     const label = countT > 0 ? String(Math.ceil(countT)) : 'GO!';
@@ -486,15 +563,22 @@ renderer.setAnimationLoop((time) => {
   } else if (state !== 'pause') {
     traffic.update(dt, bike);
     input.takeHonk();
+    bike.idle(dt, state === 'result' && won);
   }
 
   if (goT > 0 && (goT -= dt) <= 0) hud.countdown('');
 
   if (state === 'menu' || state === 'intro') {
-    orbit += dt * 0.06;
-    camera.position.set(bike.pos.x + Math.sin(orbit) * 70, 38, bike.pos.z + Math.cos(orbit) * 70);
-    camera.lookAt(bike.pos.x, 0, bike.pos.z);
-  } else if (state !== 'pause') bike.updateCamera(camera, dt);
+    orbit += dt;
+    const drift = Math.sin(orbit * 0.035) * CELL * 2;
+    const pan = Math.sin(orbit * 0.06) * 0.3;
+    camera.position.set(SPAWN.x + 3, 8.5 + Math.sin(orbit * 0.05) * 1.5, drift);
+    camera.lookAt(SPAWN.x + 3 + Math.sin(pan) * 30, 5, drift + Math.cos(pan) * 30);
+    camera.fov = 58;
+    camera.updateProjectionMatrix();
+  } else if (state === 'result') bike.portraitShot(camera, (orbit += dt));
+  else if (state === 'countdown') bike.openingShot(camera, 1 - countT / COUNTDOWN);
+  else if (state !== 'pause') bike.updateCamera(camera, dt);
 
   if (state === 'play' || state === 'countdown') {
     hud.update(hudState());
@@ -502,19 +586,26 @@ renderer.setAnimationLoop((time) => {
     const t = fares.target();
     const riding = fares.phase === 'riding';
     hud.minimap(bike.pos.x, bike.pos.z, bike.yaw, t.x, t.z, riding);
-    navArrow.update(dt, bike, t, riding);
+    navArrow.update(dt, bike, t, riding, state === 'play');
     const touch = document.body.classList.contains('touch');
     const w = window.innerWidth;
     const h = window.innerHeight;
     const mark = navArrow.mark(t, camera, w, h, { top: w < 720 ? 150 : 110, bottom: touch ? (w <= 720 && h > w ? h * 0.38 : Math.min(220, h * 0.3)) : 220, side: touch ? 80 : 90 });
     hud.nav(rel.subVectors(t, bike.pos).length() < 6 ? null : mark, rel.length(), riding, fares.requested ? fares.name : '');
     if (state === 'play' && legendT > 0 && (legendT -= dt) <= 0) hud.legend(false);
-  } else hud.nav(null, 0, false);
+  } else {
+    hud.nav(null, 0, false);
+    navArrow.hide();
+  }
 
   weather(dt);
   sun.target.position.copy(bike.pos);
-  sun.position.set(bike.pos.x + 45, 110, bike.pos.z + 30);
-  renderer.render(scene, camera);
+  sun.position.set(bike.pos.x + 70, 84, bike.pos.z + 46);
+  heavens.follow(camera.position, dt);
+  city.cull(camera.position, fog.far * 0.95);
+  view.speed.value = state === 'play' ? THREE.MathUtils.smoothstep(bike.speed, 13, 20) : 0;
+  cover.tick(dt, time / 1000);
+  if (!cover.covering) view.render();
 });
 
 window.addEventListener('resize', () => {
@@ -524,7 +615,12 @@ window.addEventListener('resize', () => {
 });
 
 applyLevel(Math.min(progress.unlocked, LEVELS.length - 1));
+loading(1);
 showMenu();
+view.render();
+setTimeout(() => boot.classList.add('done'), 350);
+setTimeout(() => boot.remove(), 1500);
+void greet();
 
 if (import.meta.env.DEV) {
   Object.assign(window, {

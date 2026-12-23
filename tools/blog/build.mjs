@@ -222,7 +222,7 @@ function absolute(url) {
 }
 
 function homepageParts(homepageHtml) {
-  const scripts = [...homepageHtml.matchAll(/<script\b[^>]*>[\s\S]*?<\/script>/g)].map((m) => m[0]);
+  const scripts = [...homepageHtml.split('</head>')[0].matchAll(/<script\b[^>]*>[\s\S]*?<\/script>/g)].map((m) => m[0]);
   const analytics = scripts.filter((s) => !s.includes('application/ld+json') && !s.includes('type="module"'));
   for (const marker of ['googletagmanager.com', 'clarity.ms', 'databull']) {
     if (!analytics.some((s) => s.includes(marker))) throw new Error(`index.html: analytics snippet for ${marker} not found`);

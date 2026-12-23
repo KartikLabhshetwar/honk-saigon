@@ -133,6 +133,7 @@ test('post pages carry trailing-slash canonicals, valid JSON-LD and the analytic
   assert.match(html, /<meta property="article:published_time" content="2026-12-23">/);
   assert.match(html, /<img class="hero" src="\/screenshots\/neon\.jpg" alt="A scooter under neon signs" width="1600" height="900"/);
   for (const marker of ['GTM-WZXMCXQF', 'clarity.ms/tag/', 'data-website-id="dc_ju837pxjra1ccy"']) assert.ok(html.includes(marker), marker);
+  assert.ok(!html.includes("getElementById('boot')"), 'the game loader stays on the homepage');
   const blocks = ldBlocks(html);
   assert.equal(blocks.length, 1);
   const [posting, crumbs] = blocks[0]['@graph'];

@@ -1,19 +1,20 @@
 import { vnd } from './fares';
 import { CELL, GRID, ORIGIN } from './city';
+import type { Account, Board, Row, Saved, User } from './net';
 import { LEVELS, NIGHT_INDEX, NIGHT_SHIFT, loadNightBest, nightUnlocked, starsFor, type Level, type Progress } from './levels';
 import { dayNumber, liveStreak, loadDaily, type DailyRecord } from './daily';
 import { PERSONAS, STAGE_RIDES, type Persona } from './personas';
 import type { Regulars } from './regulars';
 import { Counter } from './ui/counter';
-import { toastIcon, toastKind } from './ui/toast';
+import { toastIcon, toastKind, type ToastKind } from './ui/toast';
 import { bindGooey, gooeyNav } from './ui/gooey';
 import type { NavMark } from './nav';
 import { CHAIN_COMBO_AT } from './chain';
 import { CHALLENGES, doneCount, isDone, nextStar, type Goals, type Run } from './goals';
 import { MAX_TIER, PAINTS, UPGRADES, nextPrice, type Garage } from './garage';
 
-const portrait = (id: string, initials: string, color: number, src = `/portraits/${id}.png`) =>
-  `<span class="face" style="--c:#${color.toString(16).padStart(6, '0')}"><i>${initials}</i><img src="${src}" alt="" data-fallback="/portraits/${id}.png" onerror="if(this.dataset.fallback&&!this.src.endsWith(this.dataset.fallback)){this.src=this.dataset.fallback}else{this.remove()}"/></span>`;
+const portrait = (id: string, initials: string, color: number, src = `/portraits/${id}.webp`) =>
+  `<span class="face" style="--c:#${color.toString(16).padStart(6, '0')}"><i>${initials}</i><img src="${src}" alt="" data-fallback="/portraits/${id}.webp" onerror="if(this.dataset.fallback&&!this.src.endsWith(this.dataset.fallback)){this.src=this.dataset.fallback}else{this.remove()}"/></span>`;
 
 const initialsOf = (name: string) => name.replace('.', '').split(' ').map((w) => w[0]).join('').slice(0, 2);
 
@@ -29,7 +30,14 @@ const ICON = {
   person: svg('<circle cx="12" cy="7.5" r="3.5"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/>'),
   sound: svg('<path d="M4 10v4h4l6 4V6L8 10H4z"/><path d="M17.5 8.5a5 5 0 0 1 0 7"/>'),
   mute: svg('<path d="M4 10v4h4l6 4V6L8 10H4z"/><path d="M17 9l5 6M22 9l-5 6"/>'),
+  lock: svg('<rect x="5" y="11" width="14" height="9" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+  x: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.24 2.25h3.31l-7.23 8.26 8.5 11.24h-6.66l-5.21-6.82-5.97 6.82H1.68l7.73-8.84L1.25 2.25h6.83l4.71 6.23zm-1.16 17.52h1.83L7.08 4.13H5.12z"/></svg>',
 };
+const LEVEL_ART = ['morning', 'lunch', 'monsoon', 'neon', 'festival'];
+const poster = (art: string) => `<img class="poster" src="/art/level/${art}.webp" alt="" draggable="false"/>`;
+const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const avatar = (u: User) => `<span class="avatar"><i>${esc(u.handle[0] ?? '?')}</i>${u.avatar.startsWith('https://') ? `<img src="${esc(u.avatar)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()"/>` : ''}</span>`;
+const LIVES = [...LEVELS.map((l, i) => ({ id: `l${i}`, name: l.name })), { id: 'night', name: NIGHT_SHIFT.name }];
 
 const key = (k: string, wide = false) => `<kbd class="key${wide ? ' wide' : ''}">${k}</kbd>`;
 const KEYBOARD = [
@@ -104,6 +112,7 @@ const html = `
   <div class="chain" data-k="chain"><small>Near miss</small><b data-k="chainstep"></b><div class="chainbar"><i data-k="chainbar"></i></div><small data-k="chainpot"></small></div>
   <div class="toast" data-k="toast"><span data-k="toasticon"></span><span data-k="toasttext"></span></div>
   ${legendHtml}
+  <div class="title" data-k="title" aria-hidden="true"><b data-k="titlename"></b><span data-k="titlesub"></span></div>
   <div class="count" data-k="count"></div>
   <div class="flash" data-k="flash"></div>
 </div>
@@ -165,8 +174,10 @@ export class Hud {
   private cash = new Counter(' VND', 'cash-counter');
   private endless = false;
   private chainPot = 0;
+  private onScreen: (name: string) => void;
 
-  constructor(root: HTMLElement, onAction: (action: string, arg?: string) => void) {
+  constructor(root: HTMLElement, onAction: (action: string, arg?: string) => void, onScreen: (name: string) => void) {
+    this.onScreen = onScreen;
     root.insertAdjacentHTML('beforeend', html);
     root.querySelectorAll<HTMLElement>('[data-k]').forEach((e) => (this.el[e.dataset.k!] = e));
     this.el.cash.append(this.cash.el);
@@ -195,12 +206,23 @@ export class Hud {
   private screen(name: string, body: string) {
     this.el.card.className = `card ${name}`;
     this.el.card.innerHTML = body;
+    this.el.overlay.className = name;
     this.el.overlay.hidden = false;
     this.el.overlay.scrollTop = 0;
+    this.onScreen(name);
   }
 
   hideOverlay() {
     this.el.overlay.hidden = true;
+    this.onScreen('');
+  }
+
+  /** Clears the HUD for the opening shot and shows the level name as a street sign. */
+  cinema(on: boolean, name = '', sub = '') {
+    this.el.hud.classList.toggle('cine', on);
+    if (!on) return;
+    this.set('titlename', name);
+    this.set('titlesub', sub);
   }
 
   showHud(on: boolean) {
@@ -212,50 +234,110 @@ export class Hud {
     this.el.legend.classList.toggle('on', on);
   }
 
-  menu(progress: Progress, muted: boolean, savings: number) {
+  menu(progress: Progress, muted: boolean, savings: number, account: Account) {
     const total = progress.stars.reduce((a, b) => a + (b ?? 0), 0);
     const next = Math.min(progress.unlocked, LEVELS.length - 1);
+    const who = account.user
+      ? `<button class="plate half" data-action="account">${avatar(account.user)}<span>@${esc(account.user.handle)}</span></button>`
+      : account.signIn
+        ? `<button class="plate half" data-action="connect">Connect X${ICON.x}</button>`
+        : '';
     this.screen(
       'menu',
-      `<div class="kicker">A Saigon motorbike taxi game</div>
-      <h1>Honk<br/>Saigon</h1>
-      <p>Pick up quirky customers, weave through the scooter swarm and get them there before their patience runs out.</p>
-      <div class="buttons">
-        <button class="btn primary" data-action="level" data-arg="${next}">${progress.unlocked > 0 ? `Continue: Level ${next + 1}` : 'Start your shift'}</button>
-        <button class="btn" data-action="daily">Daily Shift #${dayNumber()} <span class="chip">${dailyChip()}</span></button>
-        <button class="btn" data-action="levels">Levels <span class="chip">${total}/${LEVELS.length * 3} ★</span></button>
-        <button class="btn" data-action="contacts">Contacts</button>
-        <button class="btn" data-action="garage">Garage <span class="chip">${vnd(savings)}</span></button>
-        <button class="btn" data-action="howto">How to play</button>
-        <div class="row">
-          <button class="btn ghost" data-action="mute">${muted ? ICON.mute : ICON.sound}${muted ? 'Sound off' : 'Sound on'}</button>
-          <button class="btn ghost" data-action="credits">Credits</button>
-        </div>
+      `<h1 class="word"><img src="/art/cover/word.webp" width="929" height="673" alt="Honk Saigon"/><i></i></h1>
+      <nav class="post" aria-label="Main menu">
+        <button class="btn primary" data-action="level" data-arg="${next}">${progress.unlocked > 0 ? `Continue level ${next + 1}` : 'Start your shift'}</button>
+        <button class="plate" data-action="daily">Daily Shift #${dayNumber()}<span class="chip">${dailyChip()}</span></button>
+        <button class="plate" data-action="levels">Levels<span class="chip">${total}/${LEVELS.length * 3} ★</span></button>
+        ${who && `<button class="plate half" data-action="board" data-arg="l${next}">Leaderboard</button>${who}`}
+        <button class="plate small" data-action="contacts">Contacts</button>
+        <button class="plate small" data-action="garage" title="Savings: ${vnd(savings)}">Garage</button>
+        <button class="plate small" data-action="howto">How to play</button>
+      </nav>
+      <div class="row foot">
+        <button class="btn ghost" data-action="mute">${muted ? ICON.mute : ICON.sound}${muted ? 'Sound off' : 'Sound on'}</button>
+        <button class="btn ghost" data-action="credits">Credits</button>
       </div>
-      <div class="hint keys-only">${key('Enter', true)} start ${key('Esc')} pause ${key('M')} mute</div>`,
+      <div class="share-toast" role="status"></div>`,
     );
+  }
+
+  /** Leaderboard for one level, the Night Shift or today's Daily Shift. */
+  board(id: string, data: Board | null | undefined, account: Account) {
+    const day = `d${dayNumber()}`;
+    const tabs = [...LIVES, { id: day, name: `Daily #${dayNumber()}` }]
+      .map((b) => `<button class="tab${b.id === id ? ' on' : ''}" data-action="board" data-arg="${b.id}" aria-pressed="${b.id === id}">${b.name}</button>`)
+      .join('');
+    const line = (r: Row, mine: boolean) =>
+      `<li class="${mine ? 'mine' : ''}"><span class="num">${r.rank}</span>${avatar(r)}<a href="https://x.com/${encodeURIComponent(r.handle)}" target="_blank" rel="noopener"><b>${esc(r.name)}</b><small>@${esc(r.handle)}</small></a><span class="score"><b>${vnd(r.score)}</b><small>${r.rides} ride${r.rides === 1 ? '' : 's'}</small></span></li>`;
+    const body =
+      data === undefined
+        ? `<ol class="ranks loading">${'<li><span class="num"></span><span class="avatar"></span><a><b>&nbsp;</b></a></li>'.repeat(5)}</ol>`
+        : data === null
+          ? '<p class="empty">The leaderboard did not answer. Your scores are still saved on this device. Check your connection and open this page again.</p>'
+          : data.rows.length === 0
+            ? '<p class="empty">Nobody has saved a score here yet. Finish this shift and put your name at the top.</p>'
+            : `<ol class="ranks">${data.rows.map((r) => line(r, r.handle === data.me?.handle)).join('')}${data.me && data.me.rank > data.rows.length ? `<li class="gap" aria-hidden="true">···</li>${line(data.me, true)}` : ''}</ol>`;
+    this.screen(
+      'board',
+      `<h2>Leaderboard</h2><div class="tabs">${tabs}</div>${body}
+      <div class="buttons">${account.signIn && !account.user ? `<button class="btn" data-action="connect">${ICON.x}Connect X to save scores</button>` : ''}<button class="btn primary" data-action="back">Back</button></div>`,
+    );
+    this.el.card.querySelector('.tab.on')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }
+
+  account(user: User) {
+    this.screen(
+      'account',
+      `<h2>Your account</h2>
+      <div class="idcard">${avatar(user)}<div><b>${esc(user.name)}</b><span>@${esc(user.handle)}</span></div></div>
+      <p>Your X name, handle and picture appear next to the scores you save. The game cannot post for you or read your messages.</p>
+      <div class="buttons">
+        <button class="btn primary" data-action="back">Back</button>
+        <button class="btn" data-action="signout">Sign out</button>
+        <button class="btn ghost" data-action="forget">Delete my scores and sign out</button>
+      </div>`,
+    );
+  }
+
+  /** Fills the finish screen's leaderboard strip once the server answers. */
+  rank(saved: Saved, signIn: boolean, boardId: string) {
+    const slot = this.el.card.querySelector<HTMLElement>('.rank');
+    if (!slot) return;
+    if (saved.kind === 'offline' || (saved.kind === 'ticket' && !signIn)) {
+      slot.remove();
+      return;
+    }
+    const place = `<span class="plaque">#${saved.rank}</span>`;
+    slot.innerHTML =
+      saved.kind === 'saved'
+        ? `${place}<div><b>${saved.improved ? 'On the leaderboard' : 'Your best still stands'}</b><small>${saved.improved ? `Out of ${saved.total} driver${saved.total === 1 ? '' : 's'}` : `Best ${vnd(saved.best)}`}</small></div><button class="btn" data-action="board" data-arg="${boardId}">See the board</button>`
+        : `${place}<div><b>Put your name here</b><small>Connect X to save this score</small></div><button class="btn" data-action="connect" data-arg="${esc(saved.ticket)}">${ICON.x}Save my score</button>`;
+    slot.classList.add('in');
   }
 
   levels(progress: Progress, goals: Goals) {
     const cards = LEVELS.map((l, i) => {
       const locked = i > progress.unlocked;
       return `<button class="lvl${locked ? ' locked' : ''}" data-action="level" data-arg="${i}" ${locked ? 'disabled' : ''} style="--i:${i}">
+        <span class="front">${poster(LEVEL_ART[i])}${locked ? `<span class="roller">${ICON.lock}</span>` : ''}</span>
         <span class="num">${i + 1}</span>
         <span class="lname">${l.name}</span>
-        <span class="stars">${locked ? 'Locked' : stars(progress.stars[i] ?? 0)}</span>
-        <span class="dim">Goal ${vnd(l.goal)}${progress.best[i] ? `<br/>Best ${vnd(progress.best[i])}` : ''}</span>
-        ${locked ? '' : `<span class="chip">${doneCount(goals, i)}/${CHALLENGES[i].length} challenges</span>`}
+        <span class="stars">${locked ? `Clear level ${i} to open` : stars(progress.stars[i] ?? 0)}</span>
+        <span class="dim">${progress.best[i] ? `Best ${vnd(progress.best[i])}` : `Goal ${vnd(l.goal)}`}</span>
+        ${locked ? '' : `<span class="dim">${doneCount(goals, i)} of ${CHALLENGES[i].length} challenges</span>`}
       </button>`;
     }).join('');
     const open = nightUnlocked(progress);
     const best = loadNightBest();
     const night = `<button class="lvl night${open ? '' : ' locked'}" data-action="level" data-arg="${NIGHT_INDEX}" ${open ? '' : 'disabled'} style="--i:${NIGHT_INDEX}">
+        <span class="front">${poster('night')}${open ? '' : `<span class="roller">${ICON.lock}</span>`}</span>
         <span class="num">∞</span>
         <span class="lname">${NIGHT_SHIFT.name}</span>
-        <span class="stars">${open ? 'Endless' : 'Locked'}</span>
-        <span class="dim">${open ? (best ? `Best ${vnd(best)}` : 'No goal. Beat your best.') : `Clear ${LEVELS[LEVELS.length - 1].name} to unlock`}</span>
+        <span class="stars">${open ? 'Endless' : `Clear level ${LEVELS.length} to open`}</span>
+        <span class="dim">${best ? `Best ${vnd(best)}` : 'No goal. Beat your best.'}</span>
       </button>`;
-    this.screen('levels', `<div class="kicker">Choose your shift</div><h2>Levels</h2><div class="lvls">${cards}${night}</div><div class="buttons"><button class="btn primary ghost" data-action="back">Back</button></div>`);
+    this.screen('levels', `<h2>Pick a shift</h2><div class="lvls">${cards}${night}</div><div class="buttons"><button class="btn" data-action="back">Back</button></div>`);
   }
 
   howto() {
@@ -263,7 +345,7 @@ export class Hud {
     const touchFirst = isTouch();
     this.screen(
       'howto',
-      `<div class="kicker">How to play</div><h2>Rules of the road</h2>
+      `<h2>Rules of the road</h2>
       <ol class="rules">
         <li>Follow the <b class="o">orange arrow</b> to the waving customer and stop inside the orange ring.</li>
         <li>The arrow turns <b class="g">green</b>. Follow it to the green beacon and stop inside the ring.</li>
@@ -272,13 +354,13 @@ export class Hud {
         <li>Earn the goal before the shift ends to clear the level. Double it for 3 stars.</li>
       </ol>
       <p class="money">Money is in Vietnamese dong (VND). 1,000 VND is roughly 3 Indian rupees, so a 50,000 VND ride is about 165 rupees.</p>
-      <div class="kicker">Controls</div>
+      <h3>Controls</h3>
       ${gooeyNav('ctl', ['Keyboard', 'Touch'], touchFirst ? 1 : 0)}
       <div class="controls">
         <div class="cpanel" data-panel="0" ${touchFirst ? 'hidden' : ''}>${rows(KEYBOARD)}</div>
         <div class="cpanel" data-panel="1" ${touchFirst ? '' : 'hidden'}>${rows(TOUCH)}</div>
       </div>
-      <div class="kicker">Your regulars</div>
+      <h3>Your regulars</h3>
       <ul class="people">${people}</ul>
       <div class="buttons"><button class="btn primary" data-action="back">Got it</button></div>`,
     );
@@ -307,7 +389,7 @@ export class Hud {
     }).join('');
     this.screen(
       'contacts',
-      `<div class="kicker">Your regulars</div><h2>Contacts</h2>
+      `<h2>Contacts</h2>
       <p>Every ride with a regular tells the next part of their story. Friends sometimes call you for a ride and tip extra.</p>
       <ul class="contact-list">${people}</ul>
       <div class="buttons"><button class="btn primary" data-action="back">Back</button></div>`,
@@ -331,21 +413,23 @@ export class Hud {
     }).join('');
     this.screen(
       'garage',
-      `<div class="kicker">Spend your savings</div><h2>Garage</h2>
+      `<h2>Garage</h2>
       <div class="facts"><div><small>Savings</small><b>${vnd(g.savings)}</b></div></div>
       <div class="gitems">${ups}</div>
-      <div class="kicker">Paint</div>
+      <h3>Paint</h3>
       <div class="swatches">${paints}</div>
-      <div class="buttons"><button class="btn primary ghost" data-action="back">Back</button></div>`,
+      <div class="buttons"><button class="btn" data-action="back">Back</button></div>`,
     );
   }
 
   credits() {
     this.screen(
       'credits',
-      `<div class="kicker">Credits</div><h2>Thanks</h2>
+      `<h2>Credits</h2>
       <ul class="credits">
-        <li><b>Game, code, 3D models and portraits</b><br/>Kartik Labhshetwar. Models built in Blender by script.<br/><a href="https://x.com/code_kartik" target="_blank" rel="noopener">X @code_kartik</a> · <a href="https://github.com/KartikLabhshetwar" target="_blank" rel="noopener">GitHub @KartikLabhshetwar</a></li>
+        <li><b>Game, code and 3D models</b><br/>Kartik Labhshetwar. Models built in Blender by script.<br/><a href="https://x.com/code_kartik" target="_blank" rel="noopener">X @code_kartik</a> · <a href="https://github.com/KartikLabhshetwar" target="_blank" rel="noopener">GitHub @KartikLabhshetwar</a></li>
+        <li><b>Painted art</b><br/>Cover, cast, shopfronts and level posters made for this game with Google Gemini.</li>
+        <li><b>Lettering</b><br/>Bungee by David Jonathan Ross and Be Vietnam Pro by the Be Vietnam Pro authors, SIL Open Font License.</li>
         <li><b>UI components</b><br/>Animated counter, toast icons and gooey switch ported from <a href="https://rareui.com" target="_blank" rel="noopener">Rare UI</a> by Swami Malode.</li>
         <li><b>Engine</b><br/><a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> WebGPU renderer.</li>
         <li><b>Music and sound</b><br/>Every source and license is listed in <a href="https://github.com/KartikLabhshetwar/honk-saigon/blob/main/CREDITS.md" target="_blank" rel="noopener">CREDITS.md</a>.</li>
@@ -358,14 +442,13 @@ export class Hud {
     const l = LEVELS[index];
     this.screen(
       'intro',
-      `<div class="kicker">Level ${index + 1} of ${LEVELS.length}</div>
-      <h2>${l.name}</h2>
+      `${poster(LEVEL_ART[index])}<span class="num">${index + 1}</span>
+      <div class="brief"><h2>${l.name}</h2>
       <p>${l.blurb}</p>
       <div class="facts"><div><small>Goal</small><b>${vnd(l.goal)}</b></div><div><small>Shift</small><b>${clockText(l.time)}</b></div><div><small>Best</small><b>${best ? vnd(best) : '--'}</b></div></div>
       <p class="tip">Tip: ${l.tip}</p>
-      <div class="kicker">Challenges ${doneCount(goals, index)}/${CHALLENGES[index].length}</div>
       ${challengeList(index, goals)}
-      <div class="buttons"><button class="btn primary" data-action="ride">Ride!</button><button class="btn ghost" data-action="levels">Levels</button></div>`,
+      <div class="buttons"><button class="btn primary" data-action="ride">Ride!</button><button class="btn ghost" data-action="levels">All levels</button></div></div>`,
     );
   }
 
@@ -373,12 +456,12 @@ export class Hud {
     const l = NIGHT_SHIFT;
     this.screen(
       'intro',
-      `<div class="kicker">Endless mode</div>
-      <h2>${l.name}</h2>
+      `${poster('night')}<span class="num">∞</span>
+      <div class="brief"><h2>${l.name}</h2>
       <p>${l.blurb}</p>
       <div class="facts"><div><small>Goal</small><b>None</b></div><div><small>Start</small><b>${clockText(l.time)}</b></div><div><small>Best</small><b>${best ? vnd(best) : '--'}</b></div></div>
       <p class="tip">Tip: ${l.tip}</p>
-      <div class="buttons"><button class="btn primary" data-action="ride">Ride!</button><button class="btn ghost" data-action="levels">Levels</button></div>`,
+      <div class="buttons"><button class="btn primary" data-action="ride">Ride!</button><button class="btn ghost" data-action="levels">All levels</button></div></div>`,
     );
   }
 
@@ -386,12 +469,12 @@ export class Hud {
     const played = d.last === day;
     this.screen(
       'intro',
-      `<div class="kicker">Daily Shift · same city for every rider today</div>
-      <h2>${l.name}</h2>
-      <p>${l.blurb}</p>
+      `${poster('daily')}<span class="num">${day}</span>
+      <div class="brief"><h2>${l.name}</h2>
+      <p>${l.blurb} Every rider gets the same city today.</p>
       <div class="facts"><div><small>Goal</small><b>${vnd(l.goal)}</b></div><div><small>Shift</small><b>${clockText(l.time)}</b></div><div><small>${played ? 'Today' : 'Best'}</small><b>${played ? vnd(d.score) : d.best ? vnd(d.best) : '--'}</b></div></div>
       <p class="tip">${played ? 'You already rode today. This run is practice and will not change your score.' : 'Your first run today counts. Retries are practice.'} Streak: ${liveStreak(d, day)} 🔥</p>
-      <div class="buttons"><button class="btn primary" data-action="ride">${played ? 'Practice' : 'Ride!'}</button><button class="btn ghost" data-action="menu">Menu</button></div>`,
+      <div class="buttons"><button class="btn primary" data-action="ride">${played ? 'Practice' : 'Ride!'}</button><button class="btn ghost" data-action="menu">Menu</button></div></div>`,
     );
   }
 
@@ -399,11 +482,11 @@ export class Hud {
     const earned = starsFor(cash, l.goal);
     this.screen(
       `result ${earned > 0 ? 'win' : 'lose'}`,
-      `<div class="kicker">${l.name}${practice ? ' · practice' : ''}</div>
-      <h2>${practice ? 'Practice over' : earned > 0 ? 'Daily cleared!' : 'Daily done'}</h2>
+      `<h2>${practice ? 'Practice over' : earned > 0 ? 'Daily cleared!' : 'Daily done'}</h2>
       <div class="bigstars">${[0, 1, 2].map((i) => `<span class="${i < earned ? 'on' : ''}" style="--d:${0.5 + i * 0.25}s">★<i></i></span>`).join('')}</div>
       <div class="total" data-k="total"></div>
       <p>${rides} ride${rides === 1 ? '' : 's'} done. ${practice ? `Today's score: ${vnd(d.score)}.` : `Best daily: ${vnd(d.best)}.`} Streak: ${liveStreak(d, day)} 🔥</p>
+      <div class="rank" role="status"></div>
       <div class="buttons">
         <button class="btn primary" data-action="share">Share</button>
         <button class="btn" data-action="retry">Practice again</button>
@@ -417,10 +500,10 @@ export class Hud {
     setTimeout(() => total.set(cash), 250);
   }
 
-  shareToast(text: string) {
+  shareToast(text: string, kind: ToastKind = 'success') {
     const t = this.el.card.querySelector<HTMLElement>('.share-toast');
     if (!t) return;
-    t.innerHTML = `${toastIcon('success')}<span></span>`;
+    t.innerHTML = `${toastIcon(kind)}<span></span>`;
     t.lastElementChild!.textContent = text;
     t.classList.add('on');
   }
@@ -453,12 +536,12 @@ export class Hud {
       : '';
     this.screen(
       `result ${win ? 'win' : 'lose'}`,
-      `<div class="kicker">Level ${index + 1}: ${l.name}</div>
-      <h2>${title}</h2>
+      `<h2>${title}</h2>
       <div class="bigstars">${[0, 1, 2].map((i) => `<span class="${i < earned ? 'on' : ''}" style="--d:${0.5 + i * 0.25}s">★<i></i></span>`).join('')}</div>
       <div class="total" data-k="total"></div>
       ${almost}
       <p>${line}</p>
+      <div class="rank" role="status"></div>
       ${challengeList(index, run.goals, run)}
       <p class="banked">+${vnd(banked)} banked, savings ${vnd(savings)}</p>
       <div class="buttons">
@@ -478,10 +561,10 @@ export class Hud {
   nightResult(cash: number, rides: number, best: number, record: boolean) {
     this.screen(
       `result ${record ? 'win' : 'lose'}`,
-      `<div class="kicker">${NIGHT_SHIFT.name}</div>
-      <h2>${record ? 'New best!' : 'Clock out'}</h2>
+      `<h2>${record ? 'New best!' : 'Clock out'}</h2>
       <div class="total" data-k="total"></div>
       <p>${rides} ride${rides === 1 ? '' : 's'} done. Best: ${vnd(best)}</p>
+      <div class="rank" role="status"></div>
       <div class="buttons">
         <button class="btn primary" data-action="retry">Ride again</button>
         <button class="btn" data-action="levels">Levels</button>
@@ -562,7 +645,12 @@ export class Hud {
     pin.classList.toggle('edge', !m.onScreen);
     pin.classList.toggle('drop', riding);
     pin.classList.toggle('call', !riding && caller !== '');
-    pin.style.transform = `translate(${m.x.toFixed(1)}px, ${m.y.toFixed(1)}px)`;
+    const { innerWidth: w, innerHeight: h } = window;
+    const touch = document.body.classList.contains('touch');
+    const overPanel = !m.onScreen && !touch && (m.x < 420 || m.x > w - 270);
+    const x = touch && w > h ? Math.max(m.x, 270) : m.x;
+    const y = overPanel ? Math.min(m.y, Math.max(160, h - 320)) : m.y;
+    pin.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     this.el.navarrow.style.transform = `rotate(${m.angle.toFixed(3)}rad)`;
     const label = riding ? 'Drop off' : caller ? `${caller} called` : 'Pick up';
     if (this.el.navlabel.textContent !== label) {
@@ -600,7 +688,7 @@ export class Hud {
     const key = `${s.persona.id}:${s.riding}:${s.portrait}:${s.stage}`;
     if (key !== this.lastPersona) {
       this.lastPersona = key;
-      const id = s.portrait.split('/').pop()!.replace(/(_\w+)?\.png$/, '');
+      const id = s.portrait.split('/').pop()!.replace(/(_\w+)?\.webp$/, '');
       this.el.face.innerHTML = portrait(id, initialsOf(s.persona.name), s.persona.look.shirt, s.portrait);
       this.el.face.dataset.mood = s.mood;
       this.set('who', s.riding ? s.persona.name : `Next: ${s.persona.name}`);
@@ -619,10 +707,10 @@ export class Hud {
     const k = (cv.width - pad * 2) / span;
     const sx = (x: number) => pad + (x - ORIGIN) * k;
     g.clearRect(0, 0, cv.width, cv.height);
-    g.fillStyle = 'rgba(22, 16, 13, 0.78)';
+    g.fillStyle = '#dcae6c';
     g.fillRect(0, 0, cv.width, cv.height);
-    g.strokeStyle = 'rgba(255, 236, 205, 0.3)';
-    g.lineWidth = 3;
+    g.strokeStyle = '#fff1d6';
+    g.lineWidth = 4.5;
     g.beginPath();
     for (let i = 0; i <= GRID; i++) {
       const v = sx(ORIGIN + i * CELL);
@@ -632,7 +720,7 @@ export class Hud {
       g.lineTo(cv.width - pad, v);
     }
     g.stroke();
-    g.strokeStyle = riding ? 'rgba(53, 224, 160, 0.55)' : 'rgba(255, 176, 32, 0.55)';
+    g.strokeStyle = riding ? '#1f8f74' : '#c8202f';
     g.lineWidth = 2;
     g.setLineDash([4, 4]);
     g.beginPath();
@@ -640,20 +728,23 @@ export class Hud {
     g.lineTo(sx(tx), sx(tz));
     g.stroke();
     g.setLineDash([]);
-    g.fillStyle = riding ? '#35e0a0' : '#ffb020';
+    g.fillStyle = riding ? '#1f8f74' : '#c8202f';
+    g.strokeStyle = '#2a1430';
     g.beginPath();
     g.arc(sx(tx), sx(tz), 6, 0, Math.PI * 2);
     g.fill();
+    g.stroke();
     g.save();
     g.translate(sx(px), sx(pz));
     g.rotate(-yaw);
-    g.fillStyle = '#fff6e4';
+    g.fillStyle = '#1c4fa1';
     g.beginPath();
-    g.moveTo(0, 8);
-    g.lineTo(5, -5);
-    g.lineTo(-5, -5);
+    g.moveTo(0, 9);
+    g.lineTo(6, -6);
+    g.lineTo(-6, -6);
     g.closePath();
     g.fill();
+    g.stroke();
     g.restore();
   }
 }

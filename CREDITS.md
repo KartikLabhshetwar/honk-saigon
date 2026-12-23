@@ -40,4 +40,10 @@ The rolling money counter (`src/ui/counter.ts`), the toast status icons (`src/ui
 ## Engine and tools
 
 - [three.js](https://threejs.org) (MIT) for rendering.
-- Characters, bikes and portraits are built by our own script in [Blender](https://www.blender.org).
+- Characters and bikes are built by our own script in [Blender](https://www.blender.org).
+- The cover, portraits, faces, shopfronts and level posters are original designs for this game, generated with Google Gemini from the prompts in `tools/art/generate.py`.
+
+## Fonts
+
+- [Bungee](https://fonts.google.com/specimen/Bungee) by David Jonathan Ross, SIL Open Font License 1.1 (`public/fonts/OFL-Bungee.txt`).
+- [Be Vietnam Pro](https://fonts.google.com/specimen/Be+Vietnam+Pro) by Lâm Bảo, Tony Le and ViệtAnh Nguyễn, SIL Open Font License 1.1 (`public/fonts/OFL-BeVietnamPro.txt`).

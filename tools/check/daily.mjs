@@ -12,7 +12,9 @@ try {
     const root = new THREE.Group();
     const arm = new THREE.Group();
     arm.name = 'ArmR';
-    root.add(arm, ...MOODS.map((m) => Object.assign(new THREE.Group(), { name: `Face_${m}` })));
+    const head = new THREE.Group();
+    head.name = 'Head';
+    root.add(arm, head, ...MOODS.map((m) => Object.assign(new THREE.Group(), { name: `Face_${m}` })));
     return root;
   };
   const assets = { standing: Object.fromEntries(PERSONAS.map((p) => [p.id, figure()])) };

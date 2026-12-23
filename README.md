@@ -4,7 +4,7 @@
 
 A browser arcade game about driving a motorbike taxi (called a "xe om" in Vietnam) through rush-hour Saigon. Pick up customers waving from the sidewalk, weave through swarms of scooters and cyclos, and drop them off before their patience runs out. Clear five shifts across a day and night in the city, earning as much Vietnamese dong (VND) as you can. Money is shown as "12,000 VND"; 1,000 VND is roughly 3 Indian rupees.
 
-The city is procedural. Characters and bikes are modelled in Blender by a script in `tools/blender/` and exported as glTF; portraits are rendered by the same script. All sound and music come from the Web Audio API.
+The city is procedural. Characters and bikes are modelled in Blender by a script in `tools/blender/` and exported as glTF. The cover, character portraits, faces, shopfronts and level posters are painted art made with Gemini and packed by `tools/art/build.py`. All sound and music come from the Web Audio API.
 
 ## Controls
 
@@ -36,6 +36,7 @@ The game plays in landscape or portrait on phones. Touch controls with icons and
 - Each level has three challenges. The result screen shows how close you were to the next star, and during play the HUD shows your pace against your best run.
 - Night Shift: an endless mode unlocked by clearing Festival Eve. Traffic and impatience keep rising; beat your best.
 - Daily Shift: one seeded shift per day, the same for every player. Your first run counts, retries are practice, and a Share button copies your result and streak.
+- Leaderboard: one board for each level, the Night Shift and each Daily Shift. Anyone can read it. Connect an X account to save scores, either from the menu or from the finish screen after a shift.
 - Garage: every shift's earnings go into savings. Spend them on a louder horn, rain tires, a comfy seat, a tuned engine and paint colours.
 
 ## Music and sound
@@ -55,7 +56,34 @@ npm run build
 ```
 
 `npm run build` type-checks with `tsc` and writes a static bundle to `dist/`. `npm run check` runs a headless traffic self-check: it boxes the bike in with riders and asserts it can drive out.
-`npm test` checks the Worker's content negotiation and 404s, the no-JavaScript homepage text, the JSON-LD and the agent files (`llms.txt`, `robots.txt`, `sitemap.xml`).
+`npm test` checks the leaderboard API and X sign-in against an in-memory database, the Worker's content negotiation and 404s, the no-JavaScript homepage text, the JSON-LD and the agent files (`llms.txt`, `robots.txt`, `sitemap.xml`).
+
+### Art
+
+- `npm run assets` rebuilds every model in `public/models` with Blender.
+- `python3 tools/art/generate.py <name>` asks Gemini for a new raw image through the Composio CLI and saves it in `tools/art/raw` (not committed). Each image costs a few cents. The script skips images that exist.
+- `python3 tools/art/build.py` cuts out, crops and packs the raw images into `public/art` and `public/portraits`.
+
+### Leaderboard
+
+The Worker answers `/api/*` and `/auth/*` (`worker/api.js`) and stores players and scores in a Cloudflare D1 database (`worker/migrations`). To run it locally, build once, then use two terminals:
+
+```bash
+npx wrangler d1 migrations apply DB --local
+npx wrangler dev
+npm run dev
+```
+
+Vite sends `/api` and `/auth` to `wrangler dev` on port 8787. Without it, the game still plays and hides the online parts.
+
+Sign-in needs three secrets. The game hides the leaderboard and sign-in until all three are set. Put them in `.dev.vars` for local work (not committed), and add `ORIGIN=http://localhost:5173` there so X returns to the dev server:
+
+- `X_CLIENT_ID` and `X_CLIENT_SECRET`: from an app in the X developer portal with OAuth 2.0 turned on, type "Web App", and the callback URLs `https://honksaigon.fun/auth/x/callback` and `http://localhost:5173/auth/x/callback`.
+- `SESSION_SECRET`: any long random string, for example from `openssl rand -hex 32`. Changing it signs everyone out.
+
+The game asks X only for `tweet.read` and `users.read`, reads the player's name, handle and picture once, and does not keep the X access token. A player can delete their account and scores from the account screen.
+
+The server signs the start of every shift, checks that enough time has passed, caps the score for that time and accepts each shift once. This stops casual cheating. It does not stop someone who edits the game and waits out the clock.
 
 ### Blog
 
@@ -65,18 +93,23 @@ The logo mark is `public/favicon.svg`. `tools/brand/build.sh` renders the share 
 
 ## Deploy to Cloudflare
 
-The game is a static site, so it runs on Cloudflare Workers static assets:
+The game runs on Cloudflare Workers static assets, with a D1 database for the leaderboard. Set the secrets once, then deploy:
 
 ```bash
+npx wrangler secret put SESSION_SECRET
+npx wrangler secret put X_CLIENT_ID
+npx wrangler secret put X_CLIENT_SECRET
 npm run deploy
 ```
 
+The first deploy creates the D1 database and writes its ID into `wrangler.jsonc`: commit that change. Every deploy applies new database migrations.
+
 That builds and deploys two Workers with Wrangler (you will be asked to log in to Cloudflare the first time):
 
-- `honk-saigon` (`wrangler.jsonc`) serves `dist/` on the `honksaigon.fun` custom domain and on workers.dev. Its Worker (`worker/index.js`) runs first on `/`: a request with `Accept: text/markdown` gets `public/index.md` as `text/markdown`, everything else gets the game. Unknown paths return a real 404, in Markdown for agents that ask for it.
+- `honk-saigon` (`wrangler.jsonc`) serves `dist/` on the `honksaigon.fun` custom domain and on workers.dev. Its Worker (`worker/index.js`) runs first on `/`, `/api/*` and `/auth/*`. On the homepage, a request with `Accept: text/markdown` gets `public/index.md` as `text/markdown`, everything else gets the game. Unknown paths return a real 404, in Markdown for agents that ask for it.
 - `honk-saigon-www` (`redirect/wrangler.jsonc`) runs on `www.honksaigon.fun` and sends every request to the same path on `https://honksaigon.fun` with a 301.
 
-Cloudflare Pages also works: build command `npm run build`, output directory `dist`.
+Any static host also works for the game without the leaderboard: build command `npm run build`, output directory `dist`.
 
 ## Tech
 

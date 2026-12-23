@@ -1,7 +1,9 @@
 import * as THREE from 'three/webgpu';
+import { toon } from './look';
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
 const up = new THREE.Vector3(0, 1, 0);
+const CHUNK = 120;
 
 export class Boxes {
   private mats: THREE.Matrix4[] = [];
@@ -29,17 +31,32 @@ export class Boxes {
     this.cols.push(new THREE.Color(color));
   }
 
-  build(scene: THREE.Scene, shadow = false, material: THREE.Material = new THREE.MeshStandardMaterial({ roughness: 0.85 }), geometry: THREE.BufferGeometry = unitBox) {
-    const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, this.mats.length));
+  /** Adds the boxes as instanced meshes, one per map chunk so off-screen streets are skipped. */
+  build(scene: THREE.Scene, shadow = false, material: THREE.Material = toon(), geometry: THREE.BufferGeometry = unitBox, extras: Record<string, { data: number[]; size: number }> = {}) {
+    const chunks = new Map<string, number[]>();
     this.mats.forEach((m, i) => {
-      mesh.setMatrixAt(i, m);
-      mesh.setColorAt(i, this.cols[i]);
+      const key = `${Math.floor(m.elements[12] / CHUNK)},${Math.floor(m.elements[14] / CHUNK)}`;
+      if (!chunks.has(key)) chunks.set(key, []);
+      chunks.get(key)!.push(i);
     });
-    mesh.count = this.mats.length;
-    mesh.castShadow = shadow;
-    mesh.receiveShadow = true;
-    scene.add(mesh);
-    return mesh;
+    const group = new THREE.Group();
+    for (const ids of chunks.values()) {
+      const shape = Object.keys(extras).length ? geometry.clone() : geometry;
+      for (const [name, { data, size }] of Object.entries(extras)) {
+        shape.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(ids.flatMap((i) => data.slice(i * size, (i + 1) * size))), size));
+      }
+      const mesh = new THREE.InstancedMesh(shape, material, ids.length);
+      ids.forEach((i, k) => {
+        mesh.setMatrixAt(k, this.mats[i]);
+        mesh.setColorAt(k, this.cols[i]);
+      });
+      mesh.castShadow = shadow;
+      mesh.receiveShadow = true;
+      mesh.computeBoundingSphere();
+      group.add(mesh);
+    }
+    scene.add(group);
+    return group;
   }
 }
 
@@ -74,7 +91,7 @@ export function model(parts: Part[]) {
   const e = new THREE.Euler();
   const c = new THREE.Color();
   for (const p of parts) {
-    const g = p.g.toNonIndexed();
+    const g = p.g.index ? p.g.toNonIndexed() : p.g;
     g.applyMatrix4(m.makeRotationFromEuler(e.set(p.rx ?? 0, p.ry ?? 0, p.rz ?? 0)).setPosition(p.x, p.y, p.z));
     c.set(p.c);
     pos.push(...g.attributes.position.array);
@@ -88,4 +105,4 @@ export function model(parts: Part[]) {
   return out;
 }
 
-export const vertexMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
+export const vertexMat = () => toon({ vertexColors: true, moving: true });

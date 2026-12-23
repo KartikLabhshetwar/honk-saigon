@@ -3,6 +3,7 @@ import { randomSpot, type Spot } from './city';
 import type { Bike } from './bike';
 import type { Assets } from './assets';
 import { Figure, turn } from './anim';
+import { glow } from './look';
 import { Regulars } from './regulars';
 import { DRIVER, PERSONAS, type Mood, type Persona, type PersonaId } from './personas';
 import { CARGO, MODIFIER_TAG, RUSH_TIME, STOP_TIME, modifyTip, rollModifier, type Modifier } from './modifiers';
@@ -112,12 +113,11 @@ export class Fares {
     this.customer.add(this.figure.group);
     this.showCustomer(this.persona.id);
 
-    const glow = (color: number, opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false });
-    this.marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.55), new THREE.MeshBasicMaterial({ color: PICK_COLOR, fog: false }));
+    this.marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.55), new THREE.MeshBasicNodeMaterial({ color: PICK_COLOR, fog: false }));
     this.marker.position.y = 3;
     this.customer.add(this.marker);
     this.ring = new THREE.Mesh(new THREE.RingGeometry(4.2, 5, 40).rotateX(-Math.PI / 2), glow(0xffb020, 0.75));
-    this.beacon = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 40, 32, 1, true).translate(0, 20, 0), glow(0x35e0a0, 0.22));
+    this.beacon = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 40, 32, 1, true).translate(0, 20, 0), glow(0x35e0a0, 0.22, { side: THREE.DoubleSide }));
     this.ring.position.y = 0.05;
     scene.add(this.customer, this.leaver.group, this.ring, this.beacon);
   }
@@ -148,7 +148,7 @@ export class Fares {
   /** Portrait URL for whoever is talking (or the current customer), matching their mood. */
   get portrait() {
     const who = this.speechTime > 0 ? this.speaker : this.persona;
-    return `${import.meta.env.BASE_URL}portraits/${who.id}${this.mood === 'neutral' ? '' : `_${this.mood}`}.png`;
+    return `${import.meta.env.BASE_URL}portraits/${who.id}${this.mood === 'neutral' ? '' : `_${this.mood}`}.webp`;
   }
 
   /** Starts a shift; a seeded rand makes every pickup, customer and destination repeatable. */

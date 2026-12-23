@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { CELL, GRID, nodePos } from './city';
 import { bx, cone, cyl, model, sph, vertexMat } from './mesh';
+import { glow } from './look';
 import { vnd } from './fares';
 import type { Bike } from './bike';
 import type { Fares } from './fares';
@@ -112,7 +113,7 @@ export class StreetEvents {
   private loc = new THREE.Vector2();
 
   constructor(scene: THREE.Scene) {
-    const water = new THREE.MeshStandardMaterial({ color: 0x3d6f8f, transparent: true, opacity: 0.72, roughness: 0.05, metalness: 0.2 });
+    const water = glow(0x4f8fa6, 0.72);
     this.flood = new THREE.Mesh(new THREE.BoxGeometry(FLOOD_WIDTH, 0.26, FLOOD_LEN).translate(0, 0.13, 0), water);
     const mat = vertexMat();
     this.lions = [lionModel(0xd8312b, 0xf2c230), lionModel(0xf2c230, 0xd8312b)].map((g, k) => {
@@ -126,7 +127,7 @@ export class StreetEvents {
     this.lion.add(...this.lions, crew);
     const post = new THREE.Mesh(checkpointModel(), mat);
     this.lamps = [0xff2a3a, 0x2a6aff].map((c, k) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.3, 0.35), new THREE.MeshBasicMaterial({ color: c, fog: false }));
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.3, 0.35), new THREE.MeshBasicNodeMaterial({ color: c, fog: false }));
       m.position.set(-7.9 + (k ? 0.2 : -0.2), 2.75, 4.6);
       return m;
     });

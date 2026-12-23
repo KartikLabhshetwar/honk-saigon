@@ -215,6 +215,13 @@ export class Sfx {
     this.play('coins', 0.5, 1.15);
   }
 
+  /** Rattle of a steel shop shutter. */
+  shutter() {
+    const buf = this.buffers.get(SFX.crashMetal2);
+    if (!this.ctx || !this.bus || !buf) return;
+    for (let i = 0; i < 9; i++) this.grain(buf, i * 0.034, 0.01, 0.07, 1.7 + (i % 3) * 0.16, 0.16);
+  }
+
   uiClick() {
     this.play('click', 0.6);
   }

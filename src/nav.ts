@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import type { Bike } from './bike';
+import { glow, ownInk } from './look';
 
 const PICKUP = 0xffb020;
 const DROP = 0x35e0a0;
@@ -28,8 +29,8 @@ function chevron(offset: number) {
 export class NavArrow {
   group = new THREE.Group();
   private pivot = new THREE.Group();
-  private fill: THREE.MeshBasicMaterial;
-  private side: THREE.MeshBasicMaterial;
+  private fill: THREE.MeshBasicNodeMaterial;
+  private side: THREE.MeshBasicNodeMaterial;
   private yaw = 0;
   private t = 0;
   private proj = new THREE.Vector3();
@@ -39,7 +40,7 @@ export class NavArrow {
     const shapes = [chevron(0.32), chevron(-0.42)];
     const geo = new THREE.ExtrudeGeometry(shapes, { depth: 0.22, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, 0.11, 0);
     const edge = new THREE.ExtrudeGeometry(shapes, { depth: 0.16, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.1, bevelSegments: 1 }).rotateX(Math.PI / 2).translate(0, 0.02, 0);
-    const mat = (color: number, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false, fog: false });
+    const mat = (color: number, opacity = 1) => ownInk(glow(color, opacity, { depthTest: false }));
     this.fill = mat(PICKUP);
     this.side = mat(PICKUP);
     const back = new THREE.Mesh(edge, mat(0x1a0e08, 0.5));
@@ -59,7 +60,7 @@ export class NavArrow {
     this.group.visible = false;
   }
 
-  update(dt: number, bike: Bike, target: THREE.Vector3, riding: boolean) {
+  update(dt: number, bike: Bike, target: THREE.Vector3, riding: boolean, shown = true) {
     this.t += dt;
     const dx = target.x - bike.pos.x;
     const dz = target.z - bike.pos.z;
@@ -77,7 +78,7 @@ export class NavArrow {
     this.fill.color.setHex(riding ? DROP : PICKUP);
     this.side.color.copy(this.col.setHex(riding ? DROP : PICKUP).multiplyScalar(0.55));
     this.fill.opacity = this.side.opacity = dist < 7 ? Math.max(0, (dist - 3) / 4) : 1;
-    this.group.visible = this.fill.opacity > 0.02;
+    this.group.visible = shown && this.fill.opacity > 0.02;
   }
 
   mark(target: THREE.Vector3, camera: THREE.Camera, w: number, h: number, inset: { top: number; bottom: number; side: number }): NavMark {

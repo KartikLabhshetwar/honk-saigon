@@ -1,6 +1,6 @@
 # Honk Saigon: a motorbike taxi game
 
-Honk Saigon is a free 3D browser game about driving a motorbike taxi, called a "xe om" in Vietnam, through rush-hour Saigon. Pick up customers waving from the sidewalk, weave through swarms of scooters and cyclos, and drop them off before their patience runs out. Clear five shifts across a day and night in the city and earn as much Vietnamese dong (VND) as you can. Each shift lasts under three minutes. There is nothing to download and no account to make: the game runs in any modern browser with WebGPU or WebGL 2, on desktop or phone.
+Honk Saigon is a free 3D browser game about driving a motorbike taxi, called a "xe om" in Vietnam, through rush-hour Saigon. Pick up customers waving from the sidewalk, weave through swarms of scooters and cyclos, and drop them off before their patience runs out. Clear five shifts across a day and night in the city and earn as much Vietnamese dong (VND) as you can. Each shift lasts under three minutes. There is nothing to download and no account needed: the game runs in any modern browser with WebGPU or WebGL 2, on desktop or phone.
 
 Play it at <https://honksaigon.fun/>.
 

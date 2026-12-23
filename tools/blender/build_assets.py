@@ -1,4 +1,4 @@
-"""Builds the Honk Saigon low-poly GLB models and persona portraits."""
+"""Builds the Honk Saigon low-poly GLB models."""
 
 import math
 import os
@@ -10,7 +10,6 @@ from mathutils import Matrix, Vector
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 MODELS = os.path.join(ROOT, "public", "models")
-PORTRAITS = os.path.join(ROOT, "public", "portraits")
 TO_BLENDER = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 POLE_TO_Y = Matrix.Rotation(-math.pi / 2, 4, "X")
 UP = Vector((0, 1, 0))
@@ -27,16 +26,16 @@ LAMP = 0xfff2c0
 RED_LAMP = 0xd02a2a
 
 STYLE = {
-    "aunty": dict(hair="bob", sleeves="long", female=True, blush=True, extras=["bag"], shoes=0x6b4a3a, smile=1.0, brow=0.1),
-    "student": dict(hair="spiky", sleeves="short", extras=["backpack"], pack=0xd8433b, shoes=0xf2f2f2, smile=0.9),
-    "business": dict(hair="short", sleeves="long", extras=["tie", "briefcase"], shoes=0x1a1a1a, smile=0.55, brow=-0.18),
-    "grandma": dict(hair="bun", sleeves="long", female=True, blush=True, lean=0.1, shoes=0x5a4636, smile=1.0, brow=0.22),
-    "tourist": dict(hair="ponytail", sleeves="short", legs="shorts", female=True, blush=True, extras=["backpack", "camera"], pack=0x2a9d58, shoes=0x8a5a3a, smile=1.3),
-    "chef": dict(hair="short", sleeves="long", extras=["scarf", "pot"], toque=True, mustache=True, shoes=0x1a1a1a, smile=1.1),
+    "aunty": dict(face="aunty", hair="bob", sleeves="short", female=True, extras=["flowers", "collar", "basket"], shoes=0xb07a38, footwear="sandal", rolled=True, belly=1.28, depth=0.84, wide=1.07, jaw=0.12, limb=1.1, scale=0.93, earring=True),
+    "student": dict(face="student", hair="spiky", sleeves="short", extras=["collar", "buttons", "backpack"], pack=0xa8283a, scrolls=True, shoes=0x2f7fc0, sole=0xfff1d6, footwear="sneaker", rolled=True, belly=0.86, shoulder=0.9, wide=0.95, jaw=0.27, limb=0.84),
+    "business": dict(face="business", hair="swept", sleeves="rolled", extras=["collar", "tie", "belt", "briefcase"], shoes=0x6b3a22, belly=0.94, shoulder=1.12, wide=0.98, jaw=0.14, limb=1.05, watch=True, scale=1.05),
+    "grandma": dict(face="grandma", hair="bun", sleeves="long", female=True, extras=["collar", "buttons", "oranges"], lean=0.1, shoes=0x5a3a30, belly=1.16, depth=0.82, wide=1.04, jaw=0.16, scale=0.88, earring=True),
+    "tourist": dict(face="tourist", hair="braid", sleeves="short", legs="shorts", female=True, extras=["backpack", "camera", "belt"], pack=0x2f8f72, mat=True, shoes=0xf4efe2, sole=0xe2574c, footwear="sneaker", belly=0.95, jaw=0.2),
+    "chef": dict(face="chef", hair="short", sleeves="rolled", extras=["neckerchief", "apron", "pot"], shoes=0x2a2430, belly=1.5, shoulder=1.1, depth=0.98, wide=1.1, jaw=0.08, limb=1.2),
 }
 
-DRIVER = dict(skin=0xc98f62, shirt=0x2f7d4f, pants=0x4a4536, hair=0x1d1a18, hat="helmet", hatColor=0xf2c230, glasses=False)
-DRIVER_STYLE = dict(hair="short", sleeves="long", mustache=True, visor=True, shoes=0x6b4a3a, smile=1.1)
+DRIVER = dict(skin=0xC6865A, shirt=0x3C8F70, pants=0x3D3746, hair=0x1C1826, hat="helmet", hatColor=0xF2A81E, glasses=False)
+DRIVER_STYLE = dict(face="tuan", hair="fringe", sleeves="rolled", extras=["tee"], shoes=0xE9DFC8, sole=0xB98F5A, footwear="sneaker", rolled=True, shoulder=1.04, belly=0.94, jaw=0.18)
 
 PEDESTRIANS = [
     (dict(skin=0xc68a5e, shirt=0xffffff, pants=0x3a3a46, hair=0x1d1a18, hat="conical", hatColor=0xe9d8a1, glasses=False), dict(hair="bob", sleeves="long", female=True, blush=True, shoes=0x5a4636)),
@@ -125,7 +124,7 @@ class Mesh:
         verts = bmesh.ops.create_cube(self.bm, size=1, matrix=m)["verts"]
         if bevel:
             edges = list({e for v in verts for e in v.link_edges})
-            bmesh.ops.bevel(self.bm, geom=edges, offset=bevel, segments=2, profile=0.5, affect="EDGES", clamp_overlap=True)
+            bmesh.ops.bevel(self.bm, geom=edges, offset=bevel, segments=2 if self.detail > 0.4 else 1, profile=0.5, affect="EDGES", clamp_overlap=True)
         self.claim(color, False)
 
     def n(self, count, low=3):
@@ -197,20 +196,20 @@ class Mesh:
         bmesh.ops.recalc_face_normals(self.bm, faces=faces)
         self.claim(color, smooth)
 
-    def cap(self, color, r, pos, keep, s=(1, 1, 1), seg=16, ring=12, thick=0.012):
-        seg, ring = self.n(seg, 6), self.n(ring, 5)
-        m = Matrix.Translation(pos) @ Matrix.Diagonal((r * s[0], r * s[1], r * s[2], 1)) @ POLE_TO_Y
-        verts = bmesh.ops.create_uvsphere(self.bm, u_segments=seg, v_segments=ring, radius=1, matrix=m)["verts"]
-        center = Vector(pos)
-        kill = []
-        for v in verts:
-            d = v.co - center
-            unit = Vector((d.x / (r * s[0]), d.y / (r * s[1]), d.z / (r * s[2])))
-            if not keep(unit):
-                kill.append(v)
-        bmesh.ops.delete(self.bm, geom=kill, context="VERTS")
-        faces = [f for f in self.bm.faces if not f[self.done]]
-        bmesh.ops.solidify(self.bm, geom=faces, thickness=thick)
+    def shell(self, color, grow, H, planes, st, seg=26, ring=18, thick=0.014):
+        """Head-shaped surface scaled by grow and trimmed by (normal, offset) planes in unit space."""
+        seg, ring = self.n(seg, 8), self.n(ring, 6)
+        bmesh.ops.create_uvsphere(self.bm, u_segments=seg, v_segments=ring, radius=1, matrix=POLE_TO_Y)
+        for normal, offset in planes:
+            n = Vector(normal)
+            fresh = [f for f in self.bm.faces if not f[self.done]]
+            geom = list({v for f in fresh for v in f.verts}) + list({e for f in fresh for e in f.edges}) + fresh
+            bmesh.ops.bisect_plane(self.bm, geom=geom, plane_co=n * (offset / n.length_squared), plane_no=n, clear_inner=True)
+        fresh = [f for f in self.bm.faces if not f[self.done]]
+        for v in {v for f in fresh for v in f.verts}:
+            v.co = H + skull(v.co, st) * grow
+        if thick:
+            bmesh.ops.solidify(self.bm, geom=fresh, thickness=thick)
         self.claim(color)
 
 
@@ -252,7 +251,7 @@ def export(name, objs, animated=False):
     scene.render.fps = 24
     scene.frame_start, scene.frame_end = 0, 54
     anim = dict(export_animation_mode="SCENE", export_anim_scene_split_object=False, export_optimize_animation_size=False) if animated else {}
-    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True, export_apply=True, export_texcoords=False, export_animations=animated, export_extras=False, **anim)
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True, export_apply=True, export_texcoords=True, export_animations=animated, export_extras=False, **anim)
     REPORT.append((name, tris(objs), os.path.getsize(path)))
     clear(objs)
 
@@ -275,222 +274,464 @@ def ik(a, b, l1, l2, bend):
     return a + dn * x + p * h
 
 
-HEAD_R = 0.15
-HEAD_S = (0.93, 1.04, 0.98)
+HEAD_R = 0.2
+FACE_SPAN = 0.4
+EYE_LINE = 0.02
+CAST = ("aunty", "student", "business", "grandma", "tourist", "chef", "tuan")
+MOODS = ("neutral", "happy", "scared", "angry")
 
 
-def surface(H, x, y, lift=0.0):
-    """Point on the front of the head ellipsoid centered on H."""
-    r = HEAD_R
-    k = 1 - (x / (HEAD_S[0] * r)) ** 2 - (y / (HEAD_S[1] * r)) ** 2
-    return H + Vector((x, y, HEAD_S[2] * r * math.sqrt(max(k, 0)) + lift))
+def skull(u, st):
+    """Maps a unit-sphere direction onto the head shape: a rounded cranium that tapers into a jaw."""
+    jaw = max(0.0, -u.y)
+    wide = 0.94 * st.get("wide", 1.0) * (1 - st.get("jaw", 0.2) * jaw ** 1.5)
+    return Vector((u.x * HEAD_R * wide, u.y * HEAD_R * 1.07, u.z * HEAD_R * (0.96 + 0.05 * jaw)))
 
 
-def features(m, H, look, st):
-    """Adds the expressive face parts (eyes, brows, mouth) for st["mood"]."""
-    mood = st.get("mood", "neutral")
-    hair = look["hair"]
+def surface(H, st, x, y, lift=0.0):
+    """Point on the front of the head at offset x, y from its center H."""
+    uy = max(-0.98, min(0.98, y / (HEAD_R * 1.07)))
+    ux = x / (HEAD_R * 0.94 * st.get("wide", 1.0) * (1 - st.get("jaw", 0.2) * max(0.0, -uy) ** 1.5))
+    uz = math.sqrt(max(0.0, 1 - ux * ux - uy * uy))
+    return H + Vector((x, y, HEAD_R * 0.96 * uz + lift))
 
-    def face(x, y, lift=0.0):
-        return surface(H, x, y, lift)
 
-    eye_y = {"happy": 0.55, "scared": 1.3}.get(mood, 1.0)
-    eye_w = 1.15 if mood == "scared" else 1.0
-    pupil = 0.7 if mood == "scared" else 1.0
-    tilt = {"happy": st.get("brow", 0.0) + 0.12, "angry": -0.55, "scared": 0.5}.get(mood, st.get("brow", 0.0))
-    brow_y = {"happy": 0.068, "angry": 0.05, "scared": 0.078}.get(mood, 0.062)
-    brow_x = 0.05 if mood == "angry" else 0.054
+def face_patches(H, look, st):
+    """One textured face per mood, mapped to a cell of public/art/faces.webp and toggled by the game."""
+    column = CAST.index(st["face"])
+    size = 24
+    out = []
+    for row, mood in enumerate(MOODS):
+        bm = bmesh.new()
+        uv = bm.loops.layers.uv.new("UVMap")
+        grid = {}
+        for i in range(size + 1):
+            for j in range(size + 1):
+                x, y = lerp(-0.9, 0.9, i / size), lerp(-0.93, 0.72, j / size)
+                flat = x * x + y * y
+                if flat > 0.95:
+                    continue
+                u = Vector((x, y, math.sqrt(1 - flat)))
+                p = skull(u, st) + u * 0.003
+                p.z += 0.024 * math.exp(-((p.x / 0.018) ** 2) - ((p.y + 0.036) / 0.022) ** 2)
+                grid[i, j] = bm.verts.new(H + p), p
+        for i in range(size):
+            for j in range(size):
+                corners = [grid.get(k) for k in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))]
+                if None in corners:
+                    continue
+                f = bm.faces.new([v for v, _ in corners])
+                f.smooth = True
+                for loop, (_, p) in zip(f.loops, corners):
+                    s = max(0.01, min(0.99, p.x / FACE_SPAN + 0.5))
+                    t = max(0.01, min(0.99, 108 / 256 + (EYE_LINE - p.y) / FACE_SPAN))
+                    loop[uv].uv = ((column + s) / len(CAST), 1 - (row + t) / len(MOODS))
+        out.append((f"Face_{mood}", bm))
+    return out
+
+
+def plain_face(m, H, look, st):
+    """Simple modelled face for riders and pedestrians."""
     for sx in (-1, 1):
-        m.ball(WHITE, 0.031, face(sx * 0.052, 0.01, -0.014), (eye_w, 1.2 * eye_y, 0.55), seg=8, ring=6)
-        m.ball(INK, 0.019 * pupil, face(sx * 0.05, 0.006, 0.0), (1, 1.15 * min(1.0, eye_y + 0.15), 0.55), seg=8, ring=5)
-        if m.detail >= 0.8 and mood != "happy":
-            m.ball(WHITE, 0.006, face(sx * 0.044, 0.016, 0.008), seg=5, ring=3)
-        m.box(hair if hair != 0xd8d4cc else shade(hair, 0.8), (0.056, 0.013, 0.016), face(sx * brow_x, brow_y, 0.002), (0, 0, -sx * tilt))
+        m.ball(WHITE, 0.034, surface(H, st, sx * 0.066, 0.012, -0.018), (1, 1.2, 0.6), seg=8, ring=6)
+        m.ball(INK, 0.022, surface(H, st, sx * 0.064, 0.01, -0.002), (0.9, 1.2, 0.6), seg=8, ring=5)
+        m.box(shade(look["hair"], 0.8), (0.07, 0.016, 0.02), surface(H, st, sx * 0.068, 0.072, 0.0), (0, 0, -sx * 0.1))
     if st.get("mask"):
+        m.shell(st["mask"], 1.04, H, [((0, 0, 1), 0.1), ((0, -1, 0), 0.04), ((0, 1, 0), -0.88)], st)
         return
-    smile = st.get("smile", 1.0)
-    if mood == "happy":
-        smile = max(smile, 1.0) * 1.35
-        m.ball(MOUTH, 0.034, face(0, -0.074, -0.012), (1.25, 0.55, 0.5), seg=10, ring=6)
-    elif mood == "angry":
-        smile = -0.75
-    if mood == "scared":
-        m.ball(MOUTH, 0.026, face(0, -0.08, -0.006), (0.85, 1.15, 0.5), seg=10, ring=6)
-        return
-    w = 0.042 * abs(smile)
-    curve = 0.016 * smile
-    m.tube(MOUTH, [face(w * t, -0.075 + curve * t * t - (0.008 if smile < 0 else 0), 0.002) for t in (-1, -0.66, -0.33, 0, 0.33, 0.66, 1)], 0.008, seg=6)
+    m.ball(shade(look["skin"], 0.9), 0.026, surface(H, st, 0, -0.03, 0.0), (0.8, 1, 1), seg=8, ring=5)
+    m.tube(MOUTH, [surface(H, st, 0.05 * t, -0.1 + 0.018 * t * t, 0.002) for t in (-1, -0.5, 0, 0.5, 1)], 0.009, seg=5)
+    if look["glasses"]:
+        for sx in (-1, 1):
+            c = surface(H, st, sx * 0.068, 0.01, 0.02)
+            m.tube(0x222222, [c + Vector((math.cos(a) * 0.05, math.sin(a) * 0.042, 0)) for a in (2 * math.pi * k / 12 for k in range(12))], 0.008, seg=5, closed=True)
+            if st.get("shades"):
+                m.ball(0x15181c, 0.047, c, (1, 0.85, 0.2), seg=10, ring=6)
+
+
+def lock(m, color, H, pts, r):
+    """Tapered strand of hair through head-relative points."""
+    path = smooth_path(pts) if m.detail >= 0.6 else [Vector(p) for p in pts]
+    m.tube(color, [H + p for p in path], [r * math.sin(math.pi * (0.24 + 0.74 * k / (len(path) - 1))) for k in range(len(path))], seg=7)
+
+
+def smooth_path(pts):
+    """Catmull-Rom subdivision with three steps per span."""
+    p = [Vector(q) for q in pts]
+    p = [p[0] * 2 - p[1]] + p + [p[-1] * 2 - p[-2]]
+    out = []
+    for i in range(1, len(p) - 2):
+        for k in range(3):
+            t = k / 3
+            out.append(0.5 * (2 * p[i] + (p[i + 1] - p[i - 1]) * t + (2 * p[i - 1] - 5 * p[i] + 4 * p[i + 1] - p[i + 2]) * t * t + (3 * p[i] - p[i - 1] - 3 * p[i + 1] + p[i + 2]) * t ** 3))
+    return out + [p[-2]]
+
+
+def hairline(back, front):
+    """Cutting plane that runs from the nape height to the forehead height (unit sphere)."""
+    return [((0, 1, -(front - back) / 2), (front + back) / 2)]
+
+
+def hair(m, H, look, st):
+    c = look["hair"]
+    dark = shade(c, 0.72)
+    style = st.get("hair", "short")
+    if style == "short":
+        m.shell(c, 1.07, H, hairline(-0.5, 0.5), st)
+        for sx in (-1, 1):
+            m.box(c, (0.02, 0.075, 0.05), H + Vector((sx * 0.178, 0.0, 0.035)), bevel=0.008)
+    if style == "swept":
+        m.shell(c, 1.08, H, hairline(-0.55, 0.5), st)
+        for k in range(6):
+            x = -0.125 + k * 0.045
+            lock(m, c if k % 2 else dark, H, [(x - 0.035, 0.105 + 0.012 * (k > 2), 0.16), (x + 0.02, 0.17, 0.14), (x + 0.045, 0.2, 0.02), (x * 0.8 + 0.03, 0.165, -0.12)], 0.044)
+        for sx in (-1, 1):
+            m.box(c, (0.02, 0.09, 0.055), H + Vector((sx * 0.182, 0.005, 0.03)), bevel=0.008)
+    if style == "spiky":
+        m.shell(c, 1.07, H, hairline(-0.5, 0.46), st)
+        for k in range(26):
+            a = k * 2.399
+            tilt = 0.18 + 1.15 * math.sqrt(k / 26)
+            d = Vector((math.sin(a) * math.sin(tilt), math.cos(tilt), math.cos(a) * math.sin(tilt) - 0.06))
+            if d.z > 0.72 and d.y < 0.55:
+                continue
+            sweep = Vector((0.05 * math.sin(k * 1.7), 0.06, 0.03 * math.cos(k * 2.3)))
+            base = Vector((d.x * 0.17, d.y * 0.18, d.z * 0.17))
+            lock(m, c if k % 3 else dark, H, [base, base + d * 0.07 + sweep * 0.3, base + d * (0.125 + 0.03 * (k % 3)) + sweep], 0.052)
+    if style == "bob":
+        m.shell(c, 1.08, H, hairline(-0.95, 0.52), st)
+        m.ball(c, 0.19, H + Vector((0, -0.05, -0.055)), (1.02, 0.95, 0.75), seg=14, ring=10)
+        for sx in (-1, 1):
+            lock(m, c, H, [(sx * 0.06, 0.15, 0.15), (sx * 0.155, 0.08, 0.12), (sx * 0.185, -0.04, 0.06), (sx * 0.15, -0.15, 0.05)], 0.05)
+            lock(m, dark, H, [(sx * 0.02, 0.165, 0.15), (sx * 0.12, 0.125, 0.145), (sx * 0.175, 0.03, 0.09)], 0.04)
+    if style == "long":
+        m.shell(c, 1.08, H, hairline(-1.0, 0.52), st)
+        m.ball(c, 0.19, H + Vector((0, -0.17, -0.09)), (0.95, 1.4, 0.5), seg=12, ring=8)
+    if style == "bun":
+        m.shell(c, 1.09, H, hairline(-0.6, 0.55), st)
+        for k in range(7):
+            x = -0.15 + k * 0.05
+            lock(m, c if k % 2 else shade(c, 0.86), H, [(x, 0.1 - abs(x) * 0.5, 0.16 - abs(x) * 0.45), (x * 1.05, 0.2 - abs(x) * 0.5, 0.1), (x * 0.6, 0.225, -0.04)], 0.045)
+        m.ball(c, 0.105, H + Vector((0, 0.235, -0.1)), (1.05, 0.92, 1), seg=14, ring=10)
+        m.tube(shade(c, 0.82), [H + Vector((math.cos(a) * 0.085, 0.2, -0.09 + math.sin(a) * 0.085)) for a in (2 * math.pi * k / 14 for k in range(14))], 0.02, seg=6, closed=True)
+        m.tube(0x8a3b2a, [H + Vector((-0.15, 0.17, -0.12)), H + Vector((0.16, 0.32, -0.08))], 0.009, seg=6)
+        m.ball(0xc8202f, 0.02, H + Vector((0.165, 0.325, -0.08)), seg=8, ring=6)
+    if style == "braid":
+        m.shell(c, 1.07, H, hairline(-0.8, 0.5), st)
+        for sx in (-1, 1):
+            lock(m, c, H, [(sx * 0.08, 0.12, 0.155), (sx * 0.165, 0.05, 0.1), (sx * 0.18, -0.06, 0.06), (sx * 0.165, -0.14, 0.075)], 0.034)
+        path = smooth_path([(0.0, -0.02, -0.19), (0.05, -0.14, -0.27), (0.1, -0.3, -0.3), (0.12, -0.47, -0.27), (0.12, -0.6, -0.24)])
+        for k, p in enumerate(path):
+            sx = 0.02 if k % 2 else -0.02
+            m.ball(c if k % 2 else dark, 0.05 - 0.0018 * k, H + p + Vector((sx, 0, 0)), (0.95, 0.9, 0.85), seg=8, ring=6)
+        m.cyl(0xc8202f, 0.026, 0.026, 0.03, H + path[-1] + Vector((0, -0.035, 0)), seg=8)
+        lock(m, c, H, [path[-1] + Vector((0, -0.03, 0)), path[-1] + Vector((0.01, -0.08, 0.01)), path[-1] + Vector((0.0, -0.13, 0.02))], 0.03)
+    if style == "fringe":
+        m.shell(c, 1.06, H, hairline(-0.85, 0.4), st)
+        for k in range(8):
+            x = -0.13 + k * 0.037
+            drop = 0.062 + 0.018 * ((k * 5) % 3)
+            lock(m, c if k % 2 else dark, H, [(x * 0.8, 0.16, 0.135), (x * 1.05 + 0.012, 0.13, 0.185 - abs(x) * 0.35), (x * 1.3 + 0.03, 0.13 - drop, 0.186 - abs(x) * 0.5)], 0.034)
+        for k in range(7):
+            x = -0.12 + k * 0.04
+            lock(m, c, H, [(x, -0.08, -0.15), (x * 1.15, -0.16, -0.185), (x * 1.3, -0.215, -0.2 - 0.02 * (k % 2))], 0.034)
+
+
+def hat(m, H, look, st):
+    c = look["hatColor"]
+    kind = look["hat"]
+    at = lambda x, y, z: H + Vector((x, y, z))
+    circle = lambda r, y, n=24, z=0.0: [at(math.cos(a) * r, y, math.sin(a) * r + z) for a in (2 * math.pi * k / n for k in range(n))]
+    if kind == "toque":
+        m.cyl(c, 0.182, 0.195, 0.13, at(0, 0.175, -0.012), seg=22)
+        m.tube(shade(c, 0.88), circle(0.186, 0.12, z=-0.012), 0.012, seg=5, closed=True)
+        for k in range(6):
+            a = 2 * math.pi * k / 6 + 0.3
+            m.ball(c, 0.115, at(math.cos(a) * 0.115, 0.285 + 0.012 * (k % 2), math.sin(a) * 0.115 - 0.012), (1, 0.85, 1), seg=12, ring=9)
+        m.ball(c, 0.15, at(0, 0.32, -0.012), (1, 0.7, 1), seg=14, ring=9)
+    elif kind == "conical":
+        m.cyl(c, 0.43, 0.012, 0.27, at(0, 0.245, -0.01), seg=30)
+        for k in range(1, 6):
+            f = k / 6
+            if m.detail < 0.6 and k % 2:
+                continue
+            m.tube(shade(c, 0.82), circle(lerp(0.012, 0.43, f) + 0.002, 0.38 - 0.27 * f, z=-0.01), 0.005, seg=4, closed=True)
+        m.tube(shade(c, 0.7), circle(0.43, 0.112, 30, -0.01), 0.011, seg=5, closed=True)
+        m.tube(0xc8202f, [at(-0.18, 0.1, 0.02), at(-0.165, -0.08, 0.07), at(-0.07, -0.225, 0.085), at(0.07, -0.225, 0.085), at(0.165, -0.08, 0.07), at(0.18, 0.1, 0.02)], 0.009, seg=5)
+    elif kind == "cap":
+        m.shell(c, 1.15, H + Vector((0, 0.012, -0.006)), [((0, 1, 0), 0.32)], st, thick=0.014)
+        m.sheet(shade(c, 0.86), lambda u, v: (at(math.sin(lerp(-1.15, 1.15, u)) * lerp(0.17, 0.21, v), 0.085 - 0.03 * v - 0.05 * (abs(u - 0.5) * 2) ** 2 * v, math.cos(lerp(-1.15, 1.15, u)) * lerp(0.17, 0.335, v)), UP), 12, 3, 0.016)
+        m.ball(shade(c, 0.8), 0.018, at(0, 0.245, -0.006), seg=8, ring=5)
+    elif kind == "helmet":
+        m.shell(c, 1.2, H + Vector((0, 0.018, -0.012)), hairline(-0.92, 0.5), st, thick=0.02)
+        m.sheet(st.get("stripe", 0xfff1d6), arc_x(H + Vector((0, 0.018, -0.012)), HEAD_R * 1.25, -1.75, 0.95, 0.032), 16, 2, 0.02)
+        for sx in (-1, 1):
+            m.cyl(shade(c, 0.75), 0.03, 0.03, 0.02, at(sx * 0.225, -0.005, 0.015), (0, 0, math.pi / 2), seg=10)
+        if st.get("visor"):
+            m.sheet(shade(c, 0.8), lambda u, v: (at(math.sin(lerp(-1.0, 1.0, u)) * lerp(0.2, 0.23, v), 0.115 - 0.02 * v, math.cos(lerp(-1.0, 1.0, u)) * lerp(0.19, 0.31, v)), UP), 10, 2, 0.016)
+        m.tube(0x2a2430, [at(-0.19, -0.02, 0.02), at(-0.15, -0.13, 0.055), at(-0.055, -0.225, 0.07), at(0.055, -0.225, 0.07), at(0.15, -0.13, 0.055), at(0.19, -0.02, 0.02)], 0.009, seg=5)
 
 
 def head(m, H, look, st):
-    """Adds a head with a face, hair and headwear centered on H."""
-    r = HEAD_R
+    """Adds the head with hair and headwear; painted faces are separate nodes."""
     skin = look["skin"]
-    hair = look["hair"]
-
-    def face(x, y, lift=0.0):
-        return surface(H, x, y, lift)
-
-    m.ball(skin, r, H, HEAD_S, seg=16, ring=12)
-    m.H = H
-    if not st.get("split_face"):
-        features(m, H, look, st)
+    m.shell(skin, 1.0, H, [], st, seg=26, ring=20, thick=0)
     for sx in (-1, 1):
-        m.ball(skin, 0.036, H + Vector((sx * 0.137, -0.012, -0.01)), (0.45, 1, 0.75), seg=6, ring=5)
-        if st.get("female"):
-            m.box(INK, (0.022, 0.008, 0.01), face(sx * 0.083, 0.03, 0.0), (0, 0, sx * 0.5))
-        if st.get("blush"):
-            m.ball(mix(skin, 0xe85a6a, 0.45), 0.026, face(sx * 0.086, -0.035, -0.012), (1, 0.7, 0.4), seg=6, ring=4)
-    if st.get("mask"):
-        m.cap(st["mask"], r * 1.03, H, lambda u: u.z > 0.2 and -0.8 < u.y < -0.02, HEAD_S, seg=18, ring=14, thick=0.01)
-    else:
-        m.ball(shade(skin, 0.9), 0.027, face(0, -0.022, -0.004), (0.85, 1, 1), seg=8, ring=5)
-    if st.get("mustache"):
-        m.tube(hair, [face(-0.052, -0.058, 0.0), face(-0.025, -0.046, 0.008), face(0, -0.048, 0.01), face(0.025, -0.046, 0.008), face(0.052, -0.058, 0.0)], [0.008, 0.013, 0.014, 0.013, 0.008], seg=6)
-    if look["glasses"] or st.get("shades"):
-        frame = 0x222222
-        for sx in (-1, 1):
-            c = face(sx * 0.052, 0.008, 0.024)
-            ring_pts = [c + Vector((math.cos(a) * 0.038, math.sin(a) * 0.031, 0)) for a in (2 * math.pi * k / 12 for k in range(12))]
-            m.tube(frame, ring_pts, 0.006, seg=5, closed=True)
-            if st.get("shades"):
-                m.ball(0x15181c, 0.036, c - Vector((0, 0, 0.004)), (1, 0.85, 0.2), seg=10, ring=6)
-            m.tube(frame, [c + Vector((sx * 0.038, 0.004, 0)), H + Vector((sx * 0.133, 0.015, 0.02)), H + Vector((sx * 0.14, 0.0, -0.04))], 0.005, seg=5)
-        m.tube(frame, [face(-0.016, 0.012, 0.022), face(0, 0.016, 0.022), face(0.016, 0.012, 0.022)], 0.005, seg=5)
-
-    style = st.get("hair", "short")
-    back, front = {"short": (-0.35, 0.5), "spiky": (-0.35, 0.48), "bob": (-0.85, 0.52), "long": (-1.0, 0.52), "bun": (-0.45, 0.55), "ponytail": (-0.6, 0.52)}[style]
-    m.cap(hair, r * 1.07, H + Vector((0, 0.012, -0.008)), lambda u: u.y > lerp(back, front, (u.z + 1) / 2), HEAD_S, seg=16, ring=10, thick=0.015)
-    if style == "spiky":
-        for x, z, a in ((-0.06, 0.04, 0.4), (0.0, 0.07, 0.0), (0.06, 0.03, -0.4), (-0.03, -0.04, 0.25), (0.04, -0.05, -0.25)):
-            m.cyl(hair, 0.045, 0.0, 0.08, H + Vector((x, 0.16, z)), (0.35 if z > 0 else -0.3, 0, a), seg=6)
-    if style == "long":
-        m.ball(hair, 0.15, H + Vector((0, -0.14, -0.08)), (0.95, 1.3, 0.45), seg=12, ring=8)
-    if style == "bob":
-        m.ball(hair, 0.15, H + Vector((0, -0.06, -0.05)), (1.0, 0.75, 0.75), seg=12, ring=8)
-    if style == "bun":
-        m.ball(hair, 0.072, H + Vector((0, 0.12, -0.12)), seg=10, ring=8)
-    if style == "ponytail":
-        m.ball(hair, 0.045, H + Vector((0, 0.02, -0.165)), seg=8, ring=6)
-        m.tube(hair, [H + Vector((0, 0.01, -0.17)), H + Vector((0, -0.1, -0.2)), H + Vector((0, -0.2, -0.18))], [0.04, 0.035, 0.015], seg=8)
-
-    hat = look["hat"]
-    hc = look["hatColor"]
-    if st.get("toque"):
-        m.cyl(hc, 0.142, 0.16, 0.14, H + Vector((0, 0.16, -0.01)), seg=16)
-        m.ball(hc, 0.17, H + Vector((0, 0.25, -0.01)), (1, 0.55, 1), seg=14, ring=8)
-    elif hat == "conical":
-        m.cyl(hc, 0.38, 0.008, 0.25, H + Vector((0, 0.205, 0)), seg=20)
-        m.tube(shade(hc, 0.85), [H + Vector((math.cos(a) * 0.36, 0.09 + 0.005, math.sin(a) * 0.36)) for a in (2 * math.pi * k / 20 for k in range(20))], 0.008, seg=4, closed=True)
-        m.tube(0xc04040, [H + Vector((-0.13, 0.02, 0.02)), H + Vector((-0.05, -0.15, 0.08)), H + Vector((0.05, -0.15, 0.08)), H + Vector((0.13, 0.02, 0.02))], 0.005, seg=4)
-    elif hat == "cap":
-        m.cap(hc, r * 1.12, H + Vector((0, 0.018, -0.006)), lambda u: u.y > 0.22, HEAD_S, seg=18, ring=12, thick=0.012)
-        m.cyl(hc, 0.1, 0.1, 0.014, H + Vector((0, 0.072, 0.155)), (0.2, 0, 0), seg=14, s=(1.25, 1.05))
-        m.ball(shade(hc, 0.8), 0.016, H + Vector((0, 0.17, -0.005)), seg=6, ring=4)
-    elif hat == "helmet":
-        m.cap(hc, r * 1.2, H + Vector((0, 0.022, -0.01)), lambda u: u.y > lerp(-0.6, 0.3, (u.z + 1) / 2), HEAD_S, seg=20, ring=14, thick=0.016)
-        if st.get("visor"):
-            m.cyl(shade(hc, 0.9), 0.1, 0.1, 0.012, H + Vector((0, 0.085, 0.17)), (0.28, 0, 0), seg=14, s=(1.35, 0.95))
-        m.tube(0x2a2a2a, [H + Vector((-0.12, -0.02, 0.02)), H + Vector((-0.07, -0.14, 0.05)), H + Vector((0.07, -0.14, 0.05)), H + Vector((0.12, -0.02, 0.02))], 0.006, seg=4)
+        m.ball(skin, 0.045, H + Vector((sx * 0.187 * st.get("wide", 1.0), -0.018, -0.008)), (0.5, 1.05, 0.8), seg=9, ring=7)
+        m.ball(shade(skin, 0.78), 0.024, H + Vector((sx * 0.205 * st.get("wide", 1.0), -0.018, 0.002)), (0.4, 1.05, 0.8), seg=7, ring=5)
+        if st.get("earring"):
+            m.ball(0xffc23a, 0.013, H + Vector((sx * 0.2, -0.068, 0.0)), seg=6, ring=5)
+    if not st.get("face"):
+        plain_face(m, H, look, st)
+    hair(m, H, look, st)
+    hat(m, H, look, st)
 
 
-def figure(m, look, st, pose, arm=None, arm_l=None):
-    """Adds a person to mesh m; arm and arm_l take the right and left arms when given. Returns both shoulders."""
+TORSO = ((-0.09, 0.176), (0.0, 0.175), (0.1, 0.176), (0.22, 0.182), (0.33, 0.195), (0.4, 0.18), (0.44, 0.14), (0.47, 0.09), (0.485, 0.055))
+
+
+class Build:
+    """Torso shape for one person: radius by height, widened by belly and shoulder factors."""
+
+    def __init__(self, st):
+        self.belly = st.get("belly", 1.0)
+        self.shoulder = st.get("shoulder", 0.94 if st.get("female") else 1.0)
+        self.depth = st.get("depth", 0.72)
+
+    def radius(self, y):
+        for (y0, r0), (y1, r1) in zip(TORSO, TORSO[1:]):
+            if y <= y1:
+                r = lerp(r0, r1, max(0.0, (y - y0) / (y1 - y0)))
+                break
+        else:
+            r = TORSO[-1][1]
+        bulge = math.exp(-(((y - 0.1) / 0.17) ** 2))
+        return r * lerp(1.0, self.shoulder, min(1, max(0, y / 0.33))) * lerp(1.0, self.belly, bulge)
+
+    def front(self, y, x=0.0):
+        r = self.radius(y)
+        return r * self.depth * math.sqrt(max(0.0, 1 - (x / r) ** 2))
+
+
+def cuff(m, color, a, b, t, r):
+    """Rolled band around a limb at fraction t from a to b."""
+    if m.detail < 0.6:
+        return
+    d = (b - a).normalized()
+    m.cyl(color, r, r, 0.035, lerp(a, b, t), align(d), seg=12)
+
+
+def shoe(m, foot, st):
+    color = st.get("shoes", 0x2a2a2a)
+    kind = st.get("footwear", "shoe")
+    if kind == "sandal":
+        m.ball(st["skin"], 0.058, foot + Vector((0, -0.022, 0.055)), (0.85, 0.6, 1.7), seg=10, ring=7)
+        m.box(color, (0.11, 0.022, 0.22), foot + Vector((0, -0.062, 0.05)), bevel=0.01)
+        m.box(color, (0.118, 0.05, 0.035), foot + Vector((0, -0.022, 0.09)), bevel=0.012)
+        return
+    m.ball(color, 0.066, foot + Vector((0, -0.018, 0.05)), (0.88, 0.72, 1.72), seg=12, ring=8)
+    m.box(st.get("sole", shade(color, 0.6)), (0.115, 0.028, 0.235), foot + Vector((0, -0.062, 0.05)), bevel=0.012)
+    if kind == "sneaker":
+        m.box(WHITE, (0.05, 0.03, 0.07), foot + Vector((0, 0.026, 0.075)), (0.35, 0, 0), bevel=0.01)
+
+
+def hand(m, skin, wrist, direction, side):
+    m.ball(skin, 0.056, wrist + direction * 0.045, (0.72, 1.15, 0.98), seg=10, ring=7, rr=align(direction))
+    if m.detail < 0.6:
+        return
+    m.ball(skin, 0.024, wrist + direction * 0.035 + Vector((-side * 0.03, 0.01, 0.035)), (0.85, 1.3, 0.85), seg=7, ring=5, rr=align(direction))
+
+
+def figure(m, look, st, pose, arm=None, arm_l=None, head_mesh=None):
+    """Adds a person to mesh m, with optional separate meshes for each arm and the head. Returns the shoulder and head pivots."""
     P = Vector(pose["pelvis"])
     lean = pose.get("lean", 0.0) + st.get("lean", 0.0)
     R = rot((lean, 0, 0))
+    seated_pose = pose.get("hands") == "lap"
+    build = Build(st)
 
     def at(x, y, z=0.0):
         return P + (R @ Vector((x, y, z)).to_4d()).to_3d()
 
     shirt, pants, skin = look["shirt"], look["pants"], look["skin"]
-    female = st.get("female", False)
+    st = dict(st, skin=skin)
     th = 0.46
-    sw = 0.185 if female else 0.2
-    profile = ((0.0, 0.165), (0.1, 0.17), (0.22, 0.18), (0.33, sw), (0.4, sw - 0.012), (0.44, sw - 0.05), (0.47, 0.1), (0.48, 0.05))
-    xf = Matrix.Translation(P) @ R @ Matrix.Diagonal((1, 1, 0.7, 1))
-    m.tube(shirt, [(0, y, 0) for y, _ in profile], [w for _, w in profile], seg=16, xf=xf)
-    m.cyl(pants, 0.16, 0.158, 0.15, at(0, -0.05), (lean, 0, 0), seg=16, s=(1, 0.72))
-    m.cyl(skin, 0.052, 0.05, 0.13, at(0, th + 0.04), (lean * 0.5, 0, 0), seg=10)
-    H = at(0, th) + Vector((0, 0.2, 0.015))
-    head(m, H, look, st)
+    sw = build.radius(0.33) + 0.012
+    xf = Matrix.Translation(P) @ R @ Matrix.Diagonal((1, 1, build.depth, 1))
+    rings = m.n(14, 6)
+    hem = -0.01 if "belt" in st.get("extras", []) else -0.09
+    heights = [lerp(hem, 0.485, k / rings) for k in range(rings + 1)]
+    m.tube(shirt, [(0, y, 0) for y in heights], [build.radius(y) for y in heights], seg=22, xf=xf)
+    m.cyl(pants, build.radius(-0.05) * 0.9, build.radius(0.02) * 0.9, 0.17, at(0, -0.085), (lean, 0, 0), seg=20, s=(1, build.depth + 0.04))
+    m.cyl(skin, 0.062, 0.056, 0.13, at(0, th + 0.045), (lean * 0.5, 0, 0), seg=12)
+    neck = at(0, th + 0.03)
+    H = at(0, th) + Vector((0, 0.242, 0.02))
+    head(head_mesh or m, H, look, st)
 
     legs = st.get("legs", "pants")
     for side in (-1, 1):
-        hip = at(side * 0.09, -0.02)
+        hip = at(side * 0.095, -0.05)
         foot = Vector(pose["feet"][0 if side < 0 else 1])
         knee = ik(hip, foot, 0.45, 0.44, pose.get("knee", (side * 0.25, 0.4, 1)))
-        thigh = pants
+        thigh = skin if legs == "skirt" else pants
         shin = skin if legs in ("shorts", "skirt") else pants
-        if legs == "skirt":
-            thigh = skin
-        m.tube(thigh, [hip, knee], [0.082, 0.064], seg=10)
-        m.ball(shin if legs != "shorts" else skin, 0.062, knee, seg=6, ring=4)
-        m.tube(shin, [knee, foot], [0.06, 0.048], seg=10)
-        m.ball(st.get("shoes", 0x2a2a2a), 0.06, foot + Vector((0, -0.025, 0.05)), (0.85, 0.55, 1.65), seg=8, ring=5)
+        thick = st.get("limb", 1.0)
+        if legs == "shorts":
+            m.tube(skin, [hip, knee], [0.08 * thick, 0.062 * thick], seg=12)
+            m.tube(pants, [hip, lerp(hip, knee, 0.75)], [0.1 * thick, 0.092 * thick], seg=14)
+            cuff(m, shade(pants, 0.8), hip, knee, 0.74, 0.096 * thick)
+        else:
+            m.tube(thigh, [hip, knee], [0.094 * thick, 0.074 * thick], seg=14)
+        m.ball(shin, 0.073 * thick, knee, seg=10, ring=7)
+        if st.get("rolled"):
+            m.tube(skin, [knee, foot], [0.056, 0.044], seg=12)
+            m.tube(pants, [knee, lerp(knee, foot, 0.72)], [0.073 * thick, 0.07 * thick], seg=14)
+            cuff(m, shade(pants, 1.35), knee, foot, 0.72, 0.076 * thick)
+        else:
+            m.tube(shin, [knee, foot], [0.071 * thick, (0.05 if shin == skin else 0.066) * thick], seg=14)
+        if legs == "shorts":
+            m.tube(WHITE, [lerp(knee, foot, 0.74), foot], [0.056, 0.054], seg=12)
+        shoe(m, foot, st)
     if legs == "skirt":
-        m.cyl(pants, 0.25, 0.16, 0.5, at(0, -0.22), (lean, 0, 0), seg=16, s=(1, 0.8))
+        m.cyl(pants, 0.26, 0.17, 0.5, at(0, -0.24), (lean, 0, 0), seg=20, s=(1, 0.8))
 
-    sleeve_long = st.get("sleeves", "short") == "long"
+    shoulders = []
     for side in (-1, 1):
-        shoulder = at(side * (sw - 0.02), th - 0.07)
-        hand = Vector(pose["hands"][0 if side < 0 else 1]) if pose.get("hands") != "lap" else None
-        if hand is None:
+        shoulder = at(side * (sw - 0.03), th - 0.085)
+        shoulders.append(shoulder)
+        if seated_pose:
             hip = at(side * 0.09, -0.02)
             knee = ik(hip, Vector(pose["feet"][0 if side < 0 else 1]), 0.45, 0.44, pose.get("knee", (side * 0.25, 0.4, 1)))
-            hand = lerp(hip, knee, 0.62) + Vector((side * 0.03, 0.075, 0))
-        elbow = ik(shoulder, hand, 0.29, 0.27, pose.get("elbow", (side * 0.6, -0.6, -0.4)))
-        target = arm if (arm is not None and side < 0) else arm_l if (arm_l is not None and side > 0) else m
-        target.ball(shirt, 0.06, shoulder, seg=8, ring=6)
-        target.tube(shirt, [shoulder, elbow], [0.054, 0.046], seg=10)
-        if sleeve_long:
-            target.tube(shirt, [elbow, lerp(elbow, hand, 0.85)], [0.046, 0.042], seg=10)
-            target.tube(skin, [lerp(elbow, hand, 0.8), hand], 0.034, seg=8)
+            wrist = lerp(hip, knee, 0.62) + Vector((side * 0.03, 0.09, 0))
         else:
-            target.ball(skin, 0.042, elbow, seg=6, ring=4)
-            target.tube(skin, [elbow, hand], [0.04, 0.034], seg=8)
-        direction = (hand - elbow).normalized()
-        target.ball(skin, 0.046, hand + direction * 0.04, (0.75, 1.1, 0.95), seg=8, ring=5, rr=align(direction))
-    accessories(m, look, st, at, th, sw, P, pose)
-    return at(-(sw - 0.02), th - 0.07), at(sw - 0.02, th - 0.07)
+            wrist = Vector(pose["hands"][0 if side < 0 else 1])
+        elbow = ik(shoulder, wrist, 0.29, 0.27, pose.get("elbow", (side * 0.6, -0.6, -0.4)))
+        target = arm if (arm is not None and side < 0) else arm_l if (arm_l is not None and side > 0) else m
+        thick = st.get("limb", 1.0)
+        target.ball(shirt, 0.074 * thick, shoulder, seg=12, ring=9)
+        sleeve = st.get("sleeves", "short")
+        if sleeve == "long":
+            target.tube(shirt, [shoulder, elbow], [0.07 * thick, 0.058 * thick], seg=14)
+            target.ball(shirt, 0.058 * thick, elbow, seg=10, ring=7)
+            target.tube(skin, [lerp(elbow, wrist, 0.6), wrist], [0.044, 0.038], seg=10)
+            target.tube(shirt, [elbow, lerp(elbow, wrist, 0.82)], [0.058 * thick, 0.054 * thick], seg=14)
+            cuff(target, shade(shirt, 0.85), elbow, wrist, 0.82, 0.058 * thick)
+        else:
+            end = 0.72 if sleeve == "short" else 1.0
+            target.tube(skin, [shoulder, elbow], [0.05 * thick, 0.047 * thick], seg=12)
+            target.tube(shirt, [shoulder, lerp(shoulder, elbow, end)], [0.074 * thick, 0.07 * thick], seg=14)
+            if sleeve == "rolled":
+                target.ball(shirt, 0.07 * thick, elbow, seg=10, ring=7)
+                target.tube(shirt, [elbow, lerp(elbow, wrist, 0.22)], [0.07 * thick, 0.066 * thick], seg=14)
+                cuff(target, shade(shirt, 0.86), elbow, wrist, 0.24, 0.072 * thick)
+            else:
+                cuff(target, shade(shirt, 0.86), shoulder, elbow, 0.7, 0.075 * thick)
+                target.ball(skin, 0.048 * thick, elbow, seg=10, ring=7)
+            target.tube(skin, [elbow, wrist], [0.048 * thick, 0.04], seg=12)
+        if st.get("watch") and side > 0:
+            cuff(target, 0x2a4a3a, elbow, wrist, 0.9, 0.046)
+            target.cyl(0xfff1d6, 0.026, 0.026, 0.016, lerp(elbow, wrist, 0.9) + Vector((side * 0.02, 0.036, 0)), seg=10)
+        hand(target, skin, wrist, (wrist - elbow).normalized(), side)
+    accessories(m, look, st, at, th, build, pose, lean, seated_pose)
+    return shoulders[0], shoulders[1], neck, H
 
 
-def accessories(m, look, st, at, th, sw, P, pose):
+def accessories(m, look, st, at, th, build, pose, lean, seated_pose):
     extras = st.get("extras", [])
-    lean = pose.get("lean", 0.0) + st.get("lean", 0.0)
-    left_hand = Vector(pose["hands"][1]) if pose.get("hands") not in (None, "lap") else None
+    shirt = look["shirt"]
+    left_hand = None if seated_pose else Vector(pose["hands"][1])
+    ring = lambda y, r, z=0.0, n=16: [at(math.cos(a) * r, y, math.sin(a) * r * build.depth + z) for a in (2 * math.pi * k / n for k in range(n))]
+    chest = lambda x, y, lift=0.006: at(x, y, build.front(y, x) + lift)
+    if "collar" in extras:
+        m.tube(shade(shirt, 0.9), ring(th + 0.005, 0.085), 0.02, seg=6, closed=True)
+        for sx in (-1, 1):
+            m.box(shade(shirt, 1.06), (0.075, 0.062, 0.016), at(sx * 0.05, th - 0.028, build.front(th - 0.03) + 0.03), (lean - 0.5, 0, -sx * 0.6), bevel=0.005)
+    if "buttons" in extras:
+        for k in range(4):
+            m.ball(shade(shirt, 0.62), 0.011, chest(0, 0.06 + k * 0.095), seg=7, ring=5)
+    if "flowers" in extras:
+        for k in range(34):
+            a = 2 * math.pi * ((k * 0.5698) % 1)
+            y = -0.05 + 0.44 * ((k * 0.7549) % 1)
+            r = build.radius(y)
+            n = Vector((math.sin(a), 0, math.cos(a) / build.depth)).normalized()
+            p = at(math.sin(a) * r, y, math.cos(a) * r * build.depth)
+            n = (rot((lean, 0, 0)) @ n.to_4d()).to_3d()
+            m.cyl([0xffd35a, 0xfff1d6, 0x2f8f6a][k % 3], 0.026, 0.022, 0.01, p, align(n), seg=5)
+            if k % 3 != 2:
+                m.cyl(0xc8202f, 0.009, 0.007, 0.016, p, align(n), seg=6)
+    if "tee" in extras:
+        ys = [lerp(-0.07, 0.43, k / 8) for k in range(9)]
+        m.sheet(0xf7f1e4, lambda u, v: (at(lerp(-1, 1, u) * lerp(0.045, 0.085, v), lerp(ys[0], ys[-1], v), build.front(lerp(ys[0], ys[-1], v), lerp(-1, 1, u) * 0.07) + 0.004), (rot((lean, 0, 0)) @ Vector((0, 0, 1, 0))).to_3d()), 6, 8, 0.01)
+        for sx in (-1, 1):
+            m.tube(shade(shirt, 0.82), [at(sx * lerp(0.047, 0.09, k / 8), y, build.front(y, 0.08) + 0.008) for k, y in enumerate(ys)], 0.012, seg=6)
+            m.box(shirt, (0.07, 0.11, 0.016), at(sx * 0.105, th - 0.065, build.front(th - 0.07, 0.1) + 0.02), (lean - 0.4, sx * 0.4, sx * 0.4), bevel=0.006)
     if "tie" in extras:
-        m.box(0xb8262d, (0.05, 0.2, 0.012), at(0, th - 0.18, 0.13), (lean - 0.06, 0, 0))
-        m.box(0xb8262d, (0.04, 0.035, 0.02), at(0, th - 0.06, 0.125), (lean, 0, 0))
-        m.box(WHITE, (0.16, 0.035, 0.012), at(0, th - 0.035, 0.115), (lean, 0, 0))
+        m.box(0xc8202f, (0.045, 0.045, 0.026), at(0, th - 0.045, build.front(th - 0.05) + 0.03), (lean - 0.4, 0, 0), bevel=0.01)
+        m.sheet(0xc8202f, lambda u, v: (at(lerp(-1, 1, u) * lerp(0.016, 0.036, v), lerp(th - 0.07, 0.08, v), build.front(lerp(th - 0.07, 0.08, v)) + 0.012), (rot((lean, 0, 0)) @ Vector((0, 0, 1, 0))).to_3d()), 2, 6, 0.012)
+    if "belt" in extras:
+        m.tube(0x3a2420, ring(-0.02, build.radius(-0.02) + 0.004, n=20), 0.017, seg=6, closed=True)
+        m.box(0xffc23a, (0.05, 0.038, 0.014), at(0, -0.02, build.front(-0.02) + 0.02), (lean, 0, 0), bevel=0.005)
     if "backpack" in extras:
         pack = st.get("pack", 0x2f6fb0)
-        m.box(pack, (0.3, 0.36, 0.15), at(0, th * 0.55, -0.19), (lean, 0, 0), bevel=0.03)
-        m.box(shade(pack, 0.8), (0.22, 0.14, 0.05), at(0, th * 0.4, -0.28), (lean, 0, 0), bevel=0.015)
-        for side in (-1, 1):
-            m.tube(shade(pack, 0.7), [at(side * 0.1, th * 0.75, -0.13), at(side * 0.11, th + 0.0, -0.02), at(side * 0.11, th - 0.06, 0.13), at(side * 0.1, th * 0.35, 0.135)], 0.018, seg=5)
+        back = -build.front(0.25)
+        m.box(pack, (0.33, 0.42, 0.18), at(0, 0.26, back - 0.075), (lean, 0, 0), bevel=0.055)
+        m.box(shade(pack, 0.8), (0.25, 0.17, 0.07), at(0, 0.15, back - 0.18), (lean, 0, 0), bevel=0.025)
+        m.box(shade(pack, 1.2), (0.31, 0.1, 0.17), at(0, 0.44, back - 0.085), (lean - 0.15, 0, 0), bevel=0.035)
+        m.tube(0xffe3ad, [at(-0.1, 0.225, back - 0.216), at(0.1, 0.225, back - 0.216)], 0.006, seg=5)
+        for sx in (-1, 1):
+            m.box(0xffc23a, (0.028, 0.05, 0.02), at(sx * 0.07, 0.36, back - 0.168), (lean, 0, 0), bevel=0.005)
+            m.tube(shade(pack, 0.72), [at(sx * 0.1, 0.4, back), at(sx * 0.112, th + 0.0, -0.05), at(sx * 0.118, th - 0.02, 0.05), at(sx * 0.12, th - 0.12, build.front(th - 0.12, 0.12) + 0.01), at(sx * 0.13, 0.16, build.front(0.16, 0.13) + 0.01), at(sx * 0.16, 0.1, 0.0)], 0.02, seg=6)
+        if st.get("scrolls"):
+            for x, z, a in ((-0.09, 0.0, 0.2), (0.0, -0.03, -0.05), (0.09, 0.01, -0.28)):
+                m.cyl(0xfff6e0, 0.036, 0.036, 0.3, at(x, 0.58, back - 0.08 + z), (lean - 0.1, 0, a), seg=12)
+                m.cyl(0xc9a878, 0.022, 0.022, 0.304, at(x, 0.58, back - 0.08 + z), (lean - 0.1, 0, a), seg=10)
+        if st.get("mat"):
+            m.cyl(0xf0a11e, 0.062, 0.062, 0.4, at(0, 0.0, back - 0.1), (0, 0, math.pi / 2), seg=14)
     if "camera" in extras:
-        m.box(0x1c1c1c, (0.11, 0.075, 0.05), at(0.02, th * 0.42, 0.165), (lean, 0, 0), bevel=0.01)
-        m.cyl(0x333333, 0.025, 0.025, 0.04, at(0.02, th * 0.42, 0.2), (lean + math.pi / 2, 0, 0), seg=10)
-        m.tube(0x1c1c1c, [at(-0.09, th - 0.02, 0.08), at(0.02, th * 0.45, 0.17), at(0.12, th - 0.02, 0.08)], 0.008, seg=4)
-    if "bag" in extras:
-        m.tube(0x8a5a3a, [at(-0.14, th - 0.02, 0.06), at(0, th * 0.55, 0.13), at(0.2, th * 0.05, 0.06)], 0.012, seg=4)
-        m.box(0x8a5a3a, (0.08, 0.2, 0.22), at(0.215, -0.02, 0.02), (lean, 0, 0), bevel=0.02)
-    if "scarf" in extras:
-        m.ball(0xc0262d, 0.07, at(0, th + 0.01, 0.07), (1.1, 0.55, 0.7), seg=10, ring=6)
-        m.box(0xc0262d, (0.05, 0.09, 0.015), at(0.02, th - 0.07, 0.125), (lean, 0, -0.3))
-        m.box(0xe8e2d2, (0.32, 0.5, 0.014), at(0, -0.05, 0.12), (lean, 0, 0))
-        for k in range(2):
-            m.ball(0x8a8a8a, 0.012, at(-0.05, th * (0.45 + k * 0.2), 0.13), seg=6, ring=4)
+        z = build.front(0.18) + 0.045
+        m.box(0x2a2430, (0.13, 0.09, 0.055), at(0.0, 0.18, z), (lean, 0, 0), bevel=0.012)
+        m.cyl(0x4a4452, 0.034, 0.03, 0.05, at(0.0, 0.175, z + 0.045), (lean + math.pi / 2, 0, 0), seg=12)
+        m.cyl(0x8fd0e8, 0.022, 0.022, 0.052, at(0.0, 0.175, z + 0.047), (lean + math.pi / 2, 0, 0), seg=10)
+        m.tube(0x2a2430, [at(-0.1, th - 0.02, 0.06), chest(-0.07, 0.3), at(-0.05, 0.2, z), at(0.05, 0.2, z), chest(0.07, 0.3), at(0.1, th - 0.02, 0.06)], 0.009, seg=5)
+    if "basket" in extras and left_hand is not None:
+        h = left_hand + Vector((0.03, -0.2, 0.04))
+        m.cyl(0xd9a55a, 0.11, 0.16, 0.12, h, seg=18)
+        m.tube(0xb07a38, [h + Vector((math.cos(a) * 0.162, 0.06, math.sin(a) * 0.162)) for a in (2 * math.pi * k / 18 for k in range(18))], 0.013, seg=5, closed=True)
+        m.tube(0xb07a38, [h + Vector((-0.15, 0.06, 0)), h + Vector((-0.1, 0.19, 0)), h + Vector((0.0, 0.235, 0)), h + Vector((0.1, 0.19, 0)), h + Vector((0.15, 0.06, 0))], 0.011, seg=6)
+        for k in range(7):
+            m.cyl(0xe8a030, 0.024, 0.024, 0.13, h + Vector((-0.08 + (k % 4) * 0.05, 0.075 + 0.03 * (k // 4), -0.04 + 0.06 * (k % 2))), (math.pi / 2, 0.5 * (k % 3) - 0.5, 0), seg=8)
+    if "oranges" in extras and left_hand is not None:
+        h = left_hand + Vector((0.02, -0.22, 0.03))
+        m.tube(0xe07ab0, [left_hand + Vector((0, -0.04, 0.02)), h + Vector((-0.05, 0.1, 0)), h + Vector((-0.09, 0.02, 0))], 0.007, seg=5)
+        m.tube(0xe07ab0, [left_hand + Vector((0, -0.04, 0.02)), h + Vector((0.05, 0.1, 0)), h + Vector((0.09, 0.02, 0))], 0.007, seg=5)
+        for x, y, z in ((-0.055, 0, 0.03), (0.055, 0, 0.03), (0, 0.01, -0.05), (-0.03, -0.075, 0), (0.035, -0.07, -0.01), (0.0, 0.065, 0.02)):
+            m.ball(0xf08a24, 0.053, h + Vector((x, y, z)), seg=10, ring=8)
+    if "neckerchief" in extras:
+        m.tube(0xc8202f, ring(th + 0.012, 0.09), 0.03, seg=8, closed=True)
+        m.ball(0xc8202f, 0.032, at(0, th - 0.02, build.front(th - 0.04) + 0.035), seg=8, ring=6)
+        for sx in (-1, 1):
+            m.box(0xc8202f, (0.045, 0.1, 0.016), at(sx * 0.03, th - 0.08, build.front(th - 0.09) + 0.02), (lean - 0.2, 0, sx * 0.35), bevel=0.005)
+    if "apron" in extras:
+        low = -0.03 if seated_pose else -0.42
+        m.sheet(0x1f7f56, lambda u, v: (lambda a, y: (at(math.sin(a) * (build.radius(max(y, -0.09)) + 0.014 + 0.05 * max(0, -y)), y, math.cos(a) * (build.radius(max(y, -0.09)) * build.depth + 0.018 + 0.05 * max(0, -y))), (rot((lean, 0, 0)) @ Vector((math.sin(a), 0, math.cos(a), 0))).to_3d()))(lerp(-1.35, 1.35, u), lerp(0.14, low, v)), 14, 6, 0.012)
+        m.tube(0x155c3e, ring(0.13, build.radius(0.13) + 0.012, n=20), 0.016, seg=6, closed=True)
+        for k in range(3):
+            for sx in (-1, 1):
+                m.ball(0xb8a888, 0.012, chest(sx * 0.055, 0.2 + k * 0.075), seg=7, ring=5)
     if "briefcase" in extras and left_hand is not None:
-        h = left_hand + Vector((0, -0.07, 0))
-        m.tube(0x2a1a10, [h + Vector((0, -0.01, -0.05)), h + Vector((0, 0.03, 0)), h + Vector((0, -0.01, 0.05))], 0.01, seg=4)
-        m.box(0x5a3a24, (0.07, 0.25, 0.36), h + Vector((0, -0.14, 0)), bevel=0.015)
+        h = left_hand + Vector((0, -0.075, 0))
+        m.tube(0x3a2420, [h + Vector((0, -0.03, -0.06)), h + Vector((0, 0.025, -0.04)), h + Vector((0, 0.025, 0.04)), h + Vector((0, -0.03, 0.06))], 0.013, seg=6)
+        m.box(0x7a4326, (0.1, 0.27, 0.4), h + Vector((0, -0.165, 0)), bevel=0.025)
+        m.box(0x93552f, (0.108, 0.12, 0.404), h + Vector((0, -0.1, 0)), bevel=0.02)
+        m.box(0xffc23a, (0.116, 0.045, 0.05), h + Vector((0, -0.165, 0)), bevel=0.008)
     if "pot" in extras and left_hand is not None:
-        h = left_hand + Vector((0.02, -0.05, 0.06))
-        m.cyl(0xb8bec4, 0.13, 0.12, 0.15, h + Vector((0, -0.04, 0.1)), seg=16)
-        m.cyl(0x8a9096, 0.135, 0.135, 0.02, h + Vector((0, 0.04, 0.1)), seg=16)
-        m.ball(0x333333, 0.02, h + Vector((0, 0.06, 0.1)), seg=6, ring=4)
+        h = left_hand + Vector((-0.02, -0.02, 0.17))
+        m.cyl(0xb9c3cb, 0.165, 0.17, 0.24, h + Vector((0, -0.08, 0)), seg=22)
+        m.tube(0xe4eaee, [h + Vector((math.cos(a) * 0.172, 0.04, math.sin(a) * 0.172)) for a in (2 * math.pi * k / 22 for k in range(22))], 0.012, seg=5, closed=True)
+        m.cyl(0xc9772c, 0.16, 0.16, 0.02, h + Vector((0, 0.035, 0)), seg=20)
+        for k in range(6):
+            m.ball([0x5fa03a, 0xfff1d6, 0xc8202f][k % 3], 0.026, h + Vector((math.cos(k * 1.9) * 0.09, 0.048, math.sin(k * 1.9) * 0.09)), (1, 0.5, 1), seg=7, ring=5)
 
 
 STAND = dict(pelvis=(0, 0.95, 0), feet=((-0.1, 0.085, 0.0), (0.1, 0.085, 0.0)), hands=((-0.27, 0.84, 0.03), (0.27, 0.84, 0.03)), knee=(0, 0, 1), elbow=(0, 0, -1))
@@ -584,8 +825,8 @@ def cub():
     return [obj(body, "Body"), obj(front, "WheelF", (0, 0.31, 0.62)), obj(rear, "WheelR", (0, 0.31, -0.62))]
 
 
-def scooter():
-    m = Mesh()
+def scooter(detail=0.7):
+    m = Mesh(detail)
     paint = 0xf4f4f4
     for z in (0.56, -0.56):
         c = Vector((0, 0.26, z))
@@ -616,7 +857,7 @@ def scooter():
 
 
 def cyclo():
-    m = Mesh(0.55)
+    m = Mesh(0.42)
     blue = 0x1f4f7a
     seat = 0xb8302a
     for x in (-0.56, 0.56):
@@ -649,29 +890,47 @@ def cyclo():
     return [obj(m, "Cyclo")]
 
 
-MOODS = ("neutral", "happy", "scared", "angry")
+def shrink(meshes, st, pelvis):
+    """Scales a whole person about the ground (standing) or the seat."""
+    k = st.get("scale", 1.0)
+    base = Vector(pelvis)
+    for bm in meshes:
+        bmesh.ops.transform(bm, matrix=Matrix.Translation(base) @ Matrix.Scale(k, 4) @ Matrix.Translation(-base), verts=bm.verts)
+    return lambda p: base + (Vector(p) - base) * k
 
 
-def faces(m, look, st):
-    """One face node per mood around the head of m, toggled by visibility in the game."""
-    out = []
-    for mood in MOODS:
-        fm = Mesh(m.detail)
-        features(fm, m.H, look, dict(st, mood=mood))
-        out.append(obj(fm, f"Face_{mood}"))
-    return out
+def character(look, st, pose, arms, base=(0, 0, 0), body="Body"):
+    """Body, split arms, a turning head and its four painted faces, all with useful pivots."""
+    m, right, left, top = (Mesh(0.85) for _ in range(4))
+    r, l, neck, H = figure(m, look, st, pose, right if arms else None, left if arms == 2 else None, top)
+    patches = face_patches(H, look, st)
+    place = shrink([m.bm, right.bm, left.bm, top.bm] + [bm for _, bm in patches], st, base)
+    out = [obj(m, body), obj(top, "Head", place(neck))]
+    if arms:
+        out.append(obj(right, "ArmR", place(r)))
+    if arms == 2:
+        out.append(obj(left, "ArmL", place(l)))
+    return out + [face_obj(name, bm, look["skin"], place(neck)) for name, bm in patches]
 
 
-def person(look, st, split=True):
-    m, arm = Mesh(0.9), Mesh(0.9)
-    shoulder, _ = figure(m, look, dict(st, split_face=split), STAND, arm)
-    return [obj(m, "Body"), obj(arm, "ArmR", shoulder)] + (faces(m, look, st) if split else [])
+def face_obj(name, bm, skin, pivot):
+    bmesh.ops.translate(bm, vec=-Vector(pivot), verts=bm.verts)
+    bmesh.ops.transform(bm, matrix=TO_BLENDER, verts=bm.verts)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(material(skin))
+    o = bpy.data.objects.new(name, me)
+    o.location = (TO_BLENDER @ Vector(pivot).to_4d()).to_3d()
+    bpy.context.scene.collection.objects.link(o)
+    return o
 
 
-def seated(look, st, pose, name="Body", detail=0.9):
+def extra(look, st, pose, detail):
+    """Single-mesh person for crowds, where every triangle is instanced many times."""
     m = Mesh(detail)
     figure(m, look, st, pose)
-    return [obj(m, name)]
+    return [obj(m, "Body")]
 
 
 def key_arms(arms, frames):
@@ -689,12 +948,10 @@ HUG = [(30, (0, 0)), (35, (-0.45, -0.35)), (49, (-0.45, -0.35)), (54, (0, 0))]
 
 
 def pillion(look, st):
-    """Seated passenger with split arms, mood faces and Cheer (frames 0 to 24) and Hug (30 to 54) arm keys."""
-    m, arm_r, arm_l = Mesh(0.9), Mesh(0.9), Mesh(0.9)
-    right, left = figure(m, look, dict(st, split_face=True), PILLION, arm_r, arm_l)
-    arms = [obj(arm_r, "ArmR", right), obj(arm_l, "ArmL", left)]
-    key_arms(arms, CHEER + HUG)
-    return [obj(m, "Body")] + arms + faces(m, look, st)
+    """Seated passenger with Cheer (frames 0 to 24) and Hug (30 to 54) arm keys."""
+    parts = character(look, st, PILLION, 2, PILLION["pelvis"])
+    key_arms([o for o in parts if o.name.startswith("Arm")], CHEER + HUG)
+    return parts
 
 
 def personas():
@@ -710,82 +967,24 @@ def personas():
     return out
 
 
-def setup_render():
-    scene = bpy.context.scene
-    for o in list(scene.objects):
-        bpy.data.objects.remove(o, do_unlink=True)
-    scene.render.engine = "BLENDER_EEVEE"
-    scene.render.resolution_x = 256
-    scene.render.resolution_y = 256
-    scene.render.resolution_percentage = 100
-    scene.render.image_settings.file_format = "PNG"
-    scene.render.image_settings.color_mode = "RGB"
-    scene.view_settings.view_transform = "Standard"
-    scene.eevee.taa_render_samples = 32
-    cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam"))
-    cam.data.lens = 85
-    scene.collection.objects.link(cam)
-    scene.camera = cam
-    lights = []
-    for name, pos, energy, size in (("Key", (0.9, 2.3, 1.6), 55, 1.5), ("Fill", (-1.3, 1.5, 1.2), 22, 2.0), ("Rim", (-0.4, 2.2, -1.4), 60, 1.0)):
-        light = bpy.data.objects.new(name, bpy.data.lights.new(name, "AREA"))
-        light.data.energy = energy
-        light.data.size = size
-        light.data.use_shadow = False
-        scene.collection.objects.link(light)
-        look_at(light, pos, (0, 1.55, 0))
-        lights.append(light)
-    if scene.world is None:
-        scene.world = bpy.data.worlds.new("World")
-    return scene, cam
-
-
-def look_at(o, pos, target):
-    p = (TO_BLENDER @ Vector(pos).to_4d()).to_3d()
-    t = (TO_BLENDER @ Vector(target).to_4d()).to_3d()
-    o.location = p
-    o.rotation_euler = (t - p).to_track_quat("-Z", "Y").to_euler()
-
-
-def portrait(scene, cam, name, objs, background):
-    rgb = tuple(srgb(((background >> s) & 255) / 255) for s in (16, 8, 0))
-    world = scene.world
-    bg = world.node_tree.nodes.get("Background")
-    bg.inputs["Color"].default_value = (*rgb, 1)
-    bg.inputs["Strength"].default_value = 0.55
-    look_at(cam, (0.4, 1.72, 1.85), (0, 1.56, 0))
-    scene.render.filepath = os.path.join(PORTRAITS, f"{name}.png")
-    bpy.ops.render.render(write_still=True)
-    clear(objs)
-
-
 def main():
     os.makedirs(MODELS, exist_ok=True)
-    os.makedirs(PORTRAITS, exist_ok=True)
-    scene, cam = setup_render()
+    for o in list(bpy.context.scene.objects):
+        bpy.data.objects.remove(o, do_unlink=True)
     export("cub", cub())
-    export("driver", seated(DRIVER, DRIVER_STYLE, DRIVE, "Driver"))
+    export("driver", character(DRIVER, DRIVER_STYLE, DRIVE, 0))
     export("scooter", scooter())
+    export("parked", scooter(0.3))
     export("cyclo", cyclo())
     for i, (look, st) in enumerate(RIDERS):
-        export(f"rider_{i}", seated(look, st, SCOOT, detail=0.6))
+        export(f"rider_{i}", extra(look, st, SCOOT, 0.42))
     for i, (look, st) in enumerate(PEDESTRIANS):
-        export(f"ped_{i}", [obj(figure_only(look, st), "Body")])
+        export(f"ped_{i}", extra(look, st, STAND, 0.36))
     for pid, look in personas():
-        st = STYLE[pid]
-        export(f"person_{pid}", person(look, st))
-        export(f"seated_{pid}", pillion(look, st), animated=True)
-        for mood in MOODS:
-            portrait(scene, cam, pid if mood == "neutral" else f"{pid}_{mood}", person(look, dict(st, mood=mood), split=False), mix(look["shirt"], 0xfff6e8, 0.72))
-    portrait(scene, cam, "driver", person(DRIVER, DRIVER_STYLE, split=False), 0xfbe7b0)
+        export(f"person_{pid}", character(look, STYLE[pid], STAND, 1))
+        export(f"seated_{pid}", pillion(look, STYLE[pid]), animated=True)
     for name, count, size in REPORT:
         print(f"ASSET {name}: {count} tris, {size / 1024:.1f} KB")
-
-
-def figure_only(look, st):
-    m = Mesh(0.55)
-    figure(m, look, st, STAND)
-    return m
 
 
 main()

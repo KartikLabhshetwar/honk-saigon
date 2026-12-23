@@ -1,5 +1,5 @@
 export type PersonaId = 'aunty' | 'student' | 'business' | 'grandma' | 'tourist' | 'chef';
-export type Hat = 'conical' | 'cap' | 'helmet' | 'bun' | 'none';
+export type Hat = 'conical' | 'cap' | 'helmet' | 'toque' | 'none';
 export type Mood = 'neutral' | 'happy' | 'scared' | 'angry';
 export const MOODS: Mood[] = ['neutral', 'happy', 'scared', 'angry'];
 
@@ -93,7 +93,7 @@ export const PERSONAS: Persona[] = [
     name: 'Aunty Lan',
     title: 'Street-food vendor',
     trait: 'Chatty. Tips well for a smooth ride.',
-    look: { skin: 0xc68a5e, shirt: 0xe07a8f, pants: 0x3a3a46, hair: 0x1d1a18, hat: 'conical', hatColor: 0xe9d8a1, glasses: false },
+    look: { skin: 0xe8aa81, shirt: 0xe85a46, pants: 0x2f62a8, hair: 0x1c1826, hat: 'conical', hatColor: 0xe9cf93, glasses: false },
     bio: 'Has sold spring rolls by the market for twenty-five years. Knows everyone, feeds everyone, and has an opinion about everything.',
     stages: ['Stranger', 'Regular', 'Favourite driver', 'Honorary child', 'Market legend', 'Family'],
     perk: { name: 'Word of mouth', text: 'The whole market hears about you: +10% tips on every ride.', effect: { tip: 1.1 } },
@@ -142,7 +142,7 @@ export const PERSONAS: Persona[] = [
     name: 'Minh',
     title: 'University student',
     trait: 'Late for an exam. Loves speed, small budget.',
-    look: { skin: 0xd9a77a, shirt: 0xffffff, pants: 0x1f3550, hair: 0x15120f, hat: 'none', hatColor: 0x000000, glasses: true },
+    look: { skin: 0xf1c19b, shirt: 0xf7f1e4, pants: 0x2b8070, hair: 0x1c1826, hat: 'none', hatColor: 0x000000, glasses: true },
     bio: 'Second-year architecture student who sleeps through every alarm. Sketches buildings on napkins and dreams of designing a bridge.',
     stages: ['Stranger', 'Regular', 'Study buddy', 'Big sibling', 'Co-pilot', 'Lifelong friend'],
     perk: { name: 'Exam luck', text: 'Your combo bonus grows 50% faster.', effect: { combo: 1.5 } },
@@ -191,7 +191,7 @@ export const PERSONAS: Persona[] = [
     name: 'Mr. Hoang',
     title: 'Office manager',
     trait: 'Hates crashes. Pays big for a clean ride.',
-    look: { skin: 0xc99568, shirt: 0x4f86c6, pants: 0x222428, hair: 0x2a2420, hat: 'helmet', hatColor: 0x222428, glasses: true },
+    look: { skin: 0xc58f61, shirt: 0x86bfe4, pants: 0x322e40, hair: 0x1c1826, hat: 'none', hatColor: 0x000000, glasses: true },
     bio: 'Runs a logistics office with a colour-coded calendar. Strict on the outside, secretly grows bonsai trees and talks to them.',
     stages: ['Stranger', 'Regular', 'Preferred vendor', 'Trusted partner', 'Board advisor', 'Bonsai friend'],
     perk: { name: 'Expense account', text: 'Your meter runs 10% richer on every ride.', effect: { fare: 1.1 } },
@@ -240,7 +240,7 @@ export const PERSONAS: Persona[] = [
     name: 'Grandma Tu',
     title: 'Retired teacher',
     trait: 'Nervous rider. Crashes hurt double, tips are sweet.',
-    look: { skin: 0xc28a62, shirt: 0x9b7cc6, pants: 0x3a3030, hair: 0xd8d4cc, hat: 'bun', hatColor: 0xd8d4cc, glasses: true },
+    look: { skin: 0xb57e57, shirt: 0xb48ae0, pants: 0x2a7359, hair: 0xdcd7e0, hat: 'none', hatColor: 0x000000, glasses: true },
     bio: 'Taught literature for forty years and still corrects the spelling on shop signs. Visits her grandson every week with a bag of oranges.',
     stages: ['Stranger', 'Regular', 'Star pupil', 'Grandchild', 'Favourite grandchild', 'Family'],
     perk: { name: 'Calm hands', text: 'Crashes cut your tips half as much.', effect: { crash: 0.5 } },
@@ -289,7 +289,7 @@ export const PERSONAS: Persona[] = [
     name: 'Priya',
     title: 'Backpacker from Pune',
     trait: 'Loves honks and speed. Generous when thrilled.',
-    look: { skin: 0xa8714a, shirt: 0xf2c230, pants: 0x2a6f6a, hair: 0x120e0c, hat: 'cap', hatColor: 0xd8433b, glasses: false },
+    look: { skin: 0x8a5433, shirt: 0xf7b32b, pants: 0x2d4f7c, hair: 0x1c1826, hat: 'cap', hatColor: 0xd8332b, glasses: false },
     bio: 'Software tester on a three-month career break, filming a travel vlog. Compares every street to Pune and every soup to her mother\'s dal.',
     stages: ['Stranger', 'Regular', 'Travel buddy', 'Bestie', 'Vlog co-star', 'Family in Pune'],
     perk: { name: 'Fan club', text: 'Your regulars call you twice as often.', effect: { calls: 2 } },
@@ -338,7 +338,7 @@ export const PERSONAS: Persona[] = [
     name: 'Chef Bao',
     title: 'Pho cook',
     trait: 'Carrying a full pot of broth. Do not crash!',
-    look: { skin: 0xc68a5e, shirt: 0xf4f1e8, pants: 0x2b2b38, hair: 0x1d1a18, hat: 'cap', hatColor: 0xf4f1e8, glasses: false },
+    look: { skin: 0xbc734c, shirt: 0xf6f0e4, pants: 0x3a4a72, hair: 0x1c1826, hat: 'toque', hatColor: 0xf9f4ea, glasses: false },
     bio: 'Simmers his father\'s pho broth, the beef noodle soup, for eight hours every night. Carries the pot himself because nobody else is trusted with it.',
     stages: ['Stranger', 'Regular', 'Taste tester', 'Family', 'Sous chef', 'Heir to the pot'],
     perk: { name: 'Pho for the road', text: '+10% ride time on every ride.', effect: { time: 1.1 } },

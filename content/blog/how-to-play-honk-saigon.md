@@ -4,7 +4,7 @@ description: A step-by-step guide to Honk Saigon for new players. Learn the cont
 published: 2026-12-23
 updated: 2026-12-23
 image: /screenshots/morning-commute.jpg
-imageAlt: The first level of Honk Saigon, with the earnings counter, the shift clock, an orange arrow pointing to Chef Bao and the controls legend at the bottom
+imageAlt: The first level of Honk Saigon, with the earnings counter, the shift clock, an orange arrow pointing to Minh and the controls legend at the bottom
 ---
 To play Honk Saigon, open [honksaigon.fun](/) and press Enter or tap Start your shift. Then drive to the customer marked in orange, stop inside the orange ring to pick them up, and follow the green arrow to their drop-off. Each drop-off pays a fare plus a tip, and you clear the level by earning the goal shown on screen before the shift clock hits zero.
 

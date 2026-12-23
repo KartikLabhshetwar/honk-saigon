@@ -4,7 +4,7 @@ description: Three stars in Honk Saigon means earning twice the goal. This strat
 published: 2026-12-23
 updated: 2026-12-23
 image: /screenshots/neon-night.jpg
-imageAlt: A night shift in Honk Saigon with a 210,000 VND goal, 2:30 on the clock and an orange arrow pointing to the next pickup
+imageAlt: A night shift in Honk Saigon with a 210,000 VND goal, 2:23 on the clock and an orange arrow pointing to the next pickup
 ---
 To get three stars on a Honk Saigon level, you have to earn twice that level's goal before the shift clock runs out. The fastest way there is clean, early drop-offs in a row. Every crash-free ride raises your combo, and the combo multiplies every tip after it. Near-miss chains, Rush rides and regulars who call you add the rest.
 
