@@ -10,7 +10,7 @@ from scipy.sparse.csgraph import connected_components
 
 import things
 from art import centred, fitted
-from atlas import spread
+from atlas import charts, spread
 from figure import EVEN, Figure, file
 from human import BONES, Shape, normals, spot
 
@@ -248,7 +248,7 @@ def sampled(card, step=0.0004):
     return p[pick, 0] * (1 - a - b) + p[pick, 1] * a + p[pick, 2] * b
 
 
-def brow_hairs(figure, count=520, steps=9):
+def brow_hairs(figure, count=520, steps=24):
     """Every hair of both brows as a row of points seen from the front, with how strong each point is."""
     lift, thick, arch, full = figure.brow
     eye = spot(figure.marks, "joint-l-eye")
@@ -315,6 +315,33 @@ def no_tail(locks, head):
     locks.faces = [f for f in locks.faces if locks.points[[c[0] for c in f], 2].min() > behind]
 
 
+def mouth_lines(figure):
+    """Half the width of the mouth, and how high the top, the gap and the bottom of the lips are in the middle."""
+    p, lips = figure.body.points, figure.lips
+    near = (lips > 0) & (p[:, 2] > figure.mouth[2] - 0.03)
+    x, y, lips = np.abs(p[near, 0]), p[near, 1], lips[near]
+    middle = x < x.min() + 0.001
+    high, low = y[middle & (lips > 0.4)].max(), y[middle & (lips > 0.2)].min()
+    return x[lips > 0.5].max() + 0.002, high, y[middle & (lips < 0.4) & (y > low + 0.004) & (y < high - 0.004)].max(), low
+
+
+def lip_shape(x, y, wide, high, gap, low):
+    """How much of a lip there is: full in the middle and pointed at the corners. The base mesh ends its lips in square corners."""
+    t = np.clip(x / wide, 0, 1)
+    line = gap + 0.0008 * t ** 2
+    top = line + (high - gap) * 0.94 * (1 - t ** 2) ** 0.8 - 0.0007 * np.exp(-(x / 0.0028) ** 2)
+    bottom = line - (gap - low) * 0.88 * (1 - t ** 2.4) ** 0.8
+    return np.clip(np.minimum(top - y, y - bottom) / 0.0014 + 0.5, 0, 1) * (t < 1)
+
+
+def strands(at, facing, size):
+    """Streaks along the hair where it starts to grow: up the forehead and back along the temples."""
+    lane = np.random.default_rng(11).random(4001)
+    front = np.clip(np.abs(facing[..., 2]) * 1.6 - 0.4, 0, 1)
+    across = lambda v: np.interp(v / size % 4000, np.arange(4001), lane)
+    return across(at[..., 0]) * front + across(at[..., 1] + at[..., 2] * 0.3) * (1 - front)
+
+
 def flushed(figure, at, lips, ears, nod, pixel):
     """How the colour of a living face departs from an even tone: a red nose, cheeks and ears, tired eyes, darker lips, a shaved jaw on men, and blotches."""
     man = figure.shape.gender > 0.5
@@ -327,8 +354,8 @@ def flushed(figure, at, lips, ears, nod, pixel):
         (np.clip(spotted(0, low * 0.6, 0.013, 0.013) + 0.8 * spotted(0.036, low * 0.55, 0.018, 0.015) + 0.8 * ears * np.clip((x - 0.07) / 0.007, 0, 1), 0, 1), (0.03, -0.09, -0.09)),
         (spotted(0.031, -0.0145, 0.013, 0.0055), (-0.07, -0.11, -0.08)),
         (spotted(0.031, 0.0085, 0.017, 0.005), (-0.10, -0.14, -0.13)),
-        (np.clip((lips - 0.72) / 0.28, 0, 1) ** 1.5 * front, (-0.13, -0.21, -0.19) if man else (-0.09, -0.25, -0.22)),
-        (np.clip((low * 0.76 - y) / 0.01, 0, 1) * np.clip((y - low * 1.95) / 0.02, 0, 1) * np.clip((at[..., 2] - figure.head.centre[2] + 0.02) / 0.03, 0, 1) * (1 - np.clip((lips - 0.3) / 0.4, 0, 1)) * np.clip((nod - 0.35) / 0.4, 0, 1) * man, (-0.15, -0.125, -0.09)),
+        (lips, (-0.13, -0.21, -0.19) if man else (-0.09, -0.25, -0.22)),
+        (np.clip((low * 0.76 - y) / 0.01, 0, 1) * np.clip((y - low * 1.95) / 0.02, 0, 1) * np.clip((at[..., 2] - figure.head.centre[2] + 0.02) / 0.03, 0, 1) * (1 - lips) * np.clip((nod - 0.35) / 0.4, 0, 1) * man, (-0.15, -0.125, -0.09)),
     ):
         out = out * (1 + amount[..., None] * np.array(colour))
     for seed, size, much in ((5, 0.009, 0.045), (6, 0.0022, 0.035)):
@@ -348,7 +375,7 @@ def complexion(figure, hair=None, reach=0.013, skin=LIGHT, moustache=None):
     @cache
     def drawn():
         """Where the mouth, the brows and the lashes are by the time of painting, since sandals raise the whole figure."""
-        return figure.mouth, brow_hairs(figure), sampled(figure.lashes)
+        return figure.mouth, brow_hairs(figure), sampled(figure.lashes), mouth_lines(figure)
 
     if hair is not None:
         locks = [p for p in figure.parts if p.name in hair[0]]
@@ -360,7 +387,7 @@ def complexion(figure, hair=None, reach=0.013, skin=LIGHT, moustache=None):
         under[:, 0] = np.clip(1.6 - d / reach, 0, 1) * (y > -0.045) * (1 - 0.88 * brow) * (1 - figure.ears)
 
     def go(c, rgba, inside, normal):
-        mouth, hairs, lashes = drawn()
+        mouth, hairs, lashes, lines = drawn()
         rgb = rgba[..., :3]
         head = c.part.weights[[k[0] for f in c.faces for k in f]][:, BONES.index("Head")].mean()
         middle = cheek if head > 0.1 else np.median(rgb[inside], 0)
@@ -376,10 +403,21 @@ def complexion(figure, hair=None, reach=0.013, skin=LIGHT, moustache=None):
             edge = np.clip(np.maximum(np.maximum((x - 0.042) / 0.008, (y - 0.026) / 0.008), corner), 0, 1)
             clean = ndimage.grey_closing(tone, size=max(3, int(0.004 / fine)))
             rgb = rgb * (1 + (clean / np.maximum(tone, 0.02) - 1) * edge)[..., None]
+            front = np.clip((at[..., 2] - mouth[2] + 0.03) / 0.01, 0, 1)
+            lips = lip_shape(x, at[..., 1], *lines) * front
+            old = ndimage.gaussian_filter((c.spread_out(figure.lips[:, None])[..., 0] > 0.02) * 1.0, 0.0015 / fine) * 2
+            old = (np.clip(np.maximum(old, 1.7 - np.hypot(x - lines[0], at[..., 1] - lines[2]) / 0.0045), 0, 1) * front)[..., None]
+            blur = lambda v: ndimage.gaussian_filter(v, (0.005 / fine, 0.005 / fine, 0))
+            plain = blur(rgb * (1 - old)) / np.maximum(blur(1 - old), 0.001)
+            dimple = np.exp(-((at[..., 1] - lines[2] + 0.001) / 0.0025) ** 2) * np.clip(x / lines[0] * 5 - 3.9, 0, 1) * np.clip(6.1 - x / lines[0] * 5, 0, 1) * front
+            rgb = (rgb + (plain - rgb) * old * (1 - lips[..., None])) * (1 - dimple[..., None] * np.array([0.13, 0.19, 0.18]))
             tone = light(rgb)
-            rgb = rgb * flushed(figure, at, c.spread_out(figure.lips[:, None])[..., 0], c.spread_out(figure.ears[:, None])[..., 0], c.spread_out(c.part.weights[:, BONES.index("Head")][:, None])[..., 0], fine)
+            rgb = rgb * flushed(figure, at, lips, c.spread_out(figure.ears[:, None])[..., 0], c.spread_out(c.part.weights[:, BONES.index("Head")][:, None])[..., 0], fine)
         if hair is not None and head > 0.1:
             k = c.spread_out(under)
+            facing = c.spread_out(body.facing)
+            streak = strands(at, facing, 0.0009) * 0.6 + strands(at, facing, 0.0035) * 0.4 - 0.5
+            k = np.clip((k - 0.45 + streak[..., None] * 0.7) * 4 + 0.5, 0, 1) * np.clip(k * 6 - 0.5, 0, 1)
             rgb = rgb * (1 - k * 0.93) + np.array(hair[1]) * k * 0.93
         if moustache is not None and c.at[2] > figure.head.centre[2] - 0.03:
             at = c.spread_out(c.part.points)
@@ -394,7 +432,7 @@ def complexion(figure, hair=None, reach=0.013, skin=LIGHT, moustache=None):
                 wide = max(0.00013, fine * 0.62)
                 far, i = things.cKDTree(places[:, :2]).query(hairs[:, :2], 6)
                 ink = np.zeros(len(places))
-                np.add.at(ink, i, np.exp(-(far / wide) ** 2) * hairs[:, 2:] * 0.42)
+                np.add.at(ink, i, np.exp(-(far / wide) ** 2) * hairs[:, 2:] * 0.16 * max(1, 0.00024 / wide) ** 2)
                 brow = np.zeros(tone.shape)
                 brow[close] = 1 - np.exp(-ink)
                 brow = np.clip(brow * 0.72 + ndimage.gaussian_filter(brow, 0.0008 / fine) * 0.34, 0, 0.88)
@@ -485,7 +523,7 @@ def sun_print():
     return art
 
 
-def helmet_paint(base, stripe, second):
+def helmet_paint(base, stripe, second, soft=0.05):
     """A lacquered shell with two racing stripes and a few scuffs."""
     h, w = 256, 1024
     rng = np.random.default_rng(12)
@@ -495,8 +533,8 @@ def helmet_paint(base, stripe, second):
     up = y / h
     across = np.sin(around) * np.cos(up * 1.45)
     for lo, hi, colour in ((0.10, 0.23, stripe), (0.26, 0.30, second)):
-        band = (np.abs(across) > lo) & (np.abs(across) < hi)
-        out[band] = colour
+        band = np.clip((((hi - lo) / 2 - np.abs(np.abs(across) - (lo + hi) / 2)) / soft + 0.5), 0, 1)[..., None]
+        out = out * (1 - band) + np.array(colour) * band
     low = up < 0.1
     out[low] = np.array(second) * 0.9
     out *= 1 + things.smooth_noise(rng, h, w, (50, 80))[..., None] * 0.05
@@ -568,7 +606,7 @@ def hero_budget(suit, *hair):
         near[name], far[name] = 2200, 110
     for name in ("shoes01", "shoes03", "shoes04", "shoes05"):
         near[name], far[name] = 900, 60
-    near["toigo_round_glasses_leopard"] = 700
+    near["toigo_round_glasses_leopard"], far["toigo_round_glasses_leopard"] = 900, 0
     return near, far
 
 
@@ -594,7 +632,7 @@ def driver():
     )
     shoes.paint = cloth((always, [tint((0.62, 0.61, 0.59), 0.9, 0.4)]))
     things.tuck(hair, f.head, 0.012, lambda p: f.head.centre[1] - 0.02)
-    f.add(*things.helmet(f.head, helmet_paint((0.93, 0.66, 0.10), (0.96, 0.94, 0.88), (0.12, 0.12, 0.13))))
+    f.add(*things.helmet(f.head, helmet_paint((0.93, 0.66, 0.10), (0.96, 0.94, 0.88), (0.12, 0.12, 0.13), soft=0.02)))
     f.add(things.strap(f.bare, f.head, things.plain((0.06, 0.06, 0.06))))
     return finish(f, 2048, {"skin": 8800, "male_casualsuit05": 7200, "shoes05": 1100, "short02": 700}, {"skin": 260, "male_casualsuit05": 480, "shoes05": 80, "short02": 40})
 
@@ -608,9 +646,15 @@ def shoulder(figure, suit, colour, trim, **more):
     figure.add(*parts)
 
 
-def worn(frames):
-    """Brings glasses forward so that the bridge rests on the nose."""
-    frames.points = frames.points + [0, -0.002, 0.003]
+def no_glass(frames):
+    """Takes the clear lenses out. Simplified together with the rims, they left gaps in them."""
+    glass = [id(f) for c in charts([frames]) if c.box[1] > 0.6 and len(c.faces) > 1 for f in c.faces]
+    frames.faces = [f for f in frames.faces if id(f) not in glass]
+
+
+def worn(frames, ahead=0.003):
+    """Brings glasses forward so that the bridge rests on the nose and no brow or cheek cuts through the rims."""
+    frames.points = frames.points + [0, -0.002, ahead]
 
 
 def student():
@@ -619,7 +663,7 @@ def student():
     shoes = f.wear("clothes/shoes05", rough=0.7)
     hair = f.grow("short01")
     frames = f.wear("more/clothes/spamrakuen_tbm_glasses_frames_01", image=file("more/clothes/spamrakuen_tbm_glasses_frames_01/TBM_Glasses_Frames_01.png"), rough=0.3, density=0.5)
-    f.face()
+    f.face(full=1.3)
     f.settle()
     worn(frames)
     tuck_in(suit, f.waist)
@@ -655,7 +699,7 @@ def business():
     f.wear("clothes/shoes03", rough=0.32)
     hair = f.grow("short04")
     frames = f.wear("more/clothes/spamrakuen_tbm_glasses_frames_01", image=file("more/clothes/spamrakuen_tbm_glasses_frames_01/TBM_Glasses_Frames_01.png"), rough=0.25, metal=0.6, density=0.5)
-    f.face()
+    f.face(full=1.35)
     f.settle()
     worn(frames)
     f.body.paint = complexion(f, (["short04"], (0.19, 0.172, 0.168)))
@@ -671,7 +715,7 @@ def aunty():
     f = Figure(Shape(0, 0.68, 0.45, 0.66, 0.5, 0.4, extra={"head/head-round": 0.5, "head/head-fat-incr": 0.35}), "woman", curl=0.8, thumb=0.6, moody=True)
     suit = f.wear("clothes/female_casualsuit01", rough=0.86, flaps=True)
     hair = f.grow("ponytail01")
-    f.face()
+    f.face(full=1.15)
     f.settle()
     f.body.paint = complexion(f, (["ponytail01"], BLACK), skin=TAN)
     hair.paint = hair_colour(BLACK)
@@ -694,10 +738,12 @@ def grandma():
     frames = f.wear("more/clothes/toigo_round_glasses_leopard", "toigo_round_glasses_leopard", image=file("more/clothes/toigo_round_glasses_leopard/Glasses-leopard.png"), rough=0.25, metal=0.7, density=0.4)
     f.face(hair=(0.40, 0.375, 0.36), full=0.7)
     f.settle()
-    f.body.paint = complexion(f, (["ponytail01"], (0.50, 0.49, 0.48)))
+    f.body.paint = complexion(f, (["ponytail01"], (0.60, 0.59, 0.58)))
     hair.paint = hair_colour((0.56, 0.55, 0.54), 0.75)
     no_tail(hair, f.head)
-    frames.paint = lambda c, rgba, inside, normal: np.dstack([np.ones(rgba.shape[:2] + (3,)) * np.array((0.42, 0.33, 0.2)), np.full(rgba.shape[:2], float(c.box[1] < 0.6))])
+    no_glass(frames)
+    worn(frames, 0.0045)
+    frames.paint = only((0.42, 0.33, 0.2))
     tile = flowers((0.47, 0.35, 0.58), [(0.72, 0.62, 0.80), (0.80, 0.74, 0.84)], (0.33, 0.26, 0.44), seed=9, count=60)
     suit.paint = cloth((bottoms(suit, f.waist), [tint((0.10, 0.10, 0.12), 0.7), soil(0.04)]), (always, [even(), printed(tile, 0.12), soil(0.03)]))
     f.add(things.bun(f.head, things.leather((0.60, 0.59, 0.58), 4)))
@@ -713,7 +759,7 @@ def tourist():
     suit = f.wear("clothes/female_casualsuit02", rough=0.88, flaps=True)
     shoes = f.wear("clothes/shoes05", rough=0.75)
     hair = f.grow("braid01")
-    f.face(lift=0.0165)
+    f.face(lift=0.0165, full=1.15)
     f.settle()
     tuck_in(suit, f.waist)
     f.body.paint = complexion(f, (["braid01"], BLACK), skin=(0.57, 0.405, 0.305))
@@ -723,7 +769,7 @@ def tourist():
     things.tuck(hair, f.head, 0.013, lambda p: f.head.centre[1] - 0.01)
     fringe = (hair.points[:, 2] > f.head.centre[2] + 0.05) & (np.abs(hair.points[:, 0]) < 0.062)
     hair.faces = [face for face in hair.faces if not fringe[[c[0] for c in face]].any()]
-    f.add(*things.helmet(f.head, helmet_paint((0.70, 0.10, 0.10), (0.94, 0.92, 0.88), (0.10, 0.09, 0.09)), visor=False))
+    f.add(*things.helmet(f.head, helmet_paint((0.70, 0.10, 0.10), (0.94, 0.92, 0.88), (0.10, 0.09, 0.09), soft=0.03), visor=False))
     f.add(things.strap(f.bare, f.head, things.plain((0.07, 0.07, 0.07))))
     shoulder(f, suit, (0.285, 0.335, 0.245), (0.18, 0.185, 0.165), bottle=True)
     return finish(f, 1024, *hero_budget("female_casualsuit02", "braid01"))
@@ -734,7 +780,7 @@ def chef():
     suit = f.wear("clothes/male_casualsuit03", rough=0.86, flaps=True)
     f.wear("clothes/shoes04", rough=0.45)
     hair = f.grow("short01")
-    f.face(lift=0.016)
+    f.face(lift=0.016, full=1.4)
     f.settle()
     f.body.paint = complexion(f, (["short01"], BLACK), skin=TAN, moustache=(0.06, 0.05, 0.05))
     hair.paint = hair_colour(BLACK)

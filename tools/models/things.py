@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 
 import numpy as np
+from scipy import ndimage
 from scipy.interpolate import CubicSpline
 from scipy.spatial import cKDTree
 
@@ -539,7 +540,7 @@ def resting(points, part, gap=0.007):
 
 
 def taut(line, part, gap=0.004, rounds=60):
-    """Pulls a band tight over a part, with both ends where they are: it touches what bulges and spans what is hollow."""
+    """Pulls a band tight over a part, with both ends where they are: it touches what bulges, spans what is hollow and never bends sharply."""
     measure = over(part)
     for k in range(rounds + 1):
         high, out = measure(line)
@@ -548,7 +549,9 @@ def taut(line, part, gap=0.004, rounds=60):
         move = np.maximum((pull * out).sum(1), gap - high) if k else gap - high
         move[[0, -1]] = 0
         line = line + out * move[:, None]
-    return line
+    line = ndimage.gaussian_filter1d(line, 1.3, axis=0, mode="nearest")
+    high, out = measure(line)
+    return line + out * np.maximum(gap * 0.75 - high, 0)[:, None]
 
 
 def clinging(part, to, room=0.01):
@@ -668,15 +671,16 @@ def backpack(shirt, joints, cloth, trim, size=(0.30, 0.42, 0.15), bottle=False):
         path = [(x * 0.85, high - 0.075, rim(high - 0.075, False)), (x * 0.92, high - 0.02, rim(high - 0.02, False)), (x, crown - 0.012, around - 0.045), (x, crown, around), (x, crown - 0.012, around + 0.04)]
         path += [(x * (1 + 0.35 * (high - y) / 0.3), y, rim(y, True)) for y in np.linspace(high - 0.02, middle - 0.06, 6)]
         path += [(s * flank, middle - 0.1, joints["Chest"][2] + 0.02), (s * size[0] * 0.44, middle - size[1] * 0.38, rear - 0.004)]
-        path = CubicSpline(np.arange(len(path)), np.array(path))(np.linspace(0, len(path) - 1, 40))
+        path = CubicSpline(np.arange(len(path)), np.array(path))(np.linspace(0, len(path) - 1, 64))
         along = np.linspace(0, 1, len(path))
         outside = unit(path - np.array([x * 0.55, middle + 0.05, joints["Chest"][2]]))
         side = unit(np.cross(unit(np.gradient(path, axis=0)), outside)) * np.interp(along, [0.68, 0.8], [0.024, 0.009])[:, None]
         side = np.where((side[:, :1] * s) < 0, -side, side)
         thick = np.interp(along, [0.68, 0.8], [1, 0.12])
-        band = [taut(path + side * k, torso, 0.0015 + rise * thick) for k, rise in ((-1, 0.0), (-0.85, 0.007), (0, 0.0095), (0.85, 0.007), (1, 0.0))]
+        slack = np.interp(along, [0.62, 0.8, 0.96, 1], [0.0025, 0.0085, 0.0085, 0.0025])
+        band = [taut(path + side * k, torso, slack + rise * thick) for k, rise in ((-1, 0.0), (-0.85, 0.007), (0, 0.0095), (0.85, 0.007), (1, 0.0))]
         strap = clinging(face_out(sheet("pack_strap", np.array(band), trim, "Chest", rough=0.85, density=0.6), np.array([0, middle, joints["Chest"][2]])), torso)
-        tied = np.tile(np.interp(along, [0.85, 1], [0, 1]), len(band))[:, None]
+        tied = np.tile(np.interp(along, [0.92, 1], [0, 1]), len(band))[:, None]
         strap.weights = strap.weights * (1 - tied) + one("Chest", len(tied)) * tied
         out.append(strap)
     return out
