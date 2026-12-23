@@ -24,4 +24,6 @@ dist-ssr
 *.sw?
 .wrangler
 tools/art/raw
+tools/models/source
+__pycache__
 .dev.vars
