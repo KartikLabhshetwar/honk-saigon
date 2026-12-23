@@ -71,7 +71,7 @@ const petals = new Petals(scene, coarse ? 90 : 220);
 const view = new Finish(renderer, scene, camera, coarse);
 const input = new Input();
 const bike = new Bike(scene, assets);
-const traffic = new Traffic(scene, Math.max(...LEVELS.map((l) => l.traffic)), Math.max(...LEVELS.map((l) => l.cyclos)), assets);
+const traffic = new Traffic(scene, Math.max(...LEVELS.map((l) => l.traffic)), Math.max(...LEVELS.map((l) => l.cyclos)), assets, coarse);
 const fares = new Fares(scene, assets);
 const chain = new Chain();
 const sfx = new Sfx();
@@ -461,6 +461,7 @@ function play(dt: number) {
   const hit = traffic.collide(bike);
   crashed = hit.crashed || crashed;
   if (crashed) {
+    city.crowd.startle(bike.pos, 12);
     run.crash();
     fares.onCrash();
     hud.crash();
@@ -483,6 +484,7 @@ function play(dt: number) {
   }
   if (input.takeHonk()) {
     traffic.honk(bike, perk.honkRadius);
+    city.crowd.startle(bike.pos, 7);
     fares.onHonk();
     sfx.honk();
   }
@@ -547,8 +549,9 @@ renderer.setAnimationLoop((time) => {
     countT -= dt;
     if (countT < 0.85) hud.cinema(false);
     traffic.update(dt, bike);
-    bike.idle(dt, true);
+    bike.idle(dt, 'ready');
     fares.update(0, bike);
+    fares.animate(dt, bike);
     input.takeHonk();
     const label = countT > 0 ? String(Math.ceil(countT)) : 'GO!';
     if (label !== countShown) {
@@ -563,7 +566,8 @@ renderer.setAnimationLoop((time) => {
   } else if (state !== 'pause') {
     traffic.update(dt, bike);
     input.takeHonk();
-    bike.idle(dt, state === 'result' && won);
+    bike.idle(dt, state === 'result' && won ? 'win' : 'wait');
+    if (state === 'result') fares.animate(dt, bike);
   }
 
   if (goT > 0 && (goT -= dt) <= 0) hud.countdown('');
@@ -598,6 +602,7 @@ renderer.setAnimationLoop((time) => {
     navArrow.hide();
   }
 
+  if (state !== 'pause') city.crowd.update(dt, camera.position, bike);
   weather(dt);
   sun.target.position.copy(bike.pos);
   sun.position.set(bike.pos.x + 70, 84, bike.pos.z + 46);
@@ -627,6 +632,7 @@ if (import.meta.env.DEV) {
   Object.assign(window, {
     game: {
       bike,
+      crowd: city.crowd,
       traffic,
       fares,
       events,

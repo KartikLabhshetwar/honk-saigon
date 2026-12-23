@@ -3,12 +3,12 @@ import { abs, attribute, float, floor, fract, hash, luminance, mix, mx_noise_flo
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Assets } from './assets';
 import { CELL, GRID, HALF_BLOCK, LOT, ORIGIN, ROAD, SIDES, addSolid, blockCenter, makeRng, nodePos } from './city';
+import { Crowd, type Passer, type Pavement } from './crowd';
 import { cellColor, mood, paint, strokes, toon } from './look';
 import { Boxes, bx, cyl, model, sph, vertexMat, type Part } from './mesh';
 
 const WALLS = [0xf6e7c7, 0xf5bb3e, 0xa2ccbf, 0xec8167, 0xa7d7c7, 0x517e92];
 const AWNINGS = [0xc8202f, 0x1f8f74, 0x1c4fa1, 0xf0a11e, 0xc8202f, 0x2b7f9a];
-const SHIRTS = [0xffffff, 0xf2a9b8, 0x9cc3e6, 0xf4d47c, 0xb9dfa6, 0xe9b7d8, 0xd0d0d0];
 const PARKED = [0xc8202f, 0x1c4fa1, 0xf4efe2, 0x1f8f74, 0xf0a11e, 0x3a2b45];
 const NEON = [0xff4a3d, 0xffb43a, 0x3fd0ff, 0x58f0b0, 0xff6fae];
 const SIGN_PAINT: [string, string][] = [['#c8202f', '#ffe9bd'], ['#1c4fa1', '#fff3d6'], ['#1f8f74', '#fff3d6'], ['#ffb020', '#5a1420'], ['#fff1d6', '#c8202f'], ['#2a1430', '#ffb020']];
@@ -375,7 +375,7 @@ export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: bool
     }
   }
 
-  const festival = decorate(scene, rng, assets, coarse);
+  const { festival, passers } = decorate(scene, rng, assets, coarse);
   walks.build(scene, false, paving());
   kerb.build(scene, false, kerbs());
   houses.build(scene, true);
@@ -393,6 +393,7 @@ export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: bool
   awnings.build(scene, awningMaterial(), awningGeometry(), true);
   const chunks = scene.children.filter((o) => o instanceof THREE.Group).flatMap((g) => g.children.filter((m) => m instanceof THREE.InstancedMesh));
   return {
+    crowd: new Crowd(scene, passers, assets, coarse),
     setFestival: (on: boolean) => festival.forEach((m) => (m.visible = on)),
     cull: (eye: THREE.Vector3, reach: number) => {
       for (const c of chunks) c.visible = c.boundingSphere!.distanceToPoint(eye) < reach;
@@ -410,7 +411,7 @@ function decorate(scene: THREE.Scene, rng: () => number, assets: Assets, coarse:
   const flame = new Boxes();
   const shade = new Boxes();
   const parked = new Boxes();
-  const peds = assets.pedestrians.map(() => new Boxes());
+  const passers: Passer[] = [];
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
   const p0 = new THREE.Vector3();
@@ -426,11 +427,16 @@ function decorate(scene: THREE.Scene, rng: () => number, assets: Assets, coarse:
   for (let bi = 0; bi < GRID; bi++) {
     for (let bj = 0; bj < GRID; bj++) {
       const c = blockCenter(bi, bj);
-      for (const [nx, nz] of SIDES) {
+      const sides = SIDES.map(([nx, nz]): Pavement => ({ center: c.clone(), nx, nz, things: [-EDGE, 0, EDGE].map((t) => ({ n: EDGE, t, r: 0.18 })), next: [] }));
+      for (const on of sides) {
+        const { nx, nz, things } = on;
+        const facing = (x: number, z: number) => sides.find((s) => s.nx === x && s.nz === z)!;
+        on.next = [facing(-nz, nx), facing(nz, -nx)];
         const tx = -nz;
         const tz = nx;
         const yaw = Math.atan2(nx, nz);
         const at = (n: number, t: number, y: number, out: THREE.Vector3) => out.set(c.x + nx * n + tx * t, y, c.z + nz * n + tz * t);
+        const along = (p: THREE.Vector3) => (p.x - c.x) * tx + (p.z - c.z) * tz;
         for (const t of [-EDGE, 0]) {
           at(EDGE, t, 0, a);
           poles.add(a.x, 0, a.z, 0.28, 7.8, 0.28, 0xb7a79a);
@@ -446,6 +452,7 @@ function decorate(scene: THREE.Scene, rng: () => number, assets: Assets, coarse:
             const s = 0.86 + rng() * 0.3;
             (rng() < 0.42 ? flame : shade).add(a.x, a.y, a.z, s, s, s, 0xffffff, rng() * 6.28);
             addSolid(a.x, a.z, 0.3);
+            things.push({ n: EDGE - 0.35, t: along(a), r: 0.3 });
           }
           at(HALF_BLOCK, t * 1.15, 8.4, a);
           at(HALF_BLOCK + ROAD, t * 1.15, 8.4, b);
@@ -465,17 +472,21 @@ function decorate(scene: THREE.Scene, rng: () => number, assets: Assets, coarse:
           at(LOT + 1.3, (rng() - 0.5) * LOT * 1.4, 0.2, a);
           carts.add(a.x, a.y, a.z, 1, 1, 1, 0xffffff, yaw);
           addSolid(a.x, a.z, 1.3);
+          things.push({ n: LOT + 1.3, t: along(a), r: 1.05 });
         }
         if (rng() < (coarse ? 0.35 : 0.8)) {
           const start = (rng() - 0.5) * LOT * 1.5;
           for (let k = 0; k < 2 + Math.floor(rng() * 2); k++) {
             at(LOT + 1.2, start + k * 0.85, 0.2, a);
+            things.push({ n: LOT + 1.2, t: start + k * 0.85, r: 0.75 });
             parked.add(a.x, a.y, a.z, 1, 1, 1, PARKED[Math.floor(rng() * PARKED.length)], yaw + 0.35 + rng() * 0.12);
           }
         }
         for (let k = 0; k < (coarse ? 1 : 2); k++) {
-          at(LOT + 0.6 + rng() * 2, (rng() - 0.5) * LOT * 1.8, 0.2, a);
-          peds[Math.floor(rng() * peds.length)].add(a.x, a.y, a.z, 1, 1, 1, SHIRTS[Math.floor(rng() * SHIRTS.length)], rng() * Math.PI * 2);
+          const n = LOT + 0.6 + rng() * 2;
+          const t = (rng() - 0.5) * LOT * 1.8;
+          const look = Math.floor(rng() * 1000);
+          passers.push({ on, n, t, look, walks: rng() < 0.6, yaw: yaw + (rng() - 0.5) * 3 });
         }
       }
     }
@@ -489,9 +500,7 @@ function decorate(scene: THREE.Scene, rng: () => number, assets: Assets, coarse:
   flame.build(scene, true, vertexMat(), treeGeometry(rng, 0x3b8a4c, 0xe5402a, 0xff8a3a, true));
   shade.build(scene, true, vertexMat(), treeGeometry(rng, 0x2c7a52, 0x4f9f4c, 0x9cc654, false));
   parked.build(scene, true, vertexMat(), assets.parked);
-  const people = vertexMat();
-  peds.forEach((p, i) => p.build(scene, true, people, assets.pedestrians[i]));
   const festive = toon();
   festive.emissiveNode = vec3(0.16, 0.02, 0.01).add(vec3(0.55, 0.06, 0.015).mul(mood.night));
-  return [garlands.build(scene, false, festive, lanternGeometry()), strings.build(scene, false)];
+  return { festival: [garlands.build(scene, false, festive, lanternGeometry()), strings.build(scene, false)], passers };
 }

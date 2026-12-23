@@ -79,6 +79,16 @@ export function collideCity(p: THREE.Vector3, r: number) {
   return hit;
 }
 
+/** Points at the nearest shop door and returns how many metres of open ground lie before its wall. */
+export function nearestDoor(p: THREE.Vector3, out: THREE.Vector3) {
+  const near = (v: number) => ORIGIN + (THREE.MathUtils.clamp(Math.floor((v - ORIGIN) / CELL), 0, GRID - 1) + 0.5) * CELL;
+  const x = near(p.x);
+  const z = near(p.z);
+  const inside = LOT - 1;
+  out.set(x + THREE.MathUtils.clamp(p.x - x, -inside, inside), 0, z + THREE.MathUtils.clamp(p.z - z, -inside, inside));
+  return Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) - LOT;
+}
+
 export function addSolid(x: number, z: number, r: number) {
   const bi = Math.floor((x - ORIGIN) / CELL);
   const bj = Math.floor((z - ORIGIN) / CELL);

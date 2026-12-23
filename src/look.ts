@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import {
-  abs, atan, attribute, cameraPosition, float, floor, fract, hash, instanceIndex, mix, mod, mrt, normalLocal, normalView, normalWorldGeometry, output, pass,
-  positionLocal, positionView, positionWorld, rotate, screenSize, screenUV, select, sin, smoothstep, step, texture, time, uniform, uv, vec2, vec3, vec4,
+  abs, atan, attribute, cameraPosition, float, floor, fract, hash, instanceIndex, mix, mod, mrt, normalGeometry, normalLocal, normalView, normalWorldGeometry, output, pass,
+  positionGeometry, positionLocal, positionView, positionWorld, rotate, screenSize, screenUV, select, sin, smoothstep, step, texture, time, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { Level } from './levels';
@@ -62,7 +62,7 @@ const facing = (p: any, n: any) => select(abs(n.y).greaterThan(0.6), p.xz, selec
 
 /** Dry-brush brightness around 1, projected in world space or, for things that move, in object space. */
 export const strokes = (moving = false, scale = 0.16, amount = 0.34) => {
-  const at: any = moving ? facing(positionLocal, normalLocal).mul(scale * 5) : facing(positionWorld, normalWorldGeometry).mul(scale);
+  const at: any = moving ? facing(positionGeometry, normalGeometry).mul(scale * 5) : facing(positionWorld, normalWorldGeometry).mul(scale);
   return texture(brush(), at).r.sub(0.5).mul(amount).add(1);
 };
 
@@ -76,6 +76,17 @@ export interface ToonOptions {
 export function toon({ moving = false, vertexColors = false, side = THREE.FrontSide }: ToonOptions = {}) {
   const m = new THREE.MeshToonNodeMaterial({ gradientMap: ramp(), vertexColors, side });
   m.colorNode = vec3(strokes(moving));
+  return m;
+}
+
+/** Toon paint for skinned people whose shirt flaps with the `wind` in the mesh's userData. */
+export function clothMaterial() {
+  const m = toon({ vertexColors: true, moving: true });
+  const wind: any = uniform(0).onObjectUpdate(({ object }: any) => object?.userData.wind ?? 0);
+  const rest: any = positionGeometry;
+  const ripple = sin(rest.y.mul(27).add(time.mul(21)).add(rest.x.mul(9))).mul(0.45).add(sin(rest.y.mul(15).sub(time.mul(13)).add(rest.x.mul(-16))).mul(0.55));
+  const loose: any = attribute('loose', 'float');
+  m.positionNode = (positionLocal as any).add((normalLocal as any).mul(loose.mul(wind).mul(ripple.mul(0.013).add(0.02))));
   return m;
 }
 

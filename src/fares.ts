@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { randomSpot, type Spot } from './city';
+import { collideCity, nearestDoor, randomSpot, type Spot } from './city';
 import type { Bike } from './bike';
 import type { Assets } from './assets';
 import { Figure, turn } from './anim';
@@ -13,9 +13,14 @@ const BASE_FARE = 12000;
 const PER_METER = 150;
 const MAX_TIP = 25000;
 const STOP_SPEED = 3.5;
-const BOARD_T = 0.8;
-const WALK_PART = 0.6;
-const LEAVE_T = 1.6;
+const JOG = 4.6;
+const STROLL = 1.35;
+const MOUNT_T = 0.75;
+const LEAVE_T = 9;
+const LOOK_BACK = [1.2, 2.9];
+const BESIDE = 0.62;
+const CHASE = 12;
+const BOARD_T = MOUNT_T + 1;
 const MOOD_T = 2.6;
 const REACT_GAP = 5;
 const THOUGHT_GAP = 14;
@@ -96,14 +101,15 @@ export class Fares {
   private thoughtIn = 0;
   private pendingThought = '';
   private board = 0;
+  private boardFrom = 1;
+  private pace = 0;
   private leave = 0;
   private leaveWave = false;
-  private walkFrom = new THREE.Vector3();
-  private leaveFrom = new THREE.Vector3();
-  private leaveSide = new THREE.Vector3();
-  private leaveTo = new THREE.Vector3();
+  private leaveDir = new THREE.Vector3();
+  private leaveYaw = 0;
   private v1 = new THREE.Vector3();
   private v2 = new THREE.Vector3();
+  private v3 = new THREE.Vector3();
   private rand = Math.random;
 
   constructor(scene: THREE.Scene, assets: Assets) {
@@ -307,69 +313,90 @@ export class Fares {
     this.combo = 0;
   }
 
-  private startLeaving(bike: Bike, toward: THREE.Vector3 | null, happy: boolean) {
+  private startLeaving(bike: Bike, happy: boolean) {
     this.leaver.show(this.persona.id);
     this.leaver.setMood(happy ? 'happy' : 'angry');
     this.leaver.group.visible = true;
     this.leave = LEAVE_T;
     this.leaveWave = happy;
-    bike.seatPos(this.leaveFrom);
-    if (toward) this.v1.subVectors(toward, this.leaveFrom);
-    else this.v1.set(-Math.cos(bike.yaw), 0, Math.sin(bike.yaw));
-    this.v1.y = 0;
-    if (this.v1.lengthSq() < 0.01) this.v1.set(1, 0, 0);
-    this.v1.normalize();
-    this.leaveSide.copy(this.leaveFrom).addScaledVector(this.v1, 0.8).setY(0);
-    this.leaveTo.copy(this.leaveSide).addScaledVector(this.v1, 2.6);
-    this.leaver.group.position.copy(this.leaveFrom);
+    this.leaveYaw = bike.yaw;
+    bike.seatPos(this.leaver.group.position);
     this.leaver.group.rotation.y = bike.yaw;
+    nearestDoor(bike.pos, this.leaveDir);
+    this.leaveDir.sub(bike.pos).setY(0);
+    if (this.leaveDir.lengthSq() < 0.01) this.leaveDir.set(1, 0, 0);
+    this.leaveDir.normalize();
+    this.leaver.mount(0, 1, this.sideOf(bike.yaw, this.leaveDir));
   }
 
-  private animate(dt: number, bike: Bike) {
-    const t = this.clock;
-    if (this.leave > 0) {
-      this.leave = Math.max(0, this.leave - dt);
-      const k = 1 - this.leave / LEAVE_T;
-      const g = this.leaver.group;
-      if (k < 0.2) {
-        const h = k / 0.2;
-        g.position.lerpVectors(this.leaveFrom, this.leaveSide, h);
-        g.position.y = (1 - h) * 0.3 + Math.sin(h * Math.PI) * 0.25;
-        this.leaver.pose(t, 0, 0, 0, Math.sin(h * Math.PI));
-      } else {
-        const w = (k - 0.2) / 0.8;
-        g.position.lerpVectors(this.leaveSide, this.leaveTo, w);
-        turn(g, Math.atan2(this.leaveTo.x - this.leaveSide.x, this.leaveTo.z - this.leaveSide.z), dt * 10);
-        this.leaver.pose(t, this.leaveWave ? 1 : 0, 1, this.leaveWave ? 0 : 0.6);
-      }
-      if (this.leave === 0) g.visible = false;
-    }
+  /** Which side of the bike a direction points to: 1 is its left, -1 its right. */
+  private sideOf(yaw: number, dir: THREE.Vector3) {
+    return dir.x * Math.cos(yaw) - dir.z * Math.sin(yaw) >= 0 ? 1 : -1;
+  }
 
+  /** Climbs off the seat and walks into the nearest shop; happy customers stop on the way to wave. */
+  private animateLeaver(dt: number) {
+    const g = this.leaver.group;
+    const gone = LEAVE_T - this.leave;
+    this.leave = Math.max(0, this.leave - dt);
+    const from = this.sideOf(this.leaveYaw, this.leaveDir);
+    if (gone < MOUNT_T) {
+      this.leaver.mount(dt, 1 - gone / MOUNT_T, from);
+      if (gone + dt >= MOUNT_T) g.position.add(this.v1.set(Math.cos(this.leaveYaw), 0, -Math.sin(this.leaveYaw)).multiplyScalar(from * BESIDE));
+      return;
+    }
+    const walked = gone - MOUNT_T;
+    const waving = this.leaveWave && walked > LOOK_BACK[0] && walked < LOOK_BACK[1];
+    const heading = Math.atan2(this.leaveDir.x, this.leaveDir.z);
+    const left = turn(g, waving ? heading + Math.PI : heading, dt * 5);
+    this.pace += ((waving ? 0 : this.leaveWave ? STROLL : STROLL * 1.35) - this.pace) * Math.min(1, dt * 6);
+    g.position.x += Math.sin(g.rotation.y) * this.pace * dt * (waving ? 0 : 1);
+    g.position.z += Math.cos(g.rotation.y) * this.pace * dt * (waving ? 0 : 1);
+    this.leaver.stand(dt, waving ? 0 : this.pace, waving ? 1 : 0, 0, left, left * 5);
+    collideCity(g.position, 0.25);
+    if (nearestDoor(g.position, this.v1) < 0.3) this.leave = 0;
+    g.visible = this.leave > 0;
+  }
+
+  /** Jogs to the bike, then swings a leg over the seat; a bike that is already moving off hurries them up. */
+  private animateBoarding(dt: number, bike: Bike) {
+    const c = this.customer.position;
+    const hurry = 1 + Math.max(0, Math.abs(bike.speed) - 1) * 0.4;
+    bike.seatPos(this.v1);
+    if (this.board > MOUNT_T) {
+      this.v2.subVectors(c, this.v1).setY(0);
+      this.boardFrom = this.sideOf(bike.yaw, this.v2);
+      this.v2.set(Math.cos(bike.yaw), 0, -Math.sin(bike.yaw)).multiplyScalar(this.boardFrom * BESIDE).add(this.v1);
+      this.v3.subVectors(this.v2, c).setY(0);
+      const far = this.v3.length();
+      const step = Math.min(far, JOG * hurry * dt);
+      if (far > 0.001) c.addScaledVector(this.v3, step / far);
+      const left = turn(this.customer, far > 0.5 ? Math.atan2(this.v3.x, this.v3.z) : bike.yaw, dt * 11);
+      this.figure.stand(dt, step / Math.max(dt, 0.001), 0, 0, left);
+      if (far - step < 0.03) this.board = MOUNT_T;
+    } else {
+      this.board = Math.max(0, this.board - dt * hurry);
+      c.copy(this.v1);
+      turn(this.customer, bike.yaw, dt * 16);
+      this.figure.mount(dt, 1 - this.board / MOUNT_T, this.boardFrom);
+    }
+    if (this.board === 0 || Math.abs(bike.speed) > 7 || c.distanceTo(bike.pos) > CHASE) {
+      this.board = 0;
+      this.customer.visible = false;
+      bike.setPassenger(this.persona.id);
+    }
+  }
+
+  /** Moves the customers' bodies without advancing the shift. */
+  animate(dt: number, bike: Bike) {
+    const t = this.clock;
+    if (this.leave > 0) this.animateLeaver(dt);
+    bike.watch = null;
     if (!this.customer.visible) return;
     const c = this.customer.position;
+    bike.watch = c.distanceTo(bike.pos) < 14 ? c : null;
     if (this.board > 0) {
-      this.board = Math.max(0, this.board - dt);
-      const k = 1 - this.board / BOARD_T;
-      bike.seatPos(this.v1);
-      this.v2.subVectors(this.walkFrom, this.v1).setY(0);
-      if (this.v2.lengthSq() < 0.01) this.v2.set(1, 0, 0);
-      this.v2.setLength(0.75).add(this.v1);
-      if (k < WALK_PART) {
-        c.lerpVectors(this.walkFrom, this.v2, k / WALK_PART);
-        turn(this.customer, Math.atan2(this.v2.x - this.walkFrom.x, this.v2.z - this.walkFrom.z), dt * 12);
-        this.figure.pose(t, 0, 1, 0);
-      } else {
-        const h = (k - WALK_PART) / (1 - WALK_PART);
-        c.lerpVectors(this.v2, this.v1, h);
-        c.y = Math.sin(h * Math.PI) * 0.35 + h * 0.3;
-        turn(this.customer, bike.yaw, dt * 14);
-        this.figure.pose(t, 0, 0, 0, Math.sin(h * Math.PI));
-      }
-      if (this.board === 0 || Math.abs(bike.speed) > 7) {
-        this.board = 0;
-        this.customer.visible = false;
-        bike.setPassenger(this.persona.id);
-      }
+      this.animateBoarding(dt, bike);
       return;
     }
 
@@ -380,8 +407,8 @@ export class Fares {
     const near = dx * dx + dz * dz < 45 * 45;
     const waving = near && (this.agitation < 0.5 || Math.sin(t * 1.1) > -0.2);
     this.wave += ((waving ? 1 : 0) - this.wave) * Math.min(1, dt * 5);
-    turn(this.customer, near ? Math.atan2(dx, dz) : this.pickup.facing, dt * 4);
-    this.figure.pose(t, this.wave, 0, this.agitation);
+    const left = turn(this.customer, near ? Math.atan2(dx, dz) : this.pickup.facing, dt * 2.6);
+    this.figure.stand(dt, 0, this.wave, this.agitation, left, left * 2.6);
   }
 
   private startRide() {
@@ -390,7 +417,6 @@ export class Fares {
     const stage = this.stage;
     this.phase = 'riding';
     this.board = BOARD_T;
-    this.walkFrom.copy(this.customer.position);
     this.marker.visible = false;
     this.promoted = false;
     do this.dest = randomSpot(this.rand);
@@ -472,7 +498,7 @@ export class Fares {
     this.promoted = delivered && this.stage > before;
     this.queue.length = 0;
     bike.setPassenger(null);
-    this.startLeaving(bike, delivered ? this.dest.pos : null, delivered && this.crashes < 2);
+    this.startLeaving(bike, delivered && this.crashes < 2);
     if (!delivered) {
       this.talk(p.lines.late, 3);
       this.setMood('angry', 3);
@@ -544,7 +570,7 @@ export class Fares {
     }
 
     this.meter += bike.vel.length() * dt * PER_METER * this.fx.fare;
-    this.rideLeft -= dt;
+    if (this.board === 0) this.rideLeft -= dt;
     if (dt > 0) this.ridingTalk(dt, bike);
     if (this.rideLeft <= 0) {
       this.combo = 0;

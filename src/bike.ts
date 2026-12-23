@@ -1,15 +1,13 @@
 import * as THREE from 'three/webgpu';
-import { collideCity } from './city';
+import { collideCity, groundHeight } from './city';
 import type { Assets } from './assets';
-import { MOODS, PERSONAS, type Mood, type PersonaId } from './personas';
+import { CUB_SEAT, PILLION_SEAT, Seated, Spring, type Drive } from './motion';
+import { PERSONAS, type Mood, type PersonaId } from './personas';
+import { present, type Rig } from './rig';
 
-interface Pillion {
-  seat: THREE.Object3D;
-  mixer: THREE.AnimationMixer;
-  cheer: THREE.AnimationAction;
-  hug: THREE.AnimationAction;
-  faces: THREE.Object3D[];
-  head: THREE.Object3D;
+interface Rider {
+  rig: Rig;
+  body: Seated;
 }
 
 const LETTER_CODES: Record<string, string> = { w: 'KeyW', a: 'KeyA', s: 'KeyS', d: 'KeyD' };
@@ -60,8 +58,9 @@ const MAX = 19;
 const ACCEL = 11;
 const RADIUS = 0.7;
 const WHEEL_R = 0.31;
-const CRASH_T = 0.6;
-const SEAT = new THREE.Vector3(0, 1.0, -0.6);
+const CRASH_T = 0.9;
+const STEER_AXIS = new THREE.Vector3(0, 0.67, -0.14).normalize();
+const PARKED_LEAN = 0.075;
 const PAINT = new THREE.Color(0x2a9d8f);
 const OPENING = [
   { eye: new THREE.Vector3(0.95, 1.95, 2.3), look: new THREE.Vector3(-0.1, 1.5, 0), fov: 40 },
@@ -71,11 +70,14 @@ const OPENING = [
 const OPENING_CUTS = [0, 0.34, 0.68, 1];
 
 export type Reaction = 'cheer' | 'flinch' | 'bounce';
+export type Pause = 'wait' | 'ready' | 'win';
+
+const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 export class Bike {
   group = new THREE.Group();
   lean = new THREE.Group();
-  passenger = new THREE.Group();
+  watch: THREE.Vector3 | null = null;
   private headlight: THREE.SpotLight;
   pos = this.group.position;
   vel = new THREE.Vector3();
@@ -86,56 +88,62 @@ export class Bike {
   crashT = 0;
   accelMul = 1;
   topMul = 1;
+  private drive: Drive = { speed: 0, pace: 0, steer: 0, bank: 0, surge: 0, planted: 1 };
   private time = 0;
   private prevSpeed = 0;
-  private accel = 0;
-  private leanAngle = 0;
-  private pitch = 0;
-  private hold = 0;
-  private cheer = 0;
-  private flinch = 0;
-  private bounce = 0;
+  private stopped = 0;
+  private bank = new Spring(2, 0.62);
+  private squat = new Spring(2.1, 0.4);
+  private heave = new Spring(3.1, 0.3);
+  private ride = new Spring(5, 0.6);
+  private kerb = 0;
+  private bars = new Spring(4.2, 0.6);
+  private wobble = new Spring(2.5, 0.17);
+  private fishtail = new Spring(2.1, 0.2);
+  private planted = new Spring(1.9, 1);
   private nervous = false;
+  private flinchLeft = 0;
   private shakeAmt = 0;
-  private driver: THREE.Object3D;
-  private driverHead: THREE.Object3D;
-  private driverFaces: THREE.Object3D[];
+  private driver: Rider;
   private grin = 0;
-  private camBase = new THREE.Vector3();
-  private fwd = new THREE.Vector3();
-  private camPos = new THREE.Vector3();
-  private look = new THREE.Vector3();
-  private seats = new Map<PersonaId, Pillion>();
-  private rider: Pillion | null = null;
+  private seats = new Map<PersonaId, Rider>();
+  private rider: Rider | null = null;
   private mood: Mood = 'neutral';
   private wheels: THREE.Object3D[];
-  private paintColors: THREE.BufferAttribute;
-  private paintIdx: number[] = [];
+  private fork: THREE.Object3D;
+  private grips = CUB_SEAT.grips!.map((g) => g.clone()) as [THREE.Vector3, THREE.Vector3];
+  private painted: { colors: THREE.BufferAttribute; ids: number[] }[];
+  private camYaw = 0;
+  private camAim = new THREE.Vector3();
+  private camShove = new THREE.Vector3();
+  private camPush = new Spring(1.1, 0.8);
+  private camRoll = new Spring(1.3, 0.8);
+  private camRise = new Spring(1.6, 0.7);
+  private fwd = new THREE.Vector3();
+  private look = new THREE.Vector3();
+  private turnQ = new THREE.Quaternion();
 
   constructor(scene: THREE.Scene, assets: Assets) {
     const bike = assets.bike.clone();
     this.wheels = ['WheelF', 'WheelR'].map((n) => bike.getObjectByName(n)!);
-    const body = bike.getObjectByName('Body') as THREE.Mesh;
-    body.geometry = body.geometry.clone();
-    this.paintColors = body.geometry.getAttribute('color') as THREE.BufferAttribute;
-    for (let i = 0; i < this.paintColors.count; i++) {
-      if (Math.abs(this.paintColors.getX(i) - PAINT.r) + Math.abs(this.paintColors.getY(i) - PAINT.g) + Math.abs(this.paintColors.getZ(i) - PAINT.b) < 0.01) this.paintIdx.push(i);
-    }
+    this.fork = bike.getObjectByName('Fork')!;
+    this.painted = ['Body', 'Fork'].map((name) => {
+      const part = bike.getObjectByName(name) as THREE.Mesh;
+      part.geometry = part.geometry.clone();
+      const colors = part.geometry.getAttribute('color') as THREE.BufferAttribute;
+      const ids = [];
+      for (let i = 0; i < colors.count; i++) if (Math.abs(colors.getX(i) - PAINT.r) + Math.abs(colors.getY(i) - PAINT.g) + Math.abs(colors.getZ(i) - PAINT.b) < 0.01) ids.push(i);
+      return { colors, ids };
+    });
+    const driverRig = assets.rig(assets.driver);
+    this.driver = { rig: driverRig, body: new Seated(driverRig, CUB_SEAT) };
+    this.lean.add(bike, driverRig.group);
     for (const p of PERSONAS) {
-      const seat = assets.seated[p.id].clone();
-      seat.position.copy(SEAT).negate();
-      const mixer = new THREE.AnimationMixer(seat);
-      const once = (clip: THREE.AnimationClip) => mixer.clipAction(clip).setLoop(THREE.LoopOnce, 1);
-      const faces = MOODS.map((m) => seat.getObjectByName(`Face_${m}`)!);
-      this.seats.set(p.id, { seat, mixer, cheer: once(assets.pillionClips.cheer), hug: once(assets.pillionClips.hug), faces, head: seat.getObjectByName('Head')! });
-      this.passenger.add(seat);
+      const rig = assets.rig(assets.personas[p.id]);
+      if (rig.prop) rig.prop.visible = false;
+      this.seats.set(p.id, { rig, body: new Seated(rig, PILLION_SEAT) });
     }
-    this.passenger.position.copy(SEAT);
     this.setPassenger(null);
-    this.driver = assets.driver.clone();
-    this.driverHead = this.driver.getObjectByName('Head')!;
-    this.driverFaces = MOODS.map((m) => this.driver.getObjectByName(`Face_${m}`)!);
-    this.lean.add(bike, this.driver, this.passenger);
     this.headlight = new THREE.SpotLight(0xfff1c8, 0, 45, 0.55, 0.6, 1.2);
     this.headlight.position.set(0, 1.2, 0.7);
     this.headlight.target.position.set(0, 0, 12);
@@ -145,26 +153,23 @@ export class Bike {
   }
 
   setPassenger(id: PersonaId | null) {
-    this.passenger.visible = id !== null;
-    for (const [k, rig] of this.seats) {
-      rig.seat.visible = k === id;
-      rig.mixer.stopAllAction();
-    }
+    for (const [k, seat] of this.seats) present(seat.rig.group, this.lean, k === id);
     this.rider = id === null ? null : this.seats.get(id)!;
+    this.rider?.body.settle();
+    this.rider?.body.update(1 / 60, this.drive, null, this.driver.body);
     this.showFace(this.mood);
     this.nervous = id !== null && !PERSONAS.find((p) => p.id === id)!.speedLover;
-    this.hold = this.cheer = this.flinch = this.bounce = 0;
+    this.flinchLeft = 0;
+    if (id !== null) this.heave.v -= 0.5;
   }
 
-  /** Triggers a passenger reaction: cheer leans back and bounces, flinch hugs the driver, bounce hops on a bump. */
+  /** Triggers a passenger reaction: cheer throws the arms up, flinch hugs the driver, bounce hops on a bump. */
   react(kind: Reaction) {
-    if (kind === 'cheer') this.cheer = this.grin = 0.9;
-    else if (kind === 'flinch') this.flinch = 0.9;
-    else this.bounce = 0.5;
-    if (!this.rider || kind === 'bounce') return;
-    const play = kind === 'cheer' ? this.rider.cheer : this.rider.hug;
-    (kind === 'cheer' ? this.rider.hug : this.rider.cheer).stop();
-    play.reset().play();
+    if (kind === 'cheer') this.grin = 0.9;
+    if (kind === 'flinch') this.flinchLeft = 0.9;
+    if (kind === 'cheer') this.rider?.body.celebrate();
+    else if (kind === 'flinch') this.rider?.body.startle();
+    else this.rider?.body.jolt(2.4);
   }
 
   /** Shows the passenger face that matches mood. */
@@ -174,7 +179,7 @@ export class Bike {
 
   private showFace(mood: Mood) {
     this.mood = mood;
-    if (this.rider) this.rider.faces.forEach((f, i) => (f.visible = MOODS[i] === mood));
+    this.rider?.rig.setMood(mood);
   }
 
   /** Adds camera shake that decays over about half a second. */
@@ -196,15 +201,23 @@ export class Bike {
     this.crashCooldown = 0;
     this.crashT = 0;
     this.shakeAmt = 0;
-    this.prevSpeed = this.accel = this.leanAngle = this.pitch = 0;
+    this.prevSpeed = this.stopped = 0;
+    for (const s of [this.bank, this.squat, this.heave, this.bars, this.wobble, this.fishtail, this.ride]) s.set(0);
+    this.kerb = 0;
+    this.planted.set(1);
+    this.camYaw = yaw;
+    this.watch = null;
+    this.driver.body.settle();
     this.setPassenger(null);
   }
 
   /** Repaints the bike body panels. */
   setPaint(hex: number) {
     const c = new THREE.Color(hex);
-    for (const i of this.paintIdx) this.paintColors.setXYZ(i, c.r, c.g, c.b);
-    this.paintColors.needsUpdate = true;
+    for (const { colors, ids } of this.painted) {
+      for (const i of ids) colors.setXYZ(i, c.r, c.g, c.b);
+      colors.needsUpdate = true;
+    }
   }
 
   setHeadlight(on: boolean) {
@@ -238,66 +251,80 @@ export class Bike {
     }
 
     this.group.rotation.y = this.yaw;
+    this.driver.body.fist = 0;
+    this.driver.body.rest = this.stopped > 1.6 && thr === 0 ? 1 : 0;
     for (const w of this.wheels) w.rotation.x += (this.speed * dt) / WHEEL_R;
-    this.leanAngle = THREE.MathUtils.lerp(this.leanAngle, -this.steer * Math.min(1, Math.abs(this.speed) / 10) * 0.38, Math.min(1, dt * 8));
     this.animate(dt);
     return crashed;
   }
 
+  /** Moves the bike on its suspension and hands its motion to the riders. */
   private animate(dt: number) {
     if (dt <= 0) return;
     this.time += dt;
-    const t = this.time;
-    this.accel += (THREE.MathUtils.clamp((this.speed - this.prevSpeed) / dt, -40, 40) - this.accel) * Math.min(1, dt * 6);
+    const { drive } = this;
+    const speed = Math.abs(this.speed);
+    const surge = THREE.MathUtils.clamp((this.speed - this.prevSpeed) / dt, -26, 14);
     this.prevSpeed = this.speed;
-    const sp = Math.min(1, Math.abs(this.speed) / MAX);
+    drive.surge += (surge - drive.surge) * Math.min(1, dt * 9);
+    drive.speed = this.speed;
+    drive.pace = Math.min(1, speed / MAX);
+    drive.steer = this.steer;
     this.crashT = Math.max(0, this.crashT - dt);
-    const c = this.crashT / CRASH_T;
-    const wobble = Math.sin(c * 26) * c;
-    const pitch = THREE.MathUtils.clamp(-this.accel * Math.sign(this.speed || 1) * 0.005, -0.05, 0.09);
-    this.pitch = THREE.MathUtils.lerp(this.pitch, pitch, Math.min(1, dt * 8));
-    this.lean.rotation.x = this.pitch + wobble * 0.05;
-    this.lean.rotation.z = this.leanAngle + wobble * 0.35;
-    this.lean.rotation.y = wobble * 0.3;
-    this.lean.position.y = -Math.min(0.05, Math.abs(this.accel) * 0.003) + Math.sin(t * 14) * 0.012 * sp + Math.sin(c * Math.PI) * 0.12;
-    this.driver.position.y = Math.sin(t * 14 + 1) * 0.015 * sp;
-    this.driver.rotation.z = -this.steer * sp * 0.1;
-    this.driver.rotation.x = Math.max(0, this.pitch) * 0.6;
+    this.flinchLeft = Math.max(0, this.flinchLeft - dt);
+    this.stopped = speed < 0.8 ? this.stopped + dt : 0;
+    drive.planted = THREE.MathUtils.clamp(this.planted.to(speed < 1.4 && this.crashT < 0.4 ? 1 : 0, dt), 0, 1);
+
+    const kerb = groundHeight(this.pos.x, this.pos.z);
+    if (kerb !== this.kerb) {
+      const knock = (kerb > this.kerb ? 1 : 0.6) * Math.min(1, 0.25 + drive.pace * 1.4);
+      this.squat.v -= knock * 1.1;
+      this.driver.body.jolt(knock * 1.6);
+      this.rider?.body.jolt(knock * 2.2);
+      this.kerb = kerb;
+    }
+    const wobble = this.wobble.to(0, dt);
+    const fishtail = this.fishtail.to(0, dt);
+    const roll = this.bank.to(this.steer * Math.min(1, speed / 9) * 0.5, dt) + wobble + drive.planted * PARKED_LEAN;
+    drive.bank = roll;
+    const pitch = this.squat.to(THREE.MathUtils.clamp(-drive.surge * 0.0055, -0.06, 0.1), dt);
+    this.lean.rotation.set(pitch, fishtail, -roll);
+    this.lean.position.y = this.ride.to(kerb, dt) + this.heave.to(-Math.min(0.03, Math.abs(roll) * 0.06), dt) + (1 - drive.pace) * (Math.random() - 0.5) * 0.0022;
+    const bars = this.bars.to(this.steer * THREE.MathUtils.lerp(0.55, 0.09, Math.sqrt(drive.pace)) - wobble * 0.8 + drive.planted * 0.1, dt);
+    this.fork.quaternion.setFromAxisAngle(STEER_AXIS, bars);
+    this.grips.forEach((g, i) => g.copy(CUB_SEAT.grips![i]).sub(this.fork.position).applyQuaternion(this.turnQ.copy(this.fork.quaternion)).add(this.fork.position));
+
+    const { body, rig } = this.driver;
+    body.watch = this.watch && speed < 7 ? THREE.MathUtils.clamp(angleTo(this.yaw, Math.atan2(this.watch.x - this.pos.x, this.watch.z - this.pos.z)), -1.15, 1.15) : null;
+    body.update(dt, drive, this.grips);
+    if (body.bumped > 0) {
+      this.heave.v += body.bumped * 0.32;
+      this.squat.v += body.bumped * 0.35;
+      this.rider?.body.jolt(body.bumped * 1.1);
+    }
     this.grin = Math.max(0, this.grin - dt * 0.4);
-    const face: Mood = this.crashT > 0 ? 'scared' : this.crashCooldown > 0 ? 'angry' : this.grin > 0 || sp > 0.8 ? 'happy' : 'neutral';
-    this.driverFaces.forEach((f, i) => (f.visible = MOODS[i] === face));
-    this.driverHead.rotation.y = this.steer * 0.42 + Math.sin(t * 0.8) * 0.16 * (1 - sp) + wobble * 0.4;
-    this.driverHead.rotation.z = -this.leanAngle * 0.55;
-    this.driverHead.rotation.x = -this.pitch * 1.4 + Math.sin(t * 14 + 0.6) * 0.018 * sp + Math.sin(t * 1.7) * 0.02;
-    if (!this.passenger.visible || !this.rider) return;
-    this.rider.mixer.update(dt);
-    this.cheer = Math.max(0, this.cheer - dt);
-    this.flinch = Math.max(0, this.flinch - dt);
-    this.bounce = Math.max(0, this.bounce - dt);
-    const cheer = Math.sin((this.cheer / 0.9) * Math.PI);
-    const flinch = Math.sin((this.flinch / 0.9) * Math.PI);
-    const bounce = Math.sin((this.bounce / 0.5) * Math.PI);
-    const wantHold = this.nervous && (Math.abs(this.speed) > 12 || this.flinch > 0 || this.crashT > 0) ? 1 : 0;
-    this.hold += (wantHold - this.hold) * Math.min(1, dt * 5);
-    const idle = (1 - this.hold) * (1 - sp) * (1 - cheer);
-    const p = this.passenger;
-    this.rider.head.rotation.y = Math.sin(t * 0.9) * 0.5 * idle - this.steer * 0.3 * sp;
-    this.rider.head.rotation.z = -this.leanAngle * 0.4 + cheer * Math.sin(t * 13) * 0.14;
-    this.rider.head.rotation.x = this.hold * 0.25 + flinch * 0.3 - cheer * 0.2;
-    p.position.y = SEAT.y + cheer * 0.1 * Math.abs(Math.sin(t * 14)) + bounce * 0.16 + Math.sin(t * 14 + 2) * 0.015 * sp;
-    p.position.z = SEAT.z + this.hold * 0.1 + flinch * 0.05;
-    p.rotation.x = this.hold * 0.3 + flinch * 0.15 - cheer * 0.3;
-    p.rotation.y = Math.sin(t * 0.6) * 0.45 * idle;
-    p.rotation.z = cheer * Math.sin(t * 12) * 0.15 + this.leanAngle * 0.3;
+    rig.setMood(this.crashT > 0 ? 'scared' : this.crashCooldown > 0 ? 'angry' : this.grin > 0 || drive.pace > 0.8 ? 'happy' : 'neutral');
+    rig.skin.userData.wind = drive.pace;
+    if (!this.rider) return;
+    const { body: pillion, rig: riderRig } = this.rider;
+    const scared = this.nervous && (speed > 11 || this.flinchLeft > 0);
+    pillion.hold = scared || this.crashT > 0 ? 1 : drive.pace > 0.75 || drive.surge > 7 ? 0.85 : 0;
+    pillion.update(dt, drive, null, body);
+    riderRig.skin.userData.wind = drive.pace * 0.7;
   }
 
-  /** Keeps the riders alive while parked on the finish screen. */
-  idle(dt: number, party: boolean) {
+  /** Keeps the riders alive while the bike stands: waiting, revving at the start line or celebrating a win. */
+  idle(dt: number, why: Pause) {
     this.speed *= Math.exp(-dt * 5);
     this.steer *= Math.exp(-dt * 5);
-    this.leanAngle *= Math.exp(-dt * 5);
-    if (party && this.cheer === 0) this.react('cheer');
-    if (party) this.grin = 0.9;
+    const { body } = this.driver;
+    body.rest = why === 'wait' ? 1 : 0;
+    body.fist = why === 'win' ? 1 : 0;
+    if (why === 'win') this.grin = 0.9;
+    if (why === 'ready') {
+      this.grin = 0.9;
+      if (Math.sin(this.time * 5.2) > 0.97) this.squat.v -= 0.22;
+    }
     this.animate(dt);
   }
 
@@ -322,7 +349,13 @@ export class Bike {
       this.crashCooldown = 1.2;
       this.crashT = CRASH_T;
       this.shake(0.8);
-      this.react('bounce');
+      const side = this.steer > 0.1 ? -1 : this.steer < -0.1 ? 1 : Math.random() < 0.5 ? -1 : 1;
+      this.wobble.v += side * 7;
+      this.fishtail.v -= side * 6;
+      this.heave.v += 2.2;
+      this.squat.v += 2.4;
+      this.driver.body.hit(1, side);
+      this.rider?.body.hit(0.85, side);
     }
     return hard;
   }
@@ -344,27 +377,45 @@ export class Bike {
     camera.updateProjectionMatrix();
   }
 
+  /** Chase camera with weight: it swings round after the bike, leans a little with it and breathes like a held camera. */
   updateCamera(camera: THREE.PerspectiveCamera, dt: number, snap = false) {
-    const f = this.forward();
     const tall = Math.max(0, 1 - camera.aspect);
-    const back = (5.5 + Math.max(0, this.speed) * 0.1) * (1 + tall * 0.8);
-    this.camPos.set(this.pos.x - f.x * back, 3.05 + tall * 1.9 + Math.max(0, this.speed) * 0.035, this.pos.z - f.z * back);
-    collideCity(this.camPos, 0.4);
-    const k = snap ? 1 : 1 - Math.exp(-dt * 6);
-    this.camBase.lerp(this.camPos, k);
-    camera.position.copy(this.camBase);
-    this.look.set(this.pos.x + f.x * 5, 1.3, this.pos.z + f.z * 5);
-    if (snap) this.shakeAmt = 0;
+    const fast = Math.max(0, this.speed);
+    const t = this.time;
+    if (snap) {
+      this.camYaw = this.yaw;
+      for (const s of [this.camPush, this.camRoll, this.camRise]) s.set(0);
+      this.shakeAmt = 0;
+    }
+    this.camYaw += angleTo(this.camYaw, this.yaw) * (1 - Math.exp(-dt * 4.6));
+    const push = this.camPush.to(THREE.MathUtils.clamp(this.drive.surge * 0.045, -0.6, 0.5), dt);
+    const rise = this.camRise.to(this.heave.x * 0.5, dt);
+    const roll = this.camRoll.to(this.bank.x * 0.13, dt);
+    const back = (4.35 + fast * 0.042 + push) * (1 + tall * 0.95);
+    const sx = Math.sin(this.camYaw);
+    const sz = Math.cos(this.camYaw);
+    const drift = 0.012 + 0.0016 * fast;
+    camera.position.set(this.pos.x - sx * back, 2.42 + tall * 2.1 + fast * 0.012 + rise + Math.sin(t * 1.9) * drift, this.pos.z - sz * back);
+    this.camAim.copy(camera.position);
+    collideCity(this.camAim, 0.4);
+    this.camShove.lerp(this.camAim.sub(camera.position), snap ? 1 : 1 - Math.exp(-dt * 7));
+    camera.position.add(this.camShove);
+    const ahead = 5;
+    this.look.set(this.pos.x + sx * ahead, 1.32 - tall * 2.5 + Math.sin(t * 2.6 + 1) * drift * 0.7, this.pos.z + sz * ahead);
+    const hold = Math.sin(t * 1.3 + 2) * drift * 1.4 + Math.sin(t * 3.1) * drift * 0.5;
+    this.look.x += sz * hold;
+    this.look.z -= sx * hold;
     if (this.shakeAmt > 0.01) {
       const s = this.shakeAmt;
-      camera.position.x += (Math.random() - 0.5) * s;
-      camera.position.y += (Math.random() - 0.5) * s * 0.6;
-      this.look.x += (Math.random() - 0.5) * s * 0.5;
-      this.look.y += (Math.random() - 0.5) * s * 0.5;
-      this.shakeAmt *= Math.exp(-dt * 7);
+      camera.position.y += Math.sin(t * 61) * s * 0.16;
+      this.look.y += Math.sin(t * 53 + 1) * s * 0.3;
+      this.look.x += sz * Math.sin(t * 47) * s * 0.34;
+      this.look.z -= sx * Math.sin(t * 47) * s * 0.34;
+      this.shakeAmt *= Math.exp(-dt * 5.5);
     }
     camera.lookAt(this.look);
-    camera.fov = THREE.MathUtils.lerp(camera.fov, 60 + tall * 14 + Math.max(0, this.speed) * 0.62, k);
+    camera.rotateZ(roll);
+    camera.fov = THREE.MathUtils.lerp(camera.fov, 56 + tall * 15 + fast * 0.6, snap ? 1 : 1 - Math.exp(-dt * 6));
     camera.updateProjectionMatrix();
   }
 }
