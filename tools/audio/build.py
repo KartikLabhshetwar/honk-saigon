@@ -1,4 +1,4 @@
-"""Render public/audio from the CC0 Freesound previews listed in CREDITS.md: python3 tools/audio/build.py <raw_dir>."""
+"""Render public/audio from the CC0 recordings listed in CREDITS.md: python3 tools/audio/build.py <raw_dir>."""
 
 import re
 import subprocess
@@ -37,12 +37,12 @@ AMBIENCE = [
 ]
 
 MUSIC = [
-    ("music/menu.mp3", "573972", 0.0, 36.0),
-    ("music/morning.mp3", "521367", 0.0, 52.0),
-    ("music/noon.mp3", "664200", 2.0, 52.0),
-    ("music/monsoon.mp3", "472707", 0.0, 60.0),
-    ("music/night.mp3", "840945", 0.0, 60.0),
-    ("music/festival.mp3", "846021", 4.0, 50.0),
+    ("music/menu.mp3", "komiku-choose"),
+    ("music/morning.mp3", "komiku-scooter"),
+    ("music/noon.mp3", "komiku-citykart"),
+    ("music/monsoon.mp3", "komiku-cliff"),
+    ("music/night.mp3", "komiku-road2"),
+    ("music/festival.mp3", "komiku-race"),
 ]
 
 VOICES = [
@@ -140,13 +140,13 @@ def main(raw: Path) -> None:
     for dest, sid, start, dur, rms, cut in AMBIENCE:
         x = loopify(decode(raw / f"{sid}.mp3", start, dur + 2.0, 1, f"highpass=f={cut},dynaudnorm=f=300:g=11"), 2.0)
         encode(rms_to(x, rms), dest, "64k")
-    for dest, sid, start, dur in MUSIC:
-        x = loopify(decode(raw / f"{sid}.mp3", start, dur + 2.5, 2), 2.5)
-        encode(rms_to(x, -18), dest, "96k")
+    for dest, name in MUSIC:
+        x = fades(decode(raw / f"{name}.mp3", 0, None, 2), 0.002, 0.005)
+        encode(rms_to(x, -18), dest, "128k")
     for dest, sid in VOICES:
         encode(phrases(decode(raw / f"{sid}.mp3", 0, None, 1, "highpass=f=120"), 10), dest, "64k", 22050)
     total = sum(p.stat().st_size for p in OUT.rglob("*.mp3"))
-    assert total < 6.5e6, total
+    assert total < 9e6, total
     print(f"total {total / 1e6:.2f} MB")
 
 

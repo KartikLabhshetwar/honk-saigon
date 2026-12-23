@@ -151,7 +151,10 @@ export class Sfx {
     gain.connect(this.musicBus);
     const voice: MusicVoice = { track, gain };
     this.music = voice;
-    void this.load(`music/${track}.mp3`).then((buf) => {
+    const path = `music/${track}.mp3`;
+    void this.load(path).then((buf) => {
+      this.pending.delete(path);
+      this.buffers.delete(path);
       if (!buf || this.music !== voice) return;
       const src = ctx.createBufferSource();
       src.buffer = buf;
