@@ -140,9 +140,9 @@ const clockText = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStar
 const isTouch = () => document.body.classList.contains('touch');
 const back = '<button class="text" data-action="back">Back</button>';
 const TONES: [RegExp, string][] = [
+  [/^\+|bonus|combo|challenge done|near miss/i, 'good'],
   [/crash|walked off|no fare|too slow!/i, 'bad'],
   [/slow down|rain|slick|downpour|hurry|careful/i, 'warn'],
-  [/^\+|bonus|combo|challenge done|near miss/i, 'good'],
 ];
 
 function challengeList(level: number, goals: Goals, run?: Run) {
@@ -542,12 +542,13 @@ export class Hud {
       if (s.toast) this.el.toast.textContent = s.toast;
       this.el.toast.className = `toast ${mine ? 'mine' : (TONES.find(([words]) => words.test(s.toast))?.[1] ?? '')}${s.toast ? ' on' : ''}`;
     }
-    const face = `${s.persona.id}:${riding}:${s.portrait}:${s.stage}`;
+    const known = riding || s.speech !== '';
+    const face = `${known}:${s.portrait}:${s.stage}`;
     if (face !== this.lastFace) {
       this.lastFace = face;
       this.el.face.innerHTML = portrait(s.portrait.split('/').pop()!.replace(/(_\w+)?\.webp$/, ''), s.portrait);
       this.set('who', s.persona.name);
-      this.set('role', riding ? `${s.persona.title}, ${s.stage}` : s.persona.trait);
+      this.set('role', known ? `${s.persona.title}, ${s.stage}` : s.persona.trait);
     }
     this.el.speech.classList.toggle('on', s.speech !== '');
     if (!s.speech) return;

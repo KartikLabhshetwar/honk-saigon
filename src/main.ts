@@ -443,7 +443,7 @@ function guide(dt: number) {
     rideLeft: fares.rideLeft,
     combo: fares.combo,
     toast: fares.toastTime > 0 ? fares.toast : '',
-    persona: fares.persona,
+    persona: fares.shown,
     speaker: fares.speaker.name,
     speech: fares.speechTime > 0 ? fares.speech : '',
     portrait: fares.portrait,

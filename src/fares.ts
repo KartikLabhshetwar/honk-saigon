@@ -140,8 +140,13 @@ export class Fares {
     return this.regulars.stage(this.persona.id);
   }
 
+  /** Whoever is talking, or else the current customer. */
+  get shown() {
+    return this.speechTime > 0 ? this.speaker : this.persona;
+  }
+
   get stageLabel() {
-    return this.persona.stages[this.stage];
+    return this.shown.stages[this.regulars.stage(this.shown.id)];
   }
 
   get memory() {
@@ -154,10 +159,9 @@ export class Fares {
     return `${tag}Take ${this.name} to ${this.stop ? `${this.stopPlace}, then ${this.place}` : this.place}`;
   }
 
-  /** Portrait URL for whoever is talking (or the current customer), matching their mood. */
+  /** Portrait URL for whoever is shown, matching their mood. */
   get portrait() {
-    const who = this.speechTime > 0 ? this.speaker : this.persona;
-    return `${import.meta.env.BASE_URL}portraits/${who.id}${this.mood === 'neutral' ? '' : `_${this.mood}`}.webp`;
+    return `${import.meta.env.BASE_URL}portraits/${this.shown.id}${this.mood === 'neutral' ? '' : `_${this.mood}`}.webp`;
   }
 
   /** Starts a shift; a seeded rand makes every pickup, customer and destination repeatable. */
