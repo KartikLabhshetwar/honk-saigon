@@ -22,7 +22,7 @@ cardboard_box_01 wooden_crate_01 steel_frame_shelves_01 ceiling_fan mounted_fluo
 food_pears_asian_01 food_lychee_01 food_pomegranate_01 food_avocado_01 plastic_jerrycan metal_tool_chest metal_stool_02 brass_pot_01 croissant planter_pot_clay plastic_thermos
 rusted_wheel_rim_01 plastic_broom Television_01 wall_clock security_camera_01""".split()
 
-CLOTHES = """male_casualsuit03 male_casualsuit05 male_casualsuit06 male_elegantsuit01 female_casualsuit01 female_casualsuit02 female_elegantsuit01 shoes03 shoes04 shoes05""".split()
+CLOTHES = """male_casualsuit01 male_casualsuit03 male_casualsuit05 male_casualsuit06 male_elegantsuit01 female_casualsuit01 female_casualsuit02 female_elegantsuit01 shoes03 shoes04 shoes05""".split()
 HAIR = """short01 short02 short04 braid01 ponytail01 long01""".split()
 WANTED = {
     "makehuman_system_assets": ("packs", [

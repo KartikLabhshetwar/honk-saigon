@@ -7,6 +7,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 import things
+from art import centred, fitted
 from atlas import spread
 from figure import Figure, file
 from human import BONES, Shape, normals, spot
@@ -152,13 +153,15 @@ def pieces(part):
     return np.array([root(i) for i in range(len(parent))])
 
 
-def bottoms(part, waist):
-    """Tests for trousers, shorts or a skirt: sewn pieces that stay below the waist and are not pockets of a top."""
+def below(part, waist):
+    """Which points belong to trousers, shorts or a skirt: sewn pieces that stay below the waist."""
     own = pieces(part)
-    legs = np.zeros((len(part.points), 1))
-    for k in np.unique(own):
-        mine = own == k
-        legs[mine] = part.points[mine][:, 1].max() < waist
+    return np.isin(own, [k for k in np.unique(own) if part.points[own == k][:, 1].max() < waist])
+
+
+def bottoms(part, waist):
+    """Tests a picture for trousers, shorts or a skirt."""
+    legs = below(part, waist)[:, None] * 1.0
     return lambda c, rgb: c.spread_out(legs)[..., 0] > 0.5
 
 
@@ -732,9 +735,9 @@ def rider_4():
                  helmet_paint((0.72, 0.36, 0.08), (0.9, 0.88, 0.84), (0.1, 0.1, 0.1)), shoes=("shoes05", (0.2, 0.2, 0.2)), skin_tone=TAN)
 
 
-def walker(shape, skin, suit, rules, hair, hair_tone, shoes=None, sandal=None, skin_tone=LIGHT, dyed=0.0, hat=None, moustache=None, brows=None):
+def walker(shape, skin, suit, rules, hair, hair_tone, shoes=None, sandal=None, skin_tone=LIGHT, dyed=0.0, hat=None, moustache=None, brows=None, **hands):
     """Someone on the pavement."""
-    f = Figure(shape, skin)
+    f = Figure(shape, skin, **hands)
     top = f.top = f.wear("clothes/" + suit, rough=0.86, flaps=True)
     if shoes:
         shod = f.wear(("more/clothes/" if shoes[0].startswith("toigo") else "clothes/") + shoes[0], **shoes[2])
@@ -810,4 +813,111 @@ def fare():
     return finish(f, 512, *crowd_budget("female_elegantsuit01", "long01"))
 
 
-CAST = {f.__name__: f for f in (driver, student, business, aunty, grandma, tourist, chef, rider_0, rider_1, rider_2, rider_3, rider_4, ped_0, ped_1, ped_2, ped_3, ped_4, ped_5, cyclist, fare)}
+FIST = {"curl": 1.05, "thumb": 0.75}
+
+
+def troupe_print():
+    """What a lion-dance troupe prints on its shirts."""
+    art = Image.new("RGBA", (900, 520))
+    d = ImageDraw.Draw(art)
+    gold = (250, 206, 80, 255)
+    for text, y, tall, name in (("LÂN SƯ RỒNG", 120, 170, "tight"), ("SÀI GÒN", 380, 230, "wide")):
+        centred(d, 450, y, text, fitted(name, text, 880, tall), fill=gold)
+    d.rectangle((20, 226, 880, 246), fill=gold)
+    return art
+
+
+def troupe(shape, skin, hair, band, **looks):
+    """A lion dancer: the troupe's red shirt, a sash, and satin trousers that take each person's own colour."""
+    high = lambda f: f.joints["UpperArmL"][1]
+    rules = lambda f: [(bottoms(f.top, f.waist), [even(0.03), tint((0.90, 0.90, 0.88), 0.35)]), (always, [plainly(0.3), tint((0.52, 0.036, 0.04), 0.9), badge(troupe_print(), (0, high(f) - 0.15), 0.27), badge(troupe_print(), (0, high(f) - 0.14), 0.21, front=True), soil(0.04)])]
+    f, top = walker(shape, skin, "male_casualsuit06", rules, hair, BLACK, ("shoes05", (0.72, 0.70, 0.67), TRAINERS), **FIST, **looks)
+    legs = below(top, f.waist)
+    top.dye, top.rough = legs * 1.0, np.where(legs, 0.42, 0.86)
+    things.tuck(f.parts[[p.name for p in f.parts].index(hair)], f.head, 0.006, lambda p: f.head.centre[1] - 0.012)
+    f.add(*things.headband(f.head, things.plain(band)))
+    f.add(things.wrap([top], f.waist - 0.075, f.waist - 0.135, np.pi, things.plain((0.80, 0.52, 0.10), 0.06), rows=4, cols=33, gap=0.010, name="sash", rough=0.6, density=0.7))
+    return finish(f, 512, *crowd_budget("male_casualsuit06", hair, suit_near=2400))
+
+
+def troupe_0():
+    return troupe(Shape(1, 0.5, 0.62, 0.42, 0.55, 0.62), "young_man", "short02", (0.80, 0.52, 0.10), skin_tone=TAN)
+
+
+def troupe_1():
+    return troupe(Shape(0, 0.5, 0.55, 0.42, 0.55, 0.6), "young_woman", "ponytail01", (0.80, 0.52, 0.10))
+
+
+SAND, NEON, SILVER = (0.49, 0.40, 0.26), (0.54, 0.68, 0.06), (0.70, 0.72, 0.73)
+
+
+def police_back():
+    """The back of a traffic officer's safety vest."""
+    art = Image.new("RGBA", (900, 420))
+    d = ImageDraw.Draw(art)
+    for text, y in (("CẢNH SÁT", 110), ("GIAO THÔNG", 310)):
+        centred(d, 450, y, text, fitted("tight", text, 860, 165), fill=(20, 34, 92, 255))
+    return art
+
+
+def vest(f):
+    """Paints a safety vest over the trunk of a shirt: bright cloth, two silver bands round it and two over the shoulders."""
+    part, high = f.top, f.joints["UpperArmL"][1]
+    trunk = part.weights[:, [BONES.index(b) for b in ("Hips", "Spine", "Chest")]].sum(1)[:, None]
+    wide = f.joints["UpperArmL"][0]
+
+    def on(c, rgb):
+        at = c.spread_out(part.points)
+        x, y = np.abs(at[..., 0]), at[..., 1]
+        neck = (y > high - 0.115 + x * 1.35) & (at[..., 2] > f.joints["Chest"][2]) | (x < 0.072) & (y > high + 0.012)
+        return (c.spread_out(trunk)[..., 0] > 0.5) & (x < wide + 0.012) & ~neck
+
+    def paint(c, rgb, inside, place):
+        at, _ = place()
+        x, y = np.abs(at[..., 0]), at[..., 1]
+        fold = np.clip(light(rgb) / max(np.median(light(rgb)[inside]), 0.02), 0.6, 1.4)[..., None]
+        bands = (np.abs(y - high + 0.215) < 0.022) | (np.abs(y - high + 0.315) < 0.022) | (np.abs(x - 0.098) < 0.021) & (y > high - 0.20)
+        seam = (x < 0.004) & (at[..., 2] > f.joints["Chest"][2])
+        colour = np.where(bands[..., None], SILVER, np.where(seam[..., None], (0.10, 0.12, 0.05), NEON))
+        return np.clip(colour * fold, 0, 1)
+
+    return on, paint
+
+
+def police(shape, skin, hair, tone=LIGHT):
+    """A traffic officer: sand-coloured uniform, white belt, safety vest and cap."""
+    f = Figure(shape, skin, **FIST)
+    top = f.top = f.wear("clothes/male_casualsuit01", rough=0.84, flaps=True)
+    shoes = f.wear("clothes/shoes03", rough=0.3)
+    locks = f.wear("hair/" + hair, rough=0.5)
+    f.face()
+    f.settle()
+    hide_socks(shoes, f.joints)
+    f.body.paint = complexion(f, ([hair], BLACK), skin=tone)
+    locks.paint = hair_colour(BLACK)
+    trousers = lambda u: (u > 0.35) & (u < 0.715)
+    legs = whole(lambda c: trousers((c.box[0] + c.box[2]) / 2))
+    belt = top.points[[k[0] for face in top.faces for k in face if trousers(top.uvs[k[1], 0])]][:, 1].max()
+    high = lambda low, up: lambda c, rgb: (lambda y: (y > low) & (y < up))(c.spread_out(top.points)[..., 1])
+    vested, paint = vest(f)
+    top.paint = cloth(
+        (lambda c, rgb: legs(c, rgb) & high(belt - 0.052, belt - 0.004)(c, rgb), [even(), tint((0.86, 0.86, 0.84), 0.3)]),
+        (legs, [even(0.02), tint(SAND, 0.8), soil(0.04)]),
+        (vested, [paint, badge(police_back(), (0, f.joints["UpperArmL"][1] - 0.105), 0.25)]),
+        (always, [plainly(0.3), tint(SAND, 0.9), soil(0.04)]),
+        relief=1.5,
+    )
+    things.tuck(locks, f.head, 0.006, lambda p: f.head.centre[1] - 0.004)
+    f.add(*things.cap(f.head, things.plain(SAND, 0.05), things.plain((0.60, 0.05, 0.05), 0.03)))
+    return finish(f, 512, *crowd_budget("male_casualsuit01", hair, suit_near=2600))
+
+
+def police_0():
+    return police(Shape(1, 0.6, 0.55, 0.5, 0.56, 0.5), "man", "short02", TAN)
+
+
+def police_1():
+    return police(Shape(0, 0.53, 0.5, 0.42, 0.56, 0.55), "young_woman", "ponytail01")
+
+
+CAST = {f.__name__: f for f in (driver, student, business, aunty, grandma, tourist, chef, rider_0, rider_1, rider_2, rider_3, rider_4, ped_0, ped_1, ped_2, ped_3, ped_4, ped_5, cyclist, fare, troupe_0, troupe_1, police_0, police_1)}

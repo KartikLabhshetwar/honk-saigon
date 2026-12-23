@@ -61,7 +61,7 @@ def solid(name, pieces, figure, side):
         new[used] = np.arange(len(used)) + start
         n = normals(part.points, part.faces)
         look = np.zeros((len(part.points), 6))
-        look[:, :3] = part.rough, part.metal, part.dye
+        look[:, 0], look[:, 1], look[:, 2] = part.rough, part.metal, part.dye
         look[:, 3] = looseness(part, n, figure.joints) if part.flaps else 0
         moved = []
         for mood in MOODS:

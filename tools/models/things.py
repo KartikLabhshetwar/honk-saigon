@@ -162,6 +162,43 @@ def helmet(head, image, visor=True, grow=0.024, drop=(-0.004, 0.024, 0.052)):
     return out
 
 
+def cap(head, cloth, ribbon, grow=0.011):
+    """An officer's cap: a ribbon round the head, a wide crown that rises at the front, a black peak and a badge."""
+    around = np.linspace(-np.pi, np.pi, 41)[:-1]
+    front = (1 + np.cos(around)) / 2
+    low = -np.arcsin(np.clip(rim_drop(around, -0.010, 0.004, 0.016) / (head.radii[1] + grow), -1, 1))
+    ring = lambda up, out: head.shell(around, low + up, grow + out)
+    ways = np.stack([np.sin(around), np.zeros_like(around), np.cos(around)], -1)
+    brim = ring(0.36, 0.004)
+    flare = [brim + ways * out + np.stack([0 * front, up + lift * front, 0 * front], -1) for out, up, lift in ((0.0, 0.0, 0.0), (0.016, 0.012, 0.012), (0.030, 0.026, 0.026), (0.034, 0.031, 0.031), (0.030, 0.036, 0.034))]
+    middle = flare[-1].mean(0) + [0, 0.004, 0]
+    crown = np.array([*flare, *(middle + (flare[-1] - middle) * k + [0, 0.003 * (1 - k), 0] for k in (0.8, 0.45, 0.02))])
+    a = np.linspace(-1.02, 1.02, 17)
+    root = head.shell(a, np.interp(a, around, low) + 0.05, grow + 0.003)
+    tip = root + unit(np.stack([np.sin(a) * 0.45, np.full_like(a, -0.62), np.cos(a)], -1)) * (0.060 * np.cos(a / 1.02 * np.pi / 2) ** 0.55)[:, None]
+    top = np.array([root + (tip - root) * k + [0, 0.007 * np.sin(k * np.pi), 0] for k in (0, 0.3, 0.65, 1)])
+    badge = head.shell(np.zeros(1), low[20:21] + 0.40, grow + 0.012)[0]
+    return [
+        face_out(sheet("cap_ribbon", np.array([ring(-0.03, -0.006), ring(0, 0), ring(0.18, 0.003), brim]), ribbon, "Head", closed=True, rough=0.8, density=0.5), head.centre),
+        face_out(sheet("cap", crown, cloth, "Head", closed=True, rough=0.85, density=0.8), head.centre),
+        face_out(sheet("cap_peak", np.concatenate([top, top[::-1] - [0, 0.004, 0]]), plain((0.025, 0.025, 0.028), 0.01), "Head", rough=0.16, density=0.4)),
+        ball("cap_badge", badge, 0.017, plain((0.86, 0.66, 0.24)), "Head", squash=(0.95, 1.1, 0.35), rough=0.3, metal=1.0, density=0.3),
+    ]
+
+
+def headband(head, image, grow=0.014):
+    """A strip of cloth tied round the forehead, with its two ends behind."""
+    around = np.linspace(-np.pi, np.pi, 33)[:-1]
+    low = np.interp(np.abs(around), [0, np.pi], [0.20, -0.06])
+    ring = lambda up, out: head.shell(around, low + up, grow + out)
+    knot = head.shell(np.array([np.pi]), np.array([0.05]), grow + 0.004)[0]
+    ends = []
+    for s in (1, -1):
+        line = np.array([knot, knot + [s * 0.012, -0.03, -0.018], knot + [s * 0.026, -0.085, -0.020], knot + [s * 0.030, -0.15, -0.012]])
+        ends.append(sheet("headband_end", np.array([line - [0.012, 0, 0], line + [0.012, 0, 0]]), image, "Head", rough=0.8, density=0.5))
+    return [face_out(sheet("headband", np.array([ring(-0.02, -0.006), ring(0, 0), ring(0.16, 0.002), ring(0.31, 0), ring(0.33, -0.006)]), image, "Head", closed=True, rough=0.8, density=0.7), head.centre), ball("headband_knot", knot, 0.014, image, "Head", squash=(1.2, 0.9, 0.8), rough=0.8, density=0.4), *ends]
+
+
 def strap(points, head, image, z=0.016, width=0.006, grow=0.003, start=0.004):
     """A flat band from one temple under the chin to the other, lying on the skin."""
     lean = (head.chin[2] - 0.004 - head.centre[2] - z)
