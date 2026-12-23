@@ -53,7 +53,7 @@ sun.shadow.normalBias = coarse ? 0.07 : 0.03;
 sun.shadow.bias = -0.0004;
 sun.shadow.mapSize.setScalar(coarse ? 1024 : 4096);
 sun.shadow.radius = 2.5;
-if (!coarse) soften(sun.shadow);
+soften(sun.shadow, coarse);
 Object.assign(sun.shadow.camera, { left: -62, right: 62, top: 46, bottom: -46, near: 1, far: 320 });
 scene.add(sun, sun.target);
 

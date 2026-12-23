@@ -73,7 +73,7 @@ function water(wakes: THREE.Vector4[], clock: any, high: any) {
   m.colorNode = mix(mix(vec3(0.125, 0.092, 0.058).mul(silt), vec3(0.42, 0.37, 0.3), foam), dry, afloat);
   m.normalNode = (cameraViewMatrix as any).transformDirection(mix(vec3(slope.x, 1, slope.y), vec3(0, 1, 0), afloat).normalize());
   m.roughnessNode = mix(float(0.05).add(foam.mul(0.5)), float(0.55), afloat);
-  const shine = mirrored(afloat.oneMinus().mul(foam.mul(0.7).oneMinus()));
+  const shine = mirrored(afloat.oneMinus().mul(foam.mul(0.7).oneMinus()), float(0));
   m.emissiveNode = (m.colorNode as any).mul(lamplight).add(shine.light);
   m.aoNode = shine.open;
   m.opacityNode = exp(through.mul(-14)).oneMinus().max(foam.mul(0.8)).max(afloat).mul(smoothstep(0, 0.006, depth));

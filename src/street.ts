@@ -28,6 +28,8 @@ const FLOOR_H = 3.4;
 const ROOM = 3.75;
 const CORNER = 3.85;
 const CRACK = 0.012;
+/** How many metres of road the photo of tarmac shows. */
+const TAR = 2;
 const EDGE = HALF_BLOCK - 0.7;
 const TREES = EDGE - 0.35;
 const SIGN_W = 683 / 2048;
@@ -44,7 +46,7 @@ const rubbed = (across: any, wander: any): any => smoothstep(0.7, -0.5, abs(abs(
 function asphalt(photo: Surface, dirt: Surface) {
   const m = solid();
   const p: any = positionWorld;
-  const near = lay(photo, 3.2, 1.2);
+  const near = lay(photo, TAR, 1.6);
   const grain = near.tone.mul(0.62).add(lay(photo, 11.3).tone.mul(0.2)).add(lay(dirt, 17).tone.mul(0.18));
   const at: any = onStreet();
   const flat2 = vec3(p.x, 0, p.z);
@@ -75,10 +77,10 @@ function asphalt(photo: Surface, dirt: Surface) {
   const pool = smoothstep(-0.02, 0.2, broad.add(gutter.mul(0.3))).mul(mood.wet);
   m.colorNode = dusty.mul(grain.mul(0.85).add(0.15)).mul(dark.oneMinus()).mul(mix(float(1), float(0.45), mood.wet));
   m.normalNode = (mix as any)(near.normal, (cameraViewMatrix as any).transformDirection(vec3(ripples.x, 1, ripples.y).normalize()), pool.mul(0.94)).normalize();
-  const shine = mirrored(mood.wet.mul(0.3).add(pool.mul(0.9)).min(1));
+  const shine = mirrored(mood.wet.mul(0.3).add(pool.mul(0.9)).min(1), pool.oneMinus());
   m.emissiveNode = (m.colorNode as any).mul(lamplight).add(shine.light);
   m.aoNode = shine.open;
-  m.roughnessNode = mix(mix(float(0.8).sub(worn.mul(0.12)).sub(seam.mul(0.14)).sub(oil.mul(0.7)), float(0.4), mood.wet), float(0.05), pool);
+  m.roughnessNode = mix(mix(float(0.8).sub(worn.mul(0.12)).sub(seam.mul(0.14)).sub(oil.mul(0.4)), float(0.4), mood.wet), float(0.05), pool);
   return m;
 }
 
@@ -111,7 +113,7 @@ function kerbs(photo: Surface) {
 function roadPaint(photo: Surface, dirt: Surface) {
   const m = solid();
   const p: any = positionWorld;
-  const near = lay(photo, 3.2, 1.2);
+  const near = lay(photo, TAR, 1.6);
   const at: any = onStreet();
   const worn = rubbed(at.x, mx_noise_float(p.mul(0.43)));
   const patches: any = mx_noise_float(p.mul(1.1)).mul(0.34).add(mx_noise_float(p.mul(5)).mul(0.2));

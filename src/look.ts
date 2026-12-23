@@ -146,8 +146,8 @@ export const lamplight = Fn(() => {
   return light;
 })();
 
-/** What wet ground mirrors: the houses across the street, and at night their signs, windows, the lamps and the lanterns. The last number says how much of the sky they hide. */
-const mirror = Fn(() => {
+/** What wet ground mirrors: the houses across the street, and at night their signs, windows, the lamps and the lanterns. The last number says how much of the sky they hide. Still water shows it all sharply where `rough` is 0, and a wet road smears it where that is 1. */
+const mirror = (rough: any) => Fn(() => {
   const light: any = vec4(0).toVar();
   If(mood.wet.greaterThan(0.01), () => {
     const p: any = positionWorld;
@@ -174,15 +174,26 @@ const mirror = Fn(() => {
     const sideways: any = select(x.reach.lessThan(z.reach), x.own, (z.own as any).not());
     const far: any = select(sideways, hit.y, hit.x);
     const high: any = ray.y.max(0.002).mul(reach).toVar();
-    const lot: any = vec2(floor(far.div(4.37)), select(sideways, floor(hit.x.div(half)), floor(hit.y.div(half)).add(91)));
-    const door: any = mx_cell_noise_float(vec3(lot, 71));
-    const dice: any = mx_cell_noise_float(vec3(lot, floor(high.sub(4.3).div(3.4))));
-    const paint = mix(mix(vec3(1, 0.16, 0.09), vec3(0.12, 0.7, 0.5), step(0.4, door)), mix(vec3(1, 0.75, 0.35), vec3(0.25, 0.45, 1), step(0.86, door)), step(0.62, door));
-    const board = smoothstep(3.1, 3.4, high).mul(smoothstep(4.3, 3.9, high)).mul(step(0.35, door)).mul(paint);
-    const shop = smoothstep(3.3, 2.7, high).mul(step(0.3, door)).mul(vec3(1, 0.72, 0.42));
-    const pane = step(4.4, high).mul(smoothstep(0.48, 0.3, abs(far.div(4.37).fract().sub(0.5))));
-    const rooms = pane.mul(step(0.62, dice)).mul(vec3(0.5, 0.36, 0.2)).mul(smoothstep(16, 11, high));
-    const night: any = (shop as any).add(board.mul(1.5)).add(rooms).toVar();
+    const smear: any = float(rough).toVar();
+    const lots: any = far.div(4.37).toVar();
+    const row: any = select(sideways, floor(hit.x.div(half)), floor(hit.y.div(half)).add(91));
+    const aside: any = lots.fract().sub(0.5).toVar();
+    const front = (lot: any) => {
+      const door: any = mx_cell_noise_float(vec3(lot, row, 71)).toVar();
+      const paint = mix(mix(vec3(1, 0.16, 0.09), vec3(0.12, 0.7, 0.5), step(0.4, door)), mix(vec3(1, 0.75, 0.35), vec3(0.25, 0.45, 1), step(0.86, door)), step(0.62, door));
+      const board = smoothstep(smear.mul(-1.2).add(3.1), smear.mul(0.4).add(3.4), high).mul(smoothstep(smear.mul(1.6).add(4.3), smear.mul(-0.2).add(3.9), high)).mul(step(0.35, door)).mul(smear.mul(-0.45).add(1)).mul(paint);
+      const shop = smoothstep(smear.mul(1.8).add(3.3), smear.mul(-1.6).add(2.7), high).mul(step(0.3, door)).mul(vec3(1, 0.72, 0.42));
+      return { board, door, light: (shop as any).add(board.mul(1.5)) };
+    };
+    const [own, next] = [front(floor(lots)), front(floor(lots).add(aside.sign()))];
+    const shared = smoothstep(smear.mul(0.49).add(0.01), 0, abs(aside).sub(0.5).abs()).mul(0.5);
+    const door: any = mix(own.door, next.door, shared);
+    const board = mix(own.board, next.board, shared);
+    const wallEnd = smoothstep(LOT, smear.mul(-2.6).add(LOT - 0.02), abs((mod as any)(far, CELL).sub(half)));
+    const dice: any = mx_cell_noise_float(vec3(floor(lots), row, floor(high.sub(4.3).div(3.4))));
+    const pane = mix(step(4.4, high).mul(smoothstep(0.48, 0.3, abs(aside))), smoothstep(3.4, 5.6, high).mul(0.5), smear);
+    const rooms = pane.mul(mix(step(0.62, dice), float(0.38), smear)).mul(vec3(0.5, 0.36, 0.2)).mul(smoothstep(16, 11, high));
+    const night: any = mix(own.light, next.light, shared).add(rooms).mul(wallEnd).toVar();
     const level: any = flatRay.length();
     const heading: any = flatRay.div(level);
     const at: any = (mod as any)(q, CELL).sub(half);
@@ -202,18 +213,18 @@ const mirror = Fn(() => {
       const flown: any = ray.xz.mul(p.y.negate().add(LANTERN_Y).div(ray.y.max(0.02))).toVar();
       const over: any = off.add(flown);
       const there: any = (mod as any)(q.add(flown), CELL).sub(half);
-      const blur = smoothstep(8, 70, p.distance(cameraPosition));
+      const blur = smoothstep(8, 70, p.distance(cameraPosition)).max(smear.mul(0.85));
       const cover: any = float(0.11).div(ray.y.max(0.02)).add(0.14).min(1);
       const rows = (across: any, along: any) => {
         const row = smoothstep(0.32, 0.05, abs(across.div(LANTERN_GAP).add(0.5).fract().sub(0.5)));
-        night.addAssign((vec3(SILK) as any).mul(mix(row, float(0.3), blur)).mul(cover).mul(smoothstep(5.8, 5.2, abs(across))).mul(smoothstep(20, 17, abs(along))).mul(3));
+        night.addAssign((vec3(SILK) as any).mul(mix(row, float(0.3), blur)).mul(cover).mul(smoothstep(smear.mul(2).add(5.8), smear.mul(-2.4).add(5.2), abs(across))).mul(smoothstep(smear.mul(3).add(20), smear.mul(-7).add(17), abs(along))).mul(3));
       };
       If(abs(off.x).lessThan(11), () => rows(over.x, there.y));
       If(abs(off.y).lessThan(11), () => rows(over.y, there.x));
     });
     const wall = mix(vec3(0.42, 0.36, 0.28), vec3(0.3, 0.38, 0.38), door).mul(pane.mul(-0.55).add(1)).mul(step(3.2, high).mul(0.6).add(0.4)).add((board as any).mul(0.35));
     const day = wall.mul(skyLight(vec3(0, 1, 0), 7)).mul(0.75);
-    const covered = smoothstep(1.2, -1.2, high.sub(door.mul(6)).sub(8)).mul(smoothstep(170, 90, reach));
+    const covered = smoothstep(smear.mul(3).add(1.2), -1.2, high.sub(door.mul(6)).sub(8)).mul(smoothstep(170, 90, reach)).mul(wallEnd);
     const bend: any = float(1).sub(look.negate().dot(normalWorld).max(0)).pow(4).mul(0.7).add(0.03);
     light.assign(vec4(mix((day as any).mul(covered), night.mul(exp(reach.mul(-0.012))), mood.night).mul(bend), covered));
   });
@@ -221,7 +232,10 @@ const mirror = Fn(() => {
 })().toVar();
 
 /** Light from the houses in wet ground that shines by `amount`, and how open that ground is to the sky it mirrors. */
-export const mirrored = (amount: any) => ({ light: mirror.rgb.mul(amount), open: mirror.a.mul(amount).mul(0.85).oneMinus() });
+export function mirrored(amount: any, rough: any = float(1)) {
+  const seen: any = mirror(rough);
+  return { light: seen.rgb.mul(amount), open: seen.a.mul(amount).mul(0.85).oneMinus() };
+}
 
 /** What a window mirrors by day: the houses across the street, lit where the low sun clears the roofs behind you, and the sky above them. */
 const glazing = (glass: any) => Fn(() => {
@@ -729,11 +743,23 @@ const LENS = 0.009;
 const SHUTTER = 0.4;
 const LONGEST = 0.05;
 const JUMP = 0.12;
-/** Gives a light a soft shadow edge without the dots that a standing noise leaves in it. */
-export function soften(shadow: THREE.LightShadow) {
+/** Gives a light a soft shadow edge without the dots that a standing noise leaves in it. Phones do not blend frames, so there nine weighted taps make a tent over five points of the shadow picture. */
+export function soften(shadow: THREE.LightShadow, coarse: boolean) {
+  const { x: size } = shadow.mapSize;
   shadow.filterNode = Fn(({ depthTexture, shadowCoord }: any) => {
-    const tap = (i: number): any => (texture(depthTexture, shadowCoord.xy.add((vogelDiskSample as any)(int(i), int(5), restless.mul(Math.PI * 2)).mul(shadow.radius / shadow.mapSize.x))) as any).compare(shadowCoord.z);
-    return tap(0).add(tap(1), tap(2), tap(3), tap(4)).div(5);
+    const lit = (at: any): any => (texture(depthTexture, at) as any).compare(shadowCoord.z);
+    if (!coarse) {
+      const tap = (i: number) => lit(shadowCoord.xy.add((vogelDiskSample as any)(int(i), int(5), restless.mul(Math.PI * 2)).mul(shadow.radius / size)));
+      return tap(0).add(tap(1), tap(2), tap(3), tap(4)).div(5);
+    }
+    const at: any = shadowCoord.xy.mul(size).add(0.5).toVar();
+    const base: any = floor(at).toVar();
+    const s: any = at.sub(base).toVar();
+    const share: any[] = [s.mul(-3).add(4).toVar(), vec2(7), s.mul(3).add(1).toVar()];
+    const reach: any[] = [s.mul(-2).add(3).div(share[0]).sub(2.5).toVar(), s.add(3).div(7).sub(0.5).toVar(), s.div(share[2]).add(1.5).toVar()];
+    const sum: any = float(0).toVar();
+    for (const i of [0, 1, 2]) for (const j of [0, 1, 2]) sum.addAssign(share[i].x.mul(share[j].y).mul(lit(base.add(vec2(reach[i].x, reach[j].y)).div(size))));
+    return sum.div(144);
   }) as any;
 }
 
