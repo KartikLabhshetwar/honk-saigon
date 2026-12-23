@@ -13,6 +13,28 @@ MODELS = os.path.join(ROOT, "public", "models")
 TO_BLENDER = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 POLE_TO_Y = Matrix.Rotation(-math.pi / 2, 4, "X")
 UP = Vector((0, 1, 0))
+BONE_AXIS = Vector((0, -1, 0))
+
+BONES = {
+    "Hips": None,
+    "Spine": "Hips",
+    "Chest": "Spine",
+    "Head": "Chest",
+    "Tail": "Head",
+    "UpperArmL": "Chest",
+    "ForearmL": "UpperArmL",
+    "HandL": "ForearmL",
+    "UpperArmR": "Chest",
+    "ForearmR": "UpperArmR",
+    "HandR": "ForearmR",
+    "ThighL": "Hips",
+    "ShinL": "ThighL",
+    "FootL": "ShinL",
+    "ThighR": "Hips",
+    "ShinR": "ThighR",
+    "FootR": "ShinR",
+}
+GROUPS = list(BONES)
 
 INK = 0x1a1410
 WHITE = 0xfbf8f2
@@ -49,6 +71,9 @@ RIDERS = [
     (dict(skin=0xd9a77a, shirt=0x6b7a8f, pants=0x2a2d33, hair=0x15120f, hat="helmet", hatColor=0xf4f4f4, glasses=False), dict(hair="short", sleeves="long", mask=0x2a2c30, visor=True, shoes=0x1a1a1a)),
     (dict(skin=0xb88058, shirt=0xe6a82e, pants=0x3a3a46, hair=0x15120f, hat="helmet", hatColor=0x1d5fa8, glasses=True), dict(hair="short", sleeves="long", shades=True, visor=True, shoes=0x3a3028, smile=1.2)),
 ]
+
+CYCLIST = (dict(skin=0xb88058, shirt=0xd9d2c0, pants=0x4c6b3c, hair=0x1d1a18, hat="conical", hatColor=0xe9d8a1, glasses=False), dict(hair="short", sleeves="short", shoes=0x3a3028))
+FARE = (dict(skin=0xd9a77a, shirt=0x9cc3e6, pants=0x2b3a55, hair=0x15120f, hat="none", hatColor=0, glasses=False), dict(hair="long", sleeves="short", female=True, blush=True, shoes=0xe8e8e8))
 
 
 def srgb(c):
@@ -98,14 +123,41 @@ def lerp(a, b, t):
     return a + (b - a) * t
 
 
+def smooth(lo, hi, x):
+    """Smoothstep from 0 at lo to 1 at hi."""
+    t = max(0.0, min(1.0, (x - lo) / (hi - lo)))
+    return t * t * (3 - 2 * t)
+
+
+def rigid(bone):
+    """Weight function that ties everything to one bone."""
+    return lambda _: {bone: 1.0}
+
+
+def chain(root, hinge, end, upper, lower, tip):
+    """Weight function for a limb that bends softly at the hinge and keeps its tip rigid."""
+    axis = (end - root).normalized()
+    a, b = (hinge - root).dot(axis), (end - root).dot(axis)
+
+    def fn(co):
+        t = (co - root).dot(axis)
+        low = smooth(a - 0.055, a + 0.055, t)
+        far = smooth(b - 0.03, b + 0.01, t)
+        return {upper: 1 - low, lower: low * (1 - far), tip: low * far}
+
+    return fn
+
+
 class Mesh:
     """Collects colored primitives, in game space (Y up, +Z forward), into one bmesh."""
 
     def __init__(self, detail=1.0):
         self.detail = detail
         self.bm = bmesh.new()
+        self.deform = self.bm.verts.layers.deform.verify()
         self.done = self.bm.faces.layers.int.new("done")
         self.colors = []
+        self.weigh = None
 
     def claim(self, color, smooth=True, flat_axis=None):
         if color not in self.colors:
@@ -117,6 +169,11 @@ class Mesh:
             f.material_index = index
             f.normal_update()
             f.smooth = smooth and not (flat_axis is not None and abs(f.normal.dot(flat_axis)) > 0.98)
+        if self.weigh:
+            for v in {v for f in fresh for v in f.verts}:
+                for bone, w in self.weigh(v.co).items():
+                    if w > 0.002:
+                        v[self.deform][GROUPS.index(bone)] = w
         return fresh
 
     def box(self, color, size, pos, r=(0, 0, 0), bevel=0.0):
@@ -232,26 +289,49 @@ def obj(mesh, name, pivot=(0, 0, 0)):
 
 def tris(objs):
     total = 0
-    for o in objs:
+    for o in (o for o in objs if o.type == "MESH"):
         o.data.calc_loop_triangles()
         total += len(o.data.loop_triangles)
     return total
 
 
+def skeleton(joints):
+    """Builds an armature whose bones all rest unrotated in game space."""
+    arm = bpy.data.armatures.new("Rig")
+    o = bpy.data.objects.new("Rig", arm)
+    bpy.context.scene.collection.objects.link(o)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.mode_set(mode="EDIT")
+    for name, parent in BONES.items():
+        bone = arm.edit_bones.new(name)
+        bone.head = (TO_BLENDER @ Vector(joints[name]).to_4d()).to_3d()
+        bone.tail = bone.head + Vector((0, 0, 0.08))
+        bone.align_roll(BONE_AXIS)
+        if parent:
+            bone.parent = arm.edit_bones[parent]
+    bpy.ops.object.mode_set(mode="OBJECT")
+    return o
+
+
+def skin(o, rig):
+    """Binds an object made from a weighted Mesh to the armature."""
+    for name in GROUPS:
+        o.vertex_groups.new(name=name)
+    o.modifiers.new("Rig", "ARMATURE").object = rig
+    o.parent = rig
+    return o
+
+
 REPORT = []
 
 
-def export(name, objs, animated=False):
+def export(name, objs):
     """Exports objects as public/models/<name>.glb and removes them from the scene."""
     bpy.ops.object.select_all(action="DESELECT")
     for o in objs:
         o.select_set(True)
     path = os.path.join(MODELS, f"{name}.glb")
-    scene = bpy.context.scene
-    scene.render.fps = 24
-    scene.frame_start, scene.frame_end = 0, 54
-    anim = dict(export_animation_mode="SCENE", export_anim_scene_split_object=False, export_optimize_animation_size=False) if animated else {}
-    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True, export_apply=True, export_texcoords=True, export_animations=animated, export_extras=False, **anim)
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True, export_apply=True, export_texcoords=True, export_animations=False, export_extras=False)
     REPORT.append((name, tris(objs), os.path.getsize(path)))
     clear(objs)
 
@@ -542,104 +622,138 @@ def hand(m, skin, wrist, direction, side):
     m.ball(skin, 0.024, wrist + direction * 0.035 + Vector((-side * 0.03, 0.01, 0.035)), (0.85, 1.3, 0.85), seg=7, ring=5, rr=align(direction))
 
 
-def figure(m, look, st, pose, arm=None, arm_l=None, head_mesh=None):
-    """Adds a person to mesh m, with optional separate meshes for each arm and the head. Returns the shoulder and head pivots."""
-    P = Vector(pose["pelvis"])
-    lean = pose.get("lean", 0.0) + st.get("lean", 0.0)
+def figure(m, look, st, prop):
+    """Adds a standing person to mesh m with skin weights, and anything they carry to prop. Returns the joint positions and the head center."""
+    P = Vector((0, 0.95, 0))
+    lean = st.get("lean", 0.0)
     R = rot((lean, 0, 0))
-    seated_pose = pose.get("hands") == "lap"
+    back = R.transposed()
     build = Build(st)
 
     def at(x, y, z=0.0):
         return P + (R @ Vector((x, y, z)).to_4d()).to_3d()
 
+    def up(co):
+        return (back @ (co - P).to_4d()).to_3d().y
+
+    def trunk(co):
+        y = up(co)
+        low, high = smooth(0.0, 0.17, y), smooth(0.2, 0.36, y)
+        return {"Hips": 1 - low, "Spine": low * (1 - high), "Chest": low * high}
+
+    def drape(co):
+        y = up(co)
+        if y > -0.02:
+            return trunk(co)
+        return sway(co, 0.85 * smooth(-0.02, -0.34, y))
+
+    def tail(co):
+        y = up(co)
+        return trunk(co) if y > 0.0 else sway(co, 0.45 * smooth(0.0, -0.09, y))
+
+    def sway(co, swing):
+        side = smooth(-0.11, 0.11, co.x)
+        return {"Hips": 1 - swing, "ThighL": swing * side, "ThighR": swing * (1 - side)}
+
     shirt, pants, skin = look["shirt"], look["pants"], look["skin"]
     st = dict(st, skin=skin)
     th = 0.46
     sw = build.radius(0.33) + 0.012
+    joints = {"Hips": P, "Spine": at(0, 0.09), "Chest": at(0, 0.27), "Head": at(0, th + 0.03)}
     xf = Matrix.Translation(P) @ R @ Matrix.Diagonal((1, 1, build.depth, 1))
-    rings = m.n(14, 6)
+    rings = m.n(16, 8)
     hem = -0.01 if "belt" in st.get("extras", []) else -0.09
     heights = [lerp(hem, 0.485, k / rings) for k in range(rings + 1)]
-    m.tube(shirt, [(0, y, 0) for y in heights], [build.radius(y) for y in heights], seg=22, xf=xf)
+    m.weigh = tail
+    m.tube(shirt, [(0, y, 0) for y in heights], [build.radius(y) + 0.026 * smooth(0.08, -0.05, y) for y in heights], seg=22, xf=xf)
+    m.weigh = rigid("Hips")
     m.cyl(pants, build.radius(-0.05) * 0.9, build.radius(0.02) * 0.9, 0.17, at(0, -0.085), (lean, 0, 0), seg=20, s=(1, build.depth + 0.04))
+    m.weigh = lambda co: {"Chest": 1 - smooth(th, th + 0.1, up(co)), "Head": smooth(th, th + 0.1, up(co))}
     m.cyl(skin, 0.062, 0.056, 0.13, at(0, th + 0.045), (lean * 0.5, 0, 0), seg=12)
-    neck = at(0, th + 0.03)
     H = at(0, th) + Vector((0, 0.242, 0.02))
-    head(head_mesh or m, H, look, st)
+    joints["Tail"] = H + Vector((0.0, -0.03, -0.17))
+    m.weigh = lambda co: {"Head": 1 - smooth(-0.02, -0.16, co.y - H.y) * smooth(-0.13, -0.2, co.z - H.z), "Tail": smooth(-0.02, -0.16, co.y - H.y) * smooth(-0.13, -0.2, co.z - H.z)}
+    head(m, H, look, st)
 
     legs = st.get("legs", "pants")
-    for side in (-1, 1):
+    thick = st.get("limb", 1.0)
+    for side, tag in ((-1, "R"), (1, "L")):
         hip = at(side * 0.095, -0.05)
-        foot = Vector(pose["feet"][0 if side < 0 else 1])
-        knee = ik(hip, foot, 0.45, 0.44, pose.get("knee", (side * 0.25, 0.4, 1)))
+        foot = Vector((side * 0.1, 0.085, 0.0))
+        knee = ik(hip, foot, 0.45, 0.44, (0, 0, 1))
+        joints["Thigh" + tag], joints["Shin" + tag], joints["Foot" + tag] = hip, knee, foot
         thigh = skin if legs == "skirt" else pants
         shin = skin if legs in ("shorts", "skirt") else pants
-        thick = st.get("limb", 1.0)
+        limb = chain(hip, knee, foot, "Thigh" + tag, "Shin" + tag, "Foot" + tag)
+        between = lambda a, b, n=5: [lerp(a, b, k / n) for k in range(n + 1)]
+        taper = lambda r0, r1, n=5: [lerp(r0, r1, k / n) * thick for k in range(n + 1)]
+        m.weigh = rigid("Thigh" + tag)
+        m.ball(thigh, 0.093 * thick, hip, seg=12, ring=8)
+        m.weigh = limb
         if legs == "shorts":
-            m.tube(skin, [hip, knee], [0.08 * thick, 0.062 * thick], seg=12)
-            m.tube(pants, [hip, lerp(hip, knee, 0.75)], [0.1 * thick, 0.092 * thick], seg=14)
+            m.tube(skin, between(hip, knee), taper(0.08, 0.062), seg=12)
+            m.tube(pants, between(hip, lerp(hip, knee, 0.75)), taper(0.1, 0.092), seg=14)
             cuff(m, shade(pants, 0.8), hip, knee, 0.74, 0.096 * thick)
         else:
-            m.tube(thigh, [hip, knee], [0.094 * thick, 0.074 * thick], seg=14)
+            m.tube(thigh, between(hip, knee), taper(0.094, 0.074), seg=14)
         m.ball(shin, 0.073 * thick, knee, seg=10, ring=7)
         if st.get("rolled"):
-            m.tube(skin, [knee, foot], [0.056, 0.044], seg=12)
-            m.tube(pants, [knee, lerp(knee, foot, 0.72)], [0.073 * thick, 0.07 * thick], seg=14)
+            m.tube(skin, between(knee, foot), [lerp(0.056, 0.044, k / 5) for k in range(6)], seg=12)
+            m.tube(pants, between(knee, lerp(knee, foot, 0.72)), taper(0.073, 0.07), seg=14)
             cuff(m, shade(pants, 1.35), knee, foot, 0.72, 0.076 * thick)
         else:
-            m.tube(shin, [knee, foot], [0.071 * thick, (0.05 if shin == skin else 0.066) * thick], seg=14)
+            m.tube(shin, between(knee, foot), taper(0.071, 0.05 if shin == skin else 0.066), seg=14)
         if legs == "shorts":
             m.tube(WHITE, [lerp(knee, foot, 0.74), foot], [0.056, 0.054], seg=12)
+        m.weigh = rigid("Foot" + tag)
         shoe(m, foot, st)
     if legs == "skirt":
+        m.weigh = drape
         m.cyl(pants, 0.26, 0.17, 0.5, at(0, -0.24), (lean, 0, 0), seg=20, s=(1, 0.8))
 
-    shoulders = []
-    for side in (-1, 1):
+    for side, tag in ((-1, "R"), (1, "L")):
         shoulder = at(side * (sw - 0.03), th - 0.085)
-        shoulders.append(shoulder)
-        if seated_pose:
-            hip = at(side * 0.09, -0.02)
-            knee = ik(hip, Vector(pose["feet"][0 if side < 0 else 1]), 0.45, 0.44, pose.get("knee", (side * 0.25, 0.4, 1)))
-            wrist = lerp(hip, knee, 0.62) + Vector((side * 0.03, 0.09, 0))
-        else:
-            wrist = Vector(pose["hands"][0 if side < 0 else 1])
-        elbow = ik(shoulder, wrist, 0.29, 0.27, pose.get("elbow", (side * 0.6, -0.6, -0.4)))
-        target = arm if (arm is not None and side < 0) else arm_l if (arm_l is not None and side > 0) else m
-        thick = st.get("limb", 1.0)
-        target.ball(shirt, 0.074 * thick, shoulder, seg=12, ring=9)
+        wrist = Vector((side * 0.27, 0.84, 0.03))
+        elbow = ik(shoulder, wrist, 0.29, 0.27, (0, 0, -1))
+        joints["UpperArm" + tag], joints["Forearm" + tag], joints["Hand" + tag] = shoulder, elbow, wrist
+        m.weigh = rigid("UpperArm" + tag)
+        m.ball(shirt, 0.074 * thick, shoulder, seg=12, ring=9)
+        m.weigh = chain(shoulder, elbow, wrist, "UpperArm" + tag, "Forearm" + tag, "Hand" + tag)
+        between = lambda a, b, n=5: [lerp(a, b, k / n) for k in range(n + 1)]
+        taper = lambda r0, r1, n=5: [lerp(r0, r1, k / n) for k in range(n + 1)]
         sleeve = st.get("sleeves", "short")
         if sleeve == "long":
-            target.tube(shirt, [shoulder, elbow], [0.07 * thick, 0.058 * thick], seg=14)
-            target.ball(shirt, 0.058 * thick, elbow, seg=10, ring=7)
-            target.tube(skin, [lerp(elbow, wrist, 0.6), wrist], [0.044, 0.038], seg=10)
-            target.tube(shirt, [elbow, lerp(elbow, wrist, 0.82)], [0.058 * thick, 0.054 * thick], seg=14)
-            cuff(target, shade(shirt, 0.85), elbow, wrist, 0.82, 0.058 * thick)
+            m.tube(shirt, between(shoulder, elbow), taper(0.07 * thick, 0.058 * thick), seg=14)
+            m.ball(shirt, 0.058 * thick, elbow, seg=10, ring=7)
+            m.tube(skin, [lerp(elbow, wrist, 0.6), wrist], [0.044, 0.038], seg=10)
+            m.tube(shirt, between(elbow, lerp(elbow, wrist, 0.82)), taper(0.058 * thick, 0.054 * thick), seg=14)
+            cuff(m, shade(shirt, 0.85), elbow, wrist, 0.82, 0.058 * thick)
         else:
             end = 0.72 if sleeve == "short" else 1.0
-            target.tube(skin, [shoulder, elbow], [0.05 * thick, 0.047 * thick], seg=12)
-            target.tube(shirt, [shoulder, lerp(shoulder, elbow, end)], [0.074 * thick, 0.07 * thick], seg=14)
+            m.tube(skin, between(shoulder, elbow), taper(0.05 * thick, 0.047 * thick), seg=12)
+            m.tube(shirt, between(shoulder, lerp(shoulder, elbow, end)), taper(0.074 * thick, 0.07 * thick), seg=14)
             if sleeve == "rolled":
-                target.ball(shirt, 0.07 * thick, elbow, seg=10, ring=7)
-                target.tube(shirt, [elbow, lerp(elbow, wrist, 0.22)], [0.07 * thick, 0.066 * thick], seg=14)
-                cuff(target, shade(shirt, 0.86), elbow, wrist, 0.24, 0.072 * thick)
+                m.ball(shirt, 0.07 * thick, elbow, seg=10, ring=7)
+                m.tube(shirt, between(elbow, lerp(elbow, wrist, 0.22), 2), taper(0.07 * thick, 0.066 * thick, 2), seg=14)
+                cuff(m, shade(shirt, 0.86), elbow, wrist, 0.24, 0.072 * thick)
             else:
-                cuff(target, shade(shirt, 0.86), shoulder, elbow, 0.7, 0.075 * thick)
-                target.ball(skin, 0.048 * thick, elbow, seg=10, ring=7)
-            target.tube(skin, [elbow, wrist], [0.048 * thick, 0.04], seg=12)
+                cuff(m, shade(shirt, 0.86), shoulder, elbow, 0.7, 0.075 * thick)
+                m.ball(skin, 0.048 * thick, elbow, seg=10, ring=7)
+            m.tube(skin, between(elbow, wrist), taper(0.048 * thick, 0.04), seg=12)
         if st.get("watch") and side > 0:
-            cuff(target, 0x2a4a3a, elbow, wrist, 0.9, 0.046)
-            target.cyl(0xfff1d6, 0.026, 0.026, 0.016, lerp(elbow, wrist, 0.9) + Vector((side * 0.02, 0.036, 0)), seg=10)
-        hand(target, skin, wrist, (wrist - elbow).normalized(), side)
-    accessories(m, look, st, at, th, build, pose, lean, seated_pose)
-    return shoulders[0], shoulders[1], neck, H
+            cuff(m, 0x2a4a3a, elbow, wrist, 0.9, 0.046)
+            m.cyl(0xfff1d6, 0.026, 0.026, 0.016, lerp(elbow, wrist, 0.9) + Vector((side * 0.02, 0.036, 0)), seg=10)
+        m.weigh = rigid("Hand" + tag)
+        hand(m, skin, wrist, (wrist - elbow).normalized(), side)
+    m.weigh = drape
+    accessories(m, prop, look, st, at, th, build, lean, joints["HandL"])
+    return joints, H
 
 
-def accessories(m, look, st, at, th, build, pose, lean, seated_pose):
+def accessories(m, prop, look, st, at, th, build, lean, left_hand):
+    """Clothing details on the body mesh; carried things on the prop mesh, which rides on the left hand."""
     extras = st.get("extras", [])
     shirt = look["shirt"]
-    left_hand = None if seated_pose else Vector(pose["hands"][1])
     ring = lambda y, r, z=0.0, n=16: [at(math.cos(a) * r, y, math.sin(a) * r * build.depth + z) for a in (2 * math.pi * k / n for k in range(n))]
     chest = lambda x, y, lift=0.006: at(x, y, build.front(y, x) + lift)
     if "collar" in extras:
@@ -672,6 +786,8 @@ def accessories(m, look, st, at, th, build, pose, lean, seated_pose):
     if "belt" in extras:
         m.tube(0x3a2420, ring(-0.02, build.radius(-0.02) + 0.004, n=20), 0.017, seg=6, closed=True)
         m.box(0xffc23a, (0.05, 0.038, 0.014), at(0, -0.02, build.front(-0.02) + 0.02), (lean, 0, 0), bevel=0.005)
+    draped = m.weigh
+    m.weigh = rigid("Chest")
     if "backpack" in extras:
         pack = st.get("pack", 0x2f6fb0)
         back = -build.front(0.25)
@@ -694,52 +810,45 @@ def accessories(m, look, st, at, th, build, pose, lean, seated_pose):
         m.cyl(0x4a4452, 0.034, 0.03, 0.05, at(0.0, 0.175, z + 0.045), (lean + math.pi / 2, 0, 0), seg=12)
         m.cyl(0x8fd0e8, 0.022, 0.022, 0.052, at(0.0, 0.175, z + 0.047), (lean + math.pi / 2, 0, 0), seg=10)
         m.tube(0x2a2430, [at(-0.1, th - 0.02, 0.06), chest(-0.07, 0.3), at(-0.05, 0.2, z), at(0.05, 0.2, z), chest(0.07, 0.3), at(0.1, th - 0.02, 0.06)], 0.009, seg=5)
-    if "basket" in extras and left_hand is not None:
+    m.weigh = draped
+    if "basket" in extras:
         h = left_hand + Vector((0.03, -0.2, 0.04))
-        m.cyl(0xd9a55a, 0.11, 0.16, 0.12, h, seg=18)
-        m.tube(0xb07a38, [h + Vector((math.cos(a) * 0.162, 0.06, math.sin(a) * 0.162)) for a in (2 * math.pi * k / 18 for k in range(18))], 0.013, seg=5, closed=True)
-        m.tube(0xb07a38, [h + Vector((-0.15, 0.06, 0)), h + Vector((-0.1, 0.19, 0)), h + Vector((0.0, 0.235, 0)), h + Vector((0.1, 0.19, 0)), h + Vector((0.15, 0.06, 0))], 0.011, seg=6)
+        prop.cyl(0xd9a55a, 0.11, 0.16, 0.12, h, seg=18)
+        prop.tube(0xb07a38, [h + Vector((math.cos(a) * 0.162, 0.06, math.sin(a) * 0.162)) for a in (2 * math.pi * k / 18 for k in range(18))], 0.013, seg=5, closed=True)
+        prop.tube(0xb07a38, [h + Vector((-0.15, 0.06, 0)), h + Vector((-0.1, 0.19, 0)), h + Vector((0.0, 0.235, 0)), h + Vector((0.1, 0.19, 0)), h + Vector((0.15, 0.06, 0))], 0.011, seg=6)
         for k in range(7):
-            m.cyl(0xe8a030, 0.024, 0.024, 0.13, h + Vector((-0.08 + (k % 4) * 0.05, 0.075 + 0.03 * (k // 4), -0.04 + 0.06 * (k % 2))), (math.pi / 2, 0.5 * (k % 3) - 0.5, 0), seg=8)
-    if "oranges" in extras and left_hand is not None:
+            prop.cyl(0xe8a030, 0.024, 0.024, 0.13, h + Vector((-0.08 + (k % 4) * 0.05, 0.075 + 0.03 * (k // 4), -0.04 + 0.06 * (k % 2))), (math.pi / 2, 0.5 * (k % 3) - 0.5, 0), seg=8)
+    if "oranges" in extras:
         h = left_hand + Vector((0.02, -0.22, 0.03))
-        m.tube(0xe07ab0, [left_hand + Vector((0, -0.04, 0.02)), h + Vector((-0.05, 0.1, 0)), h + Vector((-0.09, 0.02, 0))], 0.007, seg=5)
-        m.tube(0xe07ab0, [left_hand + Vector((0, -0.04, 0.02)), h + Vector((0.05, 0.1, 0)), h + Vector((0.09, 0.02, 0))], 0.007, seg=5)
+        prop.tube(0xe07ab0, [left_hand + Vector((0, -0.04, 0.02)), h + Vector((-0.05, 0.1, 0)), h + Vector((-0.09, 0.02, 0))], 0.007, seg=5)
+        prop.tube(0xe07ab0, [left_hand + Vector((0, -0.04, 0.02)), h + Vector((0.05, 0.1, 0)), h + Vector((0.09, 0.02, 0))], 0.007, seg=5)
         for x, y, z in ((-0.055, 0, 0.03), (0.055, 0, 0.03), (0, 0.01, -0.05), (-0.03, -0.075, 0), (0.035, -0.07, -0.01), (0.0, 0.065, 0.02)):
-            m.ball(0xf08a24, 0.053, h + Vector((x, y, z)), seg=10, ring=8)
+            prop.ball(0xf08a24, 0.053, h + Vector((x, y, z)), seg=10, ring=8)
     if "neckerchief" in extras:
         m.tube(0xc8202f, ring(th + 0.012, 0.09), 0.03, seg=8, closed=True)
         m.ball(0xc8202f, 0.032, at(0, th - 0.02, build.front(th - 0.04) + 0.035), seg=8, ring=6)
         for sx in (-1, 1):
             m.box(0xc8202f, (0.045, 0.1, 0.016), at(sx * 0.03, th - 0.08, build.front(th - 0.09) + 0.02), (lean - 0.2, 0, sx * 0.35), bevel=0.005)
     if "apron" in extras:
-        low = -0.03 if seated_pose else -0.42
+        low = -0.42
         m.sheet(0x1f7f56, lambda u, v: (lambda a, y: (at(math.sin(a) * (build.radius(max(y, -0.09)) + 0.014 + 0.05 * max(0, -y)), y, math.cos(a) * (build.radius(max(y, -0.09)) * build.depth + 0.018 + 0.05 * max(0, -y))), (rot((lean, 0, 0)) @ Vector((math.sin(a), 0, math.cos(a), 0))).to_3d()))(lerp(-1.35, 1.35, u), lerp(0.14, low, v)), 14, 6, 0.012)
         m.tube(0x155c3e, ring(0.13, build.radius(0.13) + 0.012, n=20), 0.016, seg=6, closed=True)
         for k in range(3):
             for sx in (-1, 1):
                 m.ball(0xb8a888, 0.012, chest(sx * 0.055, 0.2 + k * 0.075), seg=7, ring=5)
-    if "briefcase" in extras and left_hand is not None:
+    if "briefcase" in extras:
         h = left_hand + Vector((0, -0.075, 0))
-        m.tube(0x3a2420, [h + Vector((0, -0.03, -0.06)), h + Vector((0, 0.025, -0.04)), h + Vector((0, 0.025, 0.04)), h + Vector((0, -0.03, 0.06))], 0.013, seg=6)
-        m.box(0x7a4326, (0.1, 0.27, 0.4), h + Vector((0, -0.165, 0)), bevel=0.025)
-        m.box(0x93552f, (0.108, 0.12, 0.404), h + Vector((0, -0.1, 0)), bevel=0.02)
-        m.box(0xffc23a, (0.116, 0.045, 0.05), h + Vector((0, -0.165, 0)), bevel=0.008)
-    if "pot" in extras and left_hand is not None:
+        prop.tube(0x3a2420, [h + Vector((0, -0.03, -0.06)), h + Vector((0, 0.025, -0.04)), h + Vector((0, 0.025, 0.04)), h + Vector((0, -0.03, 0.06))], 0.013, seg=6)
+        prop.box(0x7a4326, (0.1, 0.27, 0.4), h + Vector((0, -0.165, 0)), bevel=0.025)
+        prop.box(0x93552f, (0.108, 0.12, 0.404), h + Vector((0, -0.1, 0)), bevel=0.02)
+        prop.box(0xffc23a, (0.116, 0.045, 0.05), h + Vector((0, -0.165, 0)), bevel=0.008)
+    if "pot" in extras:
         h = left_hand + Vector((-0.02, -0.02, 0.17))
-        m.cyl(0xb9c3cb, 0.165, 0.17, 0.24, h + Vector((0, -0.08, 0)), seg=22)
-        m.tube(0xe4eaee, [h + Vector((math.cos(a) * 0.172, 0.04, math.sin(a) * 0.172)) for a in (2 * math.pi * k / 22 for k in range(22))], 0.012, seg=5, closed=True)
-        m.cyl(0xc9772c, 0.16, 0.16, 0.02, h + Vector((0, 0.035, 0)), seg=20)
+        prop.cyl(0xb9c3cb, 0.165, 0.17, 0.24, h + Vector((0, -0.08, 0)), seg=22)
+        prop.tube(0xe4eaee, [h + Vector((math.cos(a) * 0.172, 0.04, math.sin(a) * 0.172)) for a in (2 * math.pi * k / 22 for k in range(22))], 0.012, seg=5, closed=True)
+        prop.cyl(0xc9772c, 0.16, 0.16, 0.02, h + Vector((0, 0.035, 0)), seg=20)
         for k in range(6):
-            m.ball([0x5fa03a, 0xfff1d6, 0xc8202f][k % 3], 0.026, h + Vector((math.cos(k * 1.9) * 0.09, 0.048, math.sin(k * 1.9) * 0.09)), (1, 0.5, 1), seg=7, ring=5)
-
-
-STAND = dict(pelvis=(0, 0.95, 0), feet=((-0.1, 0.085, 0.0), (0.1, 0.085, 0.0)), hands=((-0.27, 0.84, 0.03), (0.27, 0.84, 0.03)), knee=(0, 0, 1), elbow=(0, 0, -1))
-PILLION = dict(pelvis=(0, 1.02, -0.6), lean=0.05, feet=((-0.21, 0.36, -0.3), (0.21, 0.36, -0.3)), hands="lap")
-DRIVE = dict(pelvis=(0, 1.02, -0.1), lean=0.2, feet=((-0.19, 0.36, 0.14), (0.19, 0.36, 0.14)), hands=((-0.36, 1.18, 0.47), (0.36, 1.18, 0.47)))
-SCOOT = dict(pelvis=(0, 0.95, -0.18), lean=0.15, feet=((-0.14, 0.37, 0.14), (0.14, 0.37, 0.14)), hands=((-0.3, 1.1, 0.4), (0.3, 1.1, 0.4)))
-CYCLO_RIDER = dict(pelvis=(0, 1.22, -0.84), lean=0.25, feet=((-0.13, 0.55, -0.48), (0.13, 0.55, -0.48)), hands=((-0.26, 1.3, -0.42), (0.26, 1.3, -0.42)))
-CYCLO_FARE = dict(pelvis=(0, 0.68, 0.42), lean=-0.12, feet=((-0.16, 0.34, 0.95), (0.16, 0.34, 0.95)), hands="lap")
+            prop.ball([0x5fa03a, 0xfff1d6, 0xc8202f][k % 3], 0.026, h + Vector((math.cos(k * 1.9) * 0.09, 0.048, math.sin(k * 1.9) * 0.09)), (1, 0.5, 1), seg=7, ring=5)
 
 
 def spoked_wheel(m, center, r, width=0.1, spokes=12, hub=0.06):
@@ -779,15 +888,15 @@ def arc_y(center, radius, a0, a1, y0, y1):
 
 
 def cub():
-    body, front, rear = Mesh(), Mesh(), Mesh()
+    body, fork, front, rear = Mesh(), Mesh(), Mesh(), Mesh()
     paint = 0x2a9d8f
     cream = 0xf1ead2
     spoked_wheel(front, (0, 0.31, 0.62), 0.31)
     spoked_wheel(rear, (0, 0.31, -0.62), 0.31)
-    body.sheet(paint, arc_x((0, 0.31, 0.62), 0.36, -0.6, 1.25, 0.075), 10, 2, 0.02)
+    fork.sheet(paint, arc_x((0, 0.31, 0.62), 0.36, -0.6, 1.25, 0.075), 10, 2, 0.02)
     body.sheet(paint, arc_x((0, 0.31, -0.62), 0.37, -1.5, 0.1, 0.085), 10, 2, 0.02)
     for side in (-1, 1):
-        body.tube(CHROME, [(side * 0.075, 0.31, 0.62), (side * 0.07, 0.62, 0.56), (side * 0.065, 0.98, 0.48)], 0.024, seg=8)
+        fork.tube(CHROME, [(side * 0.075, 0.31, 0.62), (side * 0.07, 0.62, 0.56), (side * 0.065, 0.98, 0.48)], 0.024, seg=8)
         body.tube(CHROME, [(side * 0.15, 0.36, -0.6), (side * 0.15, 0.8, -0.48)], 0.022, seg=8)
         body.tube(FRAME, [(side * 0.1, 0.31, -0.62), (side * 0.11, 0.33, -0.05)], 0.025, seg=6)
         body.tube(FRAME, [(side * 0.12, 0.32, 0.14), (side * 0.28, 0.32, 0.14)], 0.02, seg=6)
@@ -795,7 +904,7 @@ def cub():
     body.tube(FRAME, [(0, 0.98, 0.46), (0, 0.62, 0.3), (0, 0.48, 0.05), (0, 0.46, -0.2)], 0.04, seg=10)
     body.box(paint, (0.17, 0.2, 0.5), (0, 0.56, 0.14), (-0.45, 0, 0), bevel=0.04)
     body.sheet(cream, arc_y((0, 0, -0.05), 0.46, -0.62, 0.62, 0.3, 1.02), 8, 2, 0.025)
-    body.box(cream, (0.24, 0.06, 0.08), (0, 1.04, 0.42), bevel=0.02)
+    fork.box(cream, (0.24, 0.06, 0.08), (0, 1.04, 0.42), bevel=0.02)
     body.box(ENGINE, (0.24, 0.24, 0.32), (0, 0.34, -0.06), bevel=0.04)
     body.cyl(ENGINE, 0.075, 0.07, 0.18, (0, 0.33, 0.16), (math.pi / 2 - 0.25, 0, 0), seg=12)
     for k in range(3):
@@ -811,18 +920,18 @@ def cub():
     body.box(RED_LAMP, (0.17, 0.08, 0.06), (0, 0.86, -0.72), bevel=0.015)
     body.box(0x222222, (0.22, 0.13, 0.012), (0, 0.66, -0.86), (-0.25, 0, 0))
     body.box(0xf4f4f0, (0.2, 0.11, 0.014), (0, 0.66, -0.865), (-0.25, 0, 0))
-    body.box(paint, (0.3, 0.17, 0.22), (0, 1.1, 0.48), (-0.1, 0, 0), bevel=0.06)
-    body.cyl(LAMP, 0.085, 0.085, 0.05, (0, 1.1, 0.6), (math.pi / 2 - 0.1, 0, 0), seg=16)
-    body.tube(CHROME, [(math.cos(a) * 0.09, 1.1 + math.sin(a) * 0.09, 0.625 - math.sin(a) * 0.009) for a in (2 * math.pi * k / 16 for k in range(16))], 0.012, seg=5, closed=True)
-    body.box(0xf2a33a, (0.05, 0.035, 0.04), (-0.16, 1.1, 0.56), bevel=0.01)
-    body.box(0xf2a33a, (0.05, 0.035, 0.04), (0.16, 1.1, 0.56), bevel=0.01)
-    body.tube(CHROME, [(-0.36, 1.18, 0.47), (-0.22, 1.17, 0.5), (-0.08, 1.15, 0.5), (0.08, 1.15, 0.5), (0.22, 1.17, 0.5), (0.36, 1.18, 0.47)], 0.014, seg=6)
+    fork.box(paint, (0.3, 0.17, 0.22), (0, 1.1, 0.48), (-0.1, 0, 0), bevel=0.06)
+    fork.cyl(LAMP, 0.085, 0.085, 0.05, (0, 1.1, 0.6), (math.pi / 2 - 0.1, 0, 0), seg=16)
+    fork.tube(CHROME, [(math.cos(a) * 0.09, 1.1 + math.sin(a) * 0.09, 0.625 - math.sin(a) * 0.009) for a in (2 * math.pi * k / 16 for k in range(16))], 0.012, seg=5, closed=True)
+    fork.box(0xf2a33a, (0.05, 0.035, 0.04), (-0.16, 1.1, 0.56), bevel=0.01)
+    fork.box(0xf2a33a, (0.05, 0.035, 0.04), (0.16, 1.1, 0.56), bevel=0.01)
+    fork.tube(CHROME, [(-0.36, 1.18, 0.47), (-0.22, 1.17, 0.5), (-0.08, 1.15, 0.5), (0.08, 1.15, 0.5), (0.22, 1.17, 0.5), (0.36, 1.18, 0.47)], 0.014, seg=6)
     for side in (-1, 1):
-        body.cyl(SEAT, 0.022, 0.022, 0.11, (side * 0.33, 1.18, 0.475), (0, 0, math.pi / 2), seg=8)
-        body.tube(CHROME, [(side * 0.2, 1.17, 0.48), (side * 0.25, 1.32, 0.45), (side * 0.27, 1.42, 0.43)], 0.008, seg=4)
-        body.ball(0x3a4048, 0.055, (side * 0.27, 1.45, 0.43), (1, 0.75, 0.25), seg=10, ring=6)
+        fork.cyl(SEAT, 0.022, 0.022, 0.11, (side * 0.33, 1.18, 0.475), (0, 0, math.pi / 2), seg=8)
+        fork.tube(CHROME, [(side * 0.2, 1.17, 0.48), (side * 0.25, 1.32, 0.45), (side * 0.27, 1.42, 0.43)], 0.008, seg=4)
+        fork.ball(0x3a4048, 0.055, (side * 0.27, 1.45, 0.43), (1, 0.75, 0.25), seg=10, ring=6)
         body.box(paint, (0.04, 0.16, 0.36), (side * 0.16, 0.74, -0.42), bevel=0.015)
-    return [obj(body, "Body"), obj(front, "WheelF", (0, 0.31, 0.62)), obj(rear, "WheelR", (0, 0.31, -0.62))]
+    return [obj(body, "Body"), obj(fork, "Fork", (0, 0.98, 0.48)), obj(front, "WheelF", (0, 0.31, 0.62)), obj(rear, "WheelR", (0, 0.31, -0.62))]
 
 
 def scooter(detail=0.7):
@@ -857,12 +966,14 @@ def scooter(detail=0.7):
 
 
 def cyclo():
-    m = Mesh(0.42)
+    m, pedals = Mesh(0.42), Mesh(0.42)
     blue = 0x1f4f7a
     seat = 0xb8302a
-    for x in (-0.56, 0.56):
-        spoked_wheel(m, (x, 0.3, 0.42), 0.3, spokes=12)
-    spoked_wheel(m, (0, 0.34, -0.98), 0.34, spokes=12)
+    wheels = []
+    for name, center, r in (("WheelL", (0.56, 0.3, 0.42), 0.3), ("WheelR", (-0.56, 0.3, 0.42), 0.3), ("WheelB", (0, 0.34, -0.98), 0.34)):
+        wheel = Mesh(0.42)
+        spoked_wheel(wheel, center, r, spokes=12)
+        wheels.append(obj(wheel, name, center))
     m.tube(blue, [(-0.56, 0.3, 0.42), (0.56, 0.3, 0.42)], 0.025, seg=6)
     m.box(blue, (0.92, 0.18, 0.62), (0, 0.5, 0.45), bevel=0.04)
     m.box(seat, (0.86, 0.1, 0.52), (0, 0.62, 0.45), bevel=0.04)
@@ -882,76 +993,40 @@ def cyclo():
     m.tube(CHROME, [(-0.26, 1.3, -0.42), (-0.15, 1.28, -0.5), (0, 1.2, -0.55), (0.15, 1.28, -0.5), (0.26, 1.3, -0.42)], 0.014, seg=6)
     m.tube(CHROME, [(0, 1.2, -0.55), (0, 0.95, -0.42)], 0.018, seg=6)
     m.cyl(ENGINE, 0.08, 0.08, 0.04, (0, 0.5, -0.52), (0, 0, math.pi / 2), seg=12)
+    crank = Vector((0, 0.5, -0.52))
     for side in (-1, 1):
-        m.tube(0x333333, [(side * 0.04, 0.5, -0.52), (side * 0.11, 0.55, -0.48)], 0.012, seg=4)
-        m.box(0x333333, (0.08, 0.02, 0.1), (side * 0.13, 0.54, -0.48))
-    figure(m, dict(skin=0xb88058, shirt=0xd9d2c0, pants=0x4c6b3c, hair=0x1d1a18, hat="conical", hatColor=0xe9d8a1, glasses=False), dict(hair="short", sleeves="short", shoes=0x3a3028, smile=1.0), CYCLO_RIDER)
-    figure(m, dict(skin=0xd9a77a, shirt=0x9cc3e6, pants=0x2b3a55, hair=0x15120f, hat="none", hatColor=0, glasses=False), dict(hair="long", sleeves="short", female=True, blush=True, shoes=0xe8e8e8), CYCLO_FARE)
-    return [obj(m, "Cyclo")]
+        pedals.tube(0x333333, [crank + Vector((side * 0.05, 0, 0)), crank + Vector((side * 0.07, side * 0.15, 0))], 0.014, seg=4)
+        pedals.box(0x333333, (0.1, 0.022, 0.1), crank + Vector((side * 0.13, side * 0.15, 0)))
+    return [obj(m, "Cyclo"), obj(pedals, "Pedals", crank), *wheels]
 
 
-def shrink(meshes, st, pelvis):
-    """Scales a whole person about the ground (standing) or the seat."""
-    k = st.get("scale", 1.0)
-    base = Vector(pelvis)
-    for bm in meshes:
-        bmesh.ops.transform(bm, matrix=Matrix.Translation(base) @ Matrix.Scale(k, 4) @ Matrix.Translation(-base), verts=bm.verts)
-    return lambda p: base + (Vector(p) - base) * k
+def person(look, st, detail=0.85):
+    """Rigged standing person: a skinned body, plus painted faces on the head and carried things on the left hand."""
+    m, prop = Mesh(detail), Mesh(detail)
+    joints, H = figure(m, look, st, prop)
+    patches = face_patches(H, look, st) if st.get("face") else []
+    scale = Matrix.Scale(st.get("scale", 1.0), 4)
+    for bm in [m.bm, prop.bm] + [bm for _, bm in patches]:
+        bmesh.ops.transform(bm, matrix=scale, verts=bm.verts)
+    joints = {name: Vector(p) * st.get("scale", 1.0) for name, p in joints.items()}
+    rig = skeleton(joints)
+    out = [rig, skin(obj(m, "Skin"), rig)]
+    if prop.bm.verts:
+        out.append(obj(prop, "Prop", joints["HandL"]))
+    return out + [face_obj(name, bm, look["skin"], joints["Head"]) for name, bm in patches]
 
 
-def character(look, st, pose, arms, base=(0, 0, 0), body="Body"):
-    """Body, split arms, a turning head and its four painted faces, all with useful pivots."""
-    m, right, left, top = (Mesh(0.85) for _ in range(4))
-    r, l, neck, H = figure(m, look, st, pose, right if arms else None, left if arms == 2 else None, top)
-    patches = face_patches(H, look, st)
-    place = shrink([m.bm, right.bm, left.bm, top.bm] + [bm for _, bm in patches], st, base)
-    out = [obj(m, body), obj(top, "Head", place(neck))]
-    if arms:
-        out.append(obj(right, "ArmR", place(r)))
-    if arms == 2:
-        out.append(obj(left, "ArmL", place(l)))
-    return out + [face_obj(name, bm, look["skin"], place(neck)) for name, bm in patches]
-
-
-def face_obj(name, bm, skin, pivot):
+def face_obj(name, bm, color, pivot):
     bmesh.ops.translate(bm, vec=-Vector(pivot), verts=bm.verts)
     bmesh.ops.transform(bm, matrix=TO_BLENDER, verts=bm.verts)
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
-    me.materials.append(material(skin))
+    me.materials.append(material(color))
     o = bpy.data.objects.new(name, me)
     o.location = (TO_BLENDER @ Vector(pivot).to_4d()).to_3d()
     bpy.context.scene.collection.objects.link(o)
     return o
-
-
-def extra(look, st, pose, detail):
-    """Single-mesh person for crowds, where every triangle is instanced many times."""
-    m = Mesh(detail)
-    figure(m, look, st, pose)
-    return [obj(m, "Body")]
-
-
-def key_arms(arms, frames):
-    """Keys game-space (x, z) arm rotations per frame; game x is Blender x and game z is Blender -y."""
-    for o in arms:
-        o.rotation_mode = "XYZ"
-    for frame, (ax, az) in frames:
-        for o, side in zip(arms, (1, -1)):
-            o.rotation_euler = (ax, side * az, 0)
-            o.keyframe_insert("rotation_euler", frame=frame)
-
-
-CHEER = [(0, (0, 0)), (4, (0.93, 2.6)), (8, (0.93, 2.25)), (12, (0.93, 2.7)), (16, (0.93, 2.25)), (20, (0.93, 2.6)), (24, (0, 0))]
-HUG = [(30, (0, 0)), (35, (-0.45, -0.35)), (49, (-0.45, -0.35)), (54, (0, 0))]
-
-
-def pillion(look, st):
-    """Seated passenger with Cheer (frames 0 to 24) and Hug (30 to 54) arm keys."""
-    parts = character(look, st, PILLION, 2, PILLION["pelvis"])
-    key_arms([o for o in parts if o.name.startswith("Arm")], CHEER + HUG)
-    return parts
 
 
 def personas():
@@ -972,17 +1047,18 @@ def main():
     for o in list(bpy.context.scene.objects):
         bpy.data.objects.remove(o, do_unlink=True)
     export("cub", cub())
-    export("driver", character(DRIVER, DRIVER_STYLE, DRIVE, 0))
     export("scooter", scooter())
     export("parked", scooter(0.3))
     export("cyclo", cyclo())
+    export("driver", person(DRIVER, DRIVER_STYLE))
+    export("cyclist", person(*CYCLIST, 0.42))
+    export("fare", person(*FARE, 0.42))
     for i, (look, st) in enumerate(RIDERS):
-        export(f"rider_{i}", extra(look, st, SCOOT, 0.42))
+        export(f"rider_{i}", person(look, st, 0.42))
     for i, (look, st) in enumerate(PEDESTRIANS):
-        export(f"ped_{i}", extra(look, st, STAND, 0.36))
+        export(f"ped_{i}", person(look, st, 0.42))
     for pid, look in personas():
-        export(f"person_{pid}", character(look, STYLE[pid], STAND, 1))
-        export(f"seated_{pid}", pillion(look, STYLE[pid]), animated=True)
+        export(f"person_{pid}", person(look, STYLE[pid]))
     for name, count, size in REPORT:
         print(f"ASSET {name}: {count} tris, {size / 1024:.1f} KB")
 
