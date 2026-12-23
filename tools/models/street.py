@@ -88,6 +88,13 @@ def baked(pieces, lamps, around):
     return out
 
 
+def swollen(points, tris, low, amount):
+    """Thickens a joined surface by an amount that changes with height. Every point moves one way only, so that nothing tears."""
+    face = np.cross(points[tris[:, 1]] - points[tris[:, 0]], points[tris[:, 2]] - points[tris[:, 0]])
+    out = np.stack([np.bincount(tris.ravel(), np.repeat(face[:, k], 3), len(points)) for k in range(3)], 1)
+    return points + tree.lines(out) * np.interp(points[:, 1], low, amount)[:, None]
+
+
 def grown(parts, name, far):
     """A street tree: the scan pressed into the room between house and road, with its crown leaning over the road."""
     wide, tall, turn, near_count, far_count = TREES[name]
@@ -104,9 +111,8 @@ def grown(parts, name, far):
         q[:, 2] = np.where(q[:, 2] < 0, q[:, 2] * 0.55, q[:, 2] * 1.05) + 1.15 * lift ** 1.4
         return q
 
-    wood = [p.__class__(pressed(p.points), p.tris, p.stuff, p.uvs, 80) for p in wood_of(parts)]
+    wood = [p.__class__(swollen(pressed(p.points), p.tris, [0, 1.2, 4.5], [0.085, 0.06, 0.008]), p.tris, p.stuff, p.uvs, 80) for p in wood_of(parts)]
     stem = gathered(wood)
-    stem["points"] += stem["normals"] * np.interp(stem["points"][:, 1], [0, 1.2, 4.5], [0.085, 0.06, 0.008])[:, None]
     square = gathered(pit())
     trunk = {k: np.concatenate([stem[k], square[k] + (len(stem["points"]) if k == "triangles" else 0)]) for k in stem}
     cards = tree.crown(parts, far_count if far else near_count, 11 if name == "treeround" else 23, 2.3 if far else 1.45)
