@@ -141,7 +141,7 @@ const isTouch = () => document.body.classList.contains('touch');
 const back = '<button class="text" data-action="back">Back</button>';
 const TONES: [RegExp, string][] = [
   [/crash|walked off|no fare|too slow!/i, 'bad'],
-  [/slow down|rain|slick|downpour|hurry/i, 'warn'],
+  [/slow down|rain|slick|downpour|hurry|careful/i, 'warn'],
   [/^\+|bonus|combo|challenge done|near miss/i, 'good'],
 ];
 

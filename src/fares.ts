@@ -437,8 +437,8 @@ export class Fares {
     this.queueGap = 0.4;
     if (stage > 0 || this.agitation < 0.5) this.setMood(stage > 0 ? 'happy' : 'neutral');
     else this.setMood('angry');
-    const note = this.modifier === 'rush' ? 'Half the time, double tip' : this.modifier === 'fragile' ? `${CARGO[p.id]} on board, crash and lose the tip` : `${this.stopPlace} first`;
-    this.say(this.modifier ? `${MODIFIER_TAG[this.modifier]}: ${note}. Ride to ${this.place}` : `Ride to ${this.place}`, this.modifier ? 3.4 : 2.2);
+    if (this.modifier === 'rush') this.say('Half the time, double tip', 3.4);
+    else if (this.modifier === 'fragile') this.say(`Careful! Break the ${CARGO[p.id]} and the tip is gone`, 3.4);
   }
 
   private ridingTalk(dt: number, bike: Bike) {
