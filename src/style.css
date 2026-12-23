@@ -66,7 +66,7 @@ button {
 #hud, #overlay, #touch { position: fixed; inset: 0; pointer-events: none; }
 #hud[hidden], #overlay[hidden] { display: none; }
 
-.counter { display: inline-flex; align-items: baseline; font-variant-numeric: tabular-nums; }
+.counter { display: inline-flex; align-items: baseline; font-variant-numeric: tabular-nums; text-shadow: none; filter: drop-shadow(0 0 0.36em rgb(var(--film) / 0.6)) drop-shadow(0 0.02em 0.07em rgb(var(--film) / 0.7)); }
 .counter .wheel { position: relative; display: inline-block; height: 1.16em; overflow: hidden; }
 .counter .stack { display: flex; flex-direction: column; transition: transform 0.7s var(--ease); }
 .counter .stack span { height: 1.16em; line-height: 1.16em; text-align: center; }
@@ -340,6 +340,10 @@ body:has(#overlay[data-on~="pause"]) #hud > :not(.when, .map) { opacity: 0; tran
   .touch .fare, .touch .earned { bottom: calc(var(--b) + 172px); width: 44vw; }
   .touch .foot { bottom: calc(var(--b) + 306px); width: 86vw; margin-left: -43vw; }
   .touch .title { bottom: calc(var(--b) + 196px); }
+  .pad { gap: 8px; }
+  .pad button { width: min(78px, 19vw); height: min(78px, 19vw); }
+  .pad .small { width: min(60px, 15.5vw); height: min(60px, 15.5vw); }
+  .pad .gas { width: min(98px, 24vw); height: min(98px, 24vw); }
   .stop:disabled small { display: none; }
   .journey::before { display: none; }
   .speed b { font-size: 2.6em; }
@@ -372,10 +376,16 @@ body:has(#overlay[data-on~="pause"]) #hud > :not(.when, .map) { opacity: 0; tran
   .touch .title { left: calc(var(--l) + 190px); }
   .touch .cash { font-size: 1.6em; }
   .touch .foot { bottom: calc(var(--b) + 8.4em); width: 46vw; margin-left: -23vw; }
-  .earned:has(.chain.on) + .foot .legend { opacity: 0; }
   .card.result { justify-content: flex-start; }
   .total { font-size: 2.8em; }
   .buttons { margin-top: 1.2em; }
+}
+
+@media (max-aspect-ratio: 1/1), (max-height: 560px) {
+  .touch .legend { position: fixed; left: var(--l); right: var(--r); bottom: calc(var(--b) + 106px); flex-wrap: nowrap; justify-content: space-between; margin: 0; text-align: left; line-height: 1.25; }
+  .touch .legend .thumbs { width: 8em; }
+  .touch .legend .thumbs:last-child { text-align: right; }
+  .touch .legend b { display: block; margin: 0; }
 }
 
 @keyframes rise { from { opacity: 0; transform: translateY(1.1em); } }
