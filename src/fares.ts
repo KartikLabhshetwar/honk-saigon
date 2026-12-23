@@ -467,7 +467,7 @@ export class Fares {
     this.chapter = this.regulars.nextChapter(p.id);
     this.markTarget();
     this.queue.length = 0;
-    this.talk(tier(p.lines.greet, stage).map((l) => l.replace('{place}', this.place).replace(/^./, (ch) => ch.toUpperCase())), 3.6);
+    this.talk(tier(p.lines.greet, stage).map((l) => l.replace('{place}', this.place).replace(/(^|[.!?] )./g, (start) => start.toUpperCase())), 3.6);
     if (this.modifier === 'rush') this.queue.push('I am so late. Double tip if you fly!');
     else if (this.modifier === 'fragile') this.queue.push(`Careful, I have a ${CARGO[p.id]} here. Do not crash!`);
     else if (this.stop) this.queue.push(`Quick stop at ${this.stopPlace} first, okay?`);
