@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, float, int, mix, mx_fractal_noise_float, positionWorld, smoothstep, uv, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, float, mix, positionWorld, smoothstep, uv, vec3 } from 'three/tsl';
 import type { Bike } from './bike';
 import { groundHeight } from './city';
 import { air, glow } from './look';
+import { soft } from './noise';
 
 const POOL = 72;
 
@@ -48,7 +49,8 @@ export class Effects {
     const material = glow(0xffffff);
     const look: any = attribute('look', 'vec4');
     const c: any = uv().sub(0.5).mul(2);
-    const cloud: any = mx_fractal_noise_float(vec3(c.mul(1.7), look.y.mul(37).add(look.x.mul(0.7))), int(3)).mul(0.5).add(0.5);
+    const puff: any = vec3(c.mul(1.7), look.y.mul(37).add(look.x.mul(0.7)));
+    const cloud: any = soft(puff).add(soft(puff.mul(2)).mul(0.5)).add(soft(puff.mul(4)).mul(0.25)).mul(0.5).add(0.5);
     const light: any = air((positionWorld as any).sub(cameraPosition).normalize());
     material.colorNode = mix(mix(vec3(light.dot(vec3(0.3, 0.5, 0.2))), light, 0.3).mul(vec3(0.6, 0.52, 0.45)).min(0.9), light.mul(0.9).add(0.12), look.z);
     material.opacityNode = smoothstep(float(1), float(0), c.length().add(cloud.mul(0.9)).sub(0.2)).mul(look.w);

@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, Loop, abs, asin, atan, attribute, cameraPosition, cameraViewMatrix, convertToTexture, cos, dFdx, dFdy, deltaTime, exp, float, floor, fog, frameId, frontFacing, hash, instanceIndex, int, interleavedGradientNoise, log2, mix, mod, mrt, normalLocal, normalWorld,
-  max, mx_cell_noise_float, mx_noise_float, normalGeometry, normalMap, normalView, normalViewGeometry, normalWorldGeometry, output, pass, positionGeometry, positionLocal, positionPrevious, positionView, positionViewDirection, positionWorld, reflect, renderOutput, rotate, screenCoordinate, screenSize, screenUV, select, sin, smoothstep, step, texture, time, uint, uniform, uv, varying, vec2, vec3, vec4, velocity, vogelDiskSample,
+  max, normalGeometry, normalMap, normalView, normalViewGeometry, normalWorldGeometry, output, pass, positionGeometry, positionLocal, positionPrevious, positionView, positionViewDirection, positionWorld, reflect, renderOutput, rotate, screenCoordinate, screenSize, screenUV, select, sin, smoothstep, step, texture, time, uint, uniform, uv, varying, vec2, vec3, vec4, velocity, vogelDiskSample,
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
@@ -9,6 +9,7 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { CELL, LOT, ORIGIN } from './city';
 import type { Level } from './levels';
+import { dice, soft } from './noise';
 
 export const mood = {
   wet: uniform(0),
@@ -136,8 +137,8 @@ export const lamplight = Fn(() => {
     const block: any = floor(q.div(CELL));
     const side: any = select(wide, at.x.sign(), at.y.sign().mul(2));
     const seed: any = vec3(select(wide, at.y, at.x).mul(0.27), block.x.mul(3.7).add(side), block.y.mul(5.1).add(side));
-    const open = smoothstep(-0.35, 0.35, mx_noise_float(seed));
-    const tint = mix(vec3(1, 0.6, 0.28), vec3(1, 0.86, 0.68), smoothstep(-0.4, 0.4, mx_noise_float(seed.add(19))));
+    const open = smoothstep(-0.35, 0.35, soft(seed));
+    const tint = mix(vec3(1, 0.6, 0.28), vec3(1, 0.86, 0.68), smoothstep(-0.4, 0.4, soft(seed.add(19))));
     const wall = select(wide, vec3(at.x.sign().negate(), 0, 0), vec3(0, 0, at.y.sign().negate())) as any;
     const spill: any = exp(out.max(0).mul(-0.36)).mul(step(-0.4, out)).mul(smoothstep(6, 1.5, p.y)).mul(wall.dot(n).mul(0.55).add(n.y.mul(0.2)).add(0.42).max(0));
     light.addAssign((tint as any).mul(open).mul(spill).mul(0.9));
@@ -179,7 +180,7 @@ const mirror = (rough: any) => Fn(() => {
     const row: any = select(sideways, floor(hit.x.div(half)), floor(hit.y.div(half)).add(91));
     const aside: any = lots.fract().sub(0.5).toVar();
     const front = (lot: any) => {
-      const door: any = mx_cell_noise_float(vec3(lot, row, 71)).toVar();
+      const door: any = dice(vec3(lot, row, 71)).toVar();
       const paint = mix(mix(vec3(1, 0.16, 0.09), vec3(0.12, 0.7, 0.5), step(0.4, door)), mix(vec3(1, 0.75, 0.35), vec3(0.25, 0.45, 1), step(0.86, door)), step(0.62, door));
       const board = smoothstep(smear.mul(-1.2).add(3.1), smear.mul(0.4).add(3.4), high).mul(smoothstep(smear.mul(1.6).add(4.3), smear.mul(-0.2).add(3.9), high)).mul(step(0.35, door)).mul(smear.mul(-0.45).add(1)).mul(paint);
       const shop = smoothstep(smear.mul(1.8).add(3.3), smear.mul(-1.6).add(2.7), high).mul(step(0.3, door)).mul(vec3(1, 0.72, 0.42));
@@ -190,9 +191,9 @@ const mirror = (rough: any) => Fn(() => {
     const door: any = mix(own.door, next.door, shared);
     const board = mix(own.board, next.board, shared);
     const wallEnd = smoothstep(LOT, smear.mul(-2.6).add(LOT - 0.02), abs((mod as any)(far, CELL).sub(half)));
-    const dice: any = mx_cell_noise_float(vec3(floor(lots), row, floor(high.sub(4.3).div(3.4))));
+    const home: any = dice(vec3(floor(lots), row, high.sub(4.3).div(3.4)));
     const pane = mix(step(4.4, high).mul(smoothstep(0.48, 0.3, abs(aside))), smoothstep(3.4, 5.6, high).mul(0.5), smear);
-    const rooms = pane.mul(mix(step(0.62, dice), float(0.38), smear)).mul(vec3(0.5, 0.36, 0.2)).mul(smoothstep(16, 11, high));
+    const rooms = pane.mul(mix(step(0.62, home), float(0.38), smear)).mul(vec3(0.5, 0.36, 0.2)).mul(smoothstep(16, 11, high));
     const night: any = mix(own.light, next.light, shared).add(rooms).mul(wallEnd).toVar();
     const level: any = flatRay.length();
     const heading: any = flatRay.div(level);
@@ -244,7 +245,7 @@ const glazing = (glass: any) => Fn(() => {
     const p: any = positionWorld;
     const n: any = normalWorldGeometry;
     const pane: any = floor(p.mul(1.7));
-    const warp: any = vec3(mx_cell_noise_float(pane), mx_cell_noise_float(pane.add(40)), mx_cell_noise_float(pane.add(80))).sub(0.5).mul(0.035);
+    const warp: any = vec3(dice(pane), dice(pane.add(40)), dice(pane.add(80))).sub(0.5).mul(0.035);
     const look: any = p.sub(cameraPosition).normalize();
     const ray: any = reflect(look, n.add(warp).normalize()).toVar();
     const across = CELL - LOT * 2;
@@ -252,7 +253,7 @@ const glazing = (glass: any) => Fn(() => {
     const hit: any = p.add(ray.mul(reach)).toVar();
     const far: any = select(abs(n.x).greaterThan(0.5), hit.z, hit.x).div(4.37);
     const lot: any = vec3(floor(far), floor(hit.xz.dot(n.xz).div(8)), n.x.add(n.z.mul(2)));
-    const own: any = mx_cell_noise_float(lot);
+    const own: any = dice(lot);
     const holes = step(4.4, hit.y).mul(smoothstep(0.48, 0.3, abs(far.fract().sub(0.5)))).mul(-0.55).add(1);
     const facing: any = n.negate().dot(mood.sunDir).max(0.001);
     const sunlit = smoothstep(-1.5, 1.5, hit.y.sub(11).add(mood.sunDir.y.mul(across).div(facing)));
@@ -272,9 +273,9 @@ export const ripples = Fn(() => {
     for (const [size, pace] of [[2.6, 1.5], [3.7, 1.9]]) {
       const q: any = (positionWorld as any).xz.mul(size).add(size * 7);
       const cell: any = floor(q);
-      const beat: any = (time as any).mul(pace).add(mx_cell_noise_float(vec3(cell, 3)));
+      const beat: any = (time as any).mul(pace).add(dice(vec3(cell, 3)));
       const turn = floor(beat);
-      const middle = vec2(mx_cell_noise_float(vec3(cell, turn.mul(2.3))), mx_cell_noise_float(vec3(cell, turn.mul(3.1).add(50)))).mul(0.5).add(0.25);
+      const middle = vec2(dice(vec3(cell, turn.mul(2.3))), dice(vec3(cell, turn.mul(3.1).add(50)))).mul(0.5).add(0.25);
       const away: any = q.sub(cell).sub(middle);
       const wide: any = away.length();
       const ring: any = wide.sub(beat.fract().mul(0.42));
@@ -366,7 +367,7 @@ export function machineMaterial(map: THREE.Texture, use: 'one' | 'many' | 'parke
   const dye: any = use === 'one' ? own('dye', WHITE) : attribute('dye', 'vec3');
   const at: any = positionGeometry;
   const low: any = smoothstep(0.62, 0.02, positionWorld.y);
-  const speck: any = mx_noise_float(at.mul(23)).mul(0.5).add(mx_noise_float(at.mul(7)).mul(0.5));
+  const speck: any = soft(at.mul(23)).mul(0.5).add(soft(at.mul(7)).mul(0.5));
   const dust = low.mul(speck.mul(0.5).add(0.42)).clamp(0, 1).mul(0.62);
   const lot: any = attribute('place', 'vec4');
   const image: any = use === 'one' ? texture(map) : plated(map, use === 'many' ? float(instanceIndex).add(dye.x.mul(4096)) : lot.x.mul(7).add(lot.z.mul(13)).abs());
@@ -424,7 +425,7 @@ export function streetMaterial(map: THREE.Texture, bump: THREE.Texture, use: 'so
   const image: any = leaf ? texture(map).bias(float(-0.7)) : texture(map);
   const shape: any = texture(bump);
   const p: any = positionWorld;
-  const speck: any = mx_noise_float(p.mul(9)).mul(0.5).add(mx_noise_float(p.mul(2.3)).mul(0.5));
+  const speck: any = soft(p.mul(9)).mul(0.5).add(soft(p.mul(2.3)).mul(0.5));
   m.positionNode = leaf ? stand(breeze) : use === 'wire' ? stand(taut) : stand();
   if (use === 'wire') m.castShadowPositionNode = stand();
   const paint = tone.rgb.mul(image.rgb).mul(leaf ? vec3(0.86, 0.78, 0.74) : mix(vec3(1), dye, look.z)).mul(speck.mul(leaf ? 1 : look.y.mul(0.8).oneMinus()).mul(0.16).add(0.97));
@@ -433,7 +434,7 @@ export function streetMaterial(map: THREE.Texture, bump: THREE.Texture, use: 'so
   m.colorNode = leaf ? vec4(paint, image.a.mul(shrunk(map).mul(0.1).add(1)).mul(seen)) : paint;
   const frond = vec3(tilt.x, tilt.y.mul(0.6), tilt.x.sub(tilt.y).mul(0.7)).mul(1.7);
   m.normalNode = leaf ? (cameraViewMatrix as any).transformDirection(normalWorldGeometry.add(frond)).normalize() : embossed(vec3(shape.xy, tilt.dot(tilt).oneMinus().max(0).sqrt().mul(0.5).add(0.5)));
-  const brushed: any = mx_noise_float(p.mul(vec3(160, 5, 160))).mul(0.05).mul(look.y);
+  const brushed: any = soft(p.mul(vec3(160, 5, 160))).mul(0.05).mul(look.y);
   m.roughnessNode = leaf ? float(0.82) : shape.z.mul(look.x).add(speck.mul(0.06)).add(brushed).clamp(0.04, 1);
   m.metalnessNode = leaf ? float(0) : look.y;
   m.aoNode = tone.w;
@@ -490,7 +491,7 @@ export function boardMaterial(map: THREE.Texture) {
   const face: any = step(0.5, abs(normalGeometry.z));
   const image: any = texture(map, cell.xy.add(uv().mul(cell.zw)));
   const p: any = positionWorld;
-  const grime: any = mx_noise_float(p.mul(vec3(3, 0.6, 3))).mul(0.5).add(mx_noise_float(p.mul(1.1)).mul(0.5));
+  const grime: any = soft(p.mul(vec3(3, 0.6, 3))).mul(0.5).add(soft(p.mul(1.1)).mul(0.5));
   m.colorNode = mix(vec3(0.16, 0.165, 0.17), image.rgb.mul(grime.mul(0.22).add(0.86)), face);
   m.roughnessNode = mix(float(0.5), grime.mul(0.2).add(0.42), face);
   m.emissiveNode = image.rgb.mul(face).mul(attribute('glow', 'float')).mul(mood.night).mul(1.35).add((m.colorNode as any).mul(lamplight));

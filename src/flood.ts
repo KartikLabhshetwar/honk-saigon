@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu';
 import {
-  Fn, Loop, abs, cameraPosition, cameraViewMatrix, cos, exp, float, floor, int, mix, mrt, mx_cell_noise_float, mx_noise_float, positionLocal, positionWorld, sin, smoothstep, step, uniform, uniformArray, vec2, vec3, vec4,
+  Fn, Loop, abs, cameraPosition, cameraViewMatrix, cos, exp, float, floor, int, mix, mrt, positionLocal, positionWorld, sin, smoothstep, step, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Bike } from './bike';
 import { KERB } from './city';
 import { lamplight, mirrored, ripples } from './look';
+import { dice, soft } from './noise';
 import type { Show } from './show';
 import type { Traffic } from './traffic';
 
@@ -27,7 +28,7 @@ function water(wakes: THREE.Vector4[], clock: any, high: any) {
   const p: any = positionWorld;
   const x: any = abs((positionLocal as any).x);
   const z: any = abs((positionLocal as any).z);
-  const uneven: any = mx_noise_float(vec3(p.x.mul(0.55), 0, p.z.mul(0.55))).mul(0.6).add(mx_noise_float(vec3(p.x.mul(1.9), 7, p.z.mul(1.9))).mul(0.25));
+  const uneven: any = soft(vec3(p.x.mul(0.55), 0, p.z.mul(0.55))).mul(0.6).add(soft(vec3(p.x.mul(1.9), 7, p.z.mul(1.9))).mul(0.25));
   const surface = (away: any): any => high.sub(smoothstep(6.5, LONG - 0.6, away).mul(LEVEL + 0.03));
   m.positionNode = vec3((positionLocal as any).x, surface(z), (positionLocal as any).z);
   const ground = mix(float(0), mix(float(0.25), float(KERB), step(6.32, x)), step(5.98, x));
@@ -52,20 +53,20 @@ function water(wakes: THREE.Vector4[], clock: any, high: any) {
 
   const drift: any = clock.mul(0.11);
   const at: any = p.xz.add(vec2(drift, drift.mul(0.6)));
-  const lap = (size: number, pace: number, seed: number): any => mx_noise_float(vec3(at.x.mul(size), clock.mul(pace).add(seed), at.y.mul(size)));
+  const lap = (size: number, pace: number, seed: number): any => soft(vec3(at.x.mul(size), clock.mul(pace).add(seed), at.y.mul(size)));
   const swell = vec2(lap(0.8, 0.5, 0), lap(0.8, 0.5, 40)).mul(0.03).add(vec2(lap(3.7, 0.9, 9), lap(3.7, 0.9, 70)).mul(0.026)).add(vec2(lap(12, 1.8, 21), lap(12, 1.8, 90)).mul(0.03));
   const steep: any = swell.add(ripples.mul(1.4)).add(stirred.xy.mul(0.26));
   const slope: any = steep.div(steep.length().mul(2.2).add(1)).toVar();
 
   const cell: any = floor(at.div(0.62));
-  const dice = (k: number): any => mx_cell_noise_float(vec3(cell, k));
-  const turn: any = dice(3.3).mul(TAU);
-  const off: any = at.div(0.62).sub(cell).sub(vec2(dice(1.1), dice(2.2)).mul(0.6).add(0.2)).mul(0.62);
+  const own = (k: number): any => dice(vec3(cell, k));
+  const turn: any = own(3.3).mul(TAU);
+  const off: any = at.div(0.62).sub(cell).sub(vec2(own(1.1), own(2.2)).mul(0.6).add(0.2)).mul(0.62);
   const leaf: any = vec2(off.x.mul(cos(turn)).add(off.y.mul(sin(turn))).div(0.055), off.y.mul(cos(turn)).sub(off.x.mul(sin(turn))).div(0.021)).length();
-  const afloat = smoothstep(1.05, 0.9, leaf).mul(step(0.86, dice(5.5))).mul(smoothstep(0.004, 0.02, depth));
-  const dry = mix(vec3(0.075, 0.045, 0.018), vec3(0.06, 0.066, 0.02), dice(7.7));
+  const afloat = smoothstep(1.05, 0.9, leaf).mul(step(0.86, own(5.5))).mul(smoothstep(0.004, 0.02, depth));
+  const dry = mix(vec3(0.075, 0.045, 0.018), vec3(0.06, 0.066, 0.02), own(7.7));
 
-  const froth: any = mx_noise_float(vec3(p.x.mul(9), clock.mul(1.1), p.z.mul(9))).mul(0.34).add(mx_noise_float(vec3(p.x.mul(31), clock.mul(2), p.z.mul(31))).mul(0.4)).add(0.5);
+  const froth: any = soft(vec3(p.x.mul(9), clock.mul(1.1), p.z.mul(9))).mul(0.34).add(soft(vec3(p.x.mul(31), clock.mul(2), p.z.mul(31))).mul(0.4)).add(0.5);
   const foam: any = smoothstep(0.3, 1.15, stirred.z.mul(froth.add(0.35))).mul(0.62);
   const look: any = cameraPosition.sub(p).normalize();
   const through: any = depth.max(0).div(look.y.max(0.22));
