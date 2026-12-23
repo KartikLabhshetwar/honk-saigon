@@ -137,7 +137,9 @@ function setScene() {
   events.reset(state === 'menu' ? 'menu' : level.track);
   bike.setHeadlight(level.night);
   mood.night.value = level.night ? 1 : 0;
-  city.setFestival(level.track === 'festival');
+  const festive = level.track === 'festival';
+  mood.festival.value = festive ? 1 : 0;
+  city.setFestival(festive);
   view.set(level);
   traffic.setDensity(level.traffic, level.cyclos, bike);
   wet = level.rain && level.rain[0] < 20 && state === 'menu' ? 1 : 0;

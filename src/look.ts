@@ -14,6 +14,7 @@ export const mood = {
   wet: uniform(0),
   rain: uniform(0),
   night: uniform(0),
+  festival: uniform(0),
   density: uniform(0.006),
   sunDir: uniform(new THREE.Vector3(0.2, 0.3, 1).normalize()),
   sunLight: uniform(new THREE.Color()),
@@ -83,10 +84,14 @@ export function onStreet() {
 const LAMPPOSTS = [[-4.3, -17.3], [-4.3, 0], [4.3, 17.3], [-4.3, 30.7], [4.3, -30.7]];
 const LAMP_Y = 8;
 const SODIUM = new THREE.Vector3(1, 0.64, 0.3);
+/** The silk lanterns of the festival hang in rows along every street: how high, how far apart, and the colour they glow in. */
+const LANTERN_Y = 6.9;
+const LANTERN_GAP = 1.62;
+const SILK = new THREE.Vector3(1, 0.32, 0.12);
 /** How bright the lamps of the police are. */
 const BEACON = 1.8;
 
-/** Light that street lamps and open shops throw at night, as the glow of a white surface at this point. */
+/** Light that street lamps, lanterns and open shops throw at night, as the glow of a white surface at this point. */
 export const lamplight = Fn(() => {
   const light: any = vec3(0).toVar();
   If(mood.night.greaterThan(0.01), () => {
@@ -108,6 +113,17 @@ export const lamplight = Fn(() => {
       for (const [across, along] of LAMPPOSTS) light.addAssign(shine(vec3(at.x.negate().sub(along), p.y.negate().add(LAMP_Y), off.y.negate().add(across))));
     });
     light.assign(light.mul(SODIUM).mul(0.95));
+    If(mood.festival.greaterThan(0.01), () => {
+      const hang = (across: any, out: any, ahead: any) => {
+        for (const row of [-3.4, 0, 3.4]) {
+          const to: any = vec2(across.negate().add(row), p.y.negate().add(LANTERN_Y));
+          const far: any = to.length().max(0.7);
+          light.addAssign((vec3(SILK) as any).mul(to.dot(vec2(out, n.y)).max(0).mul(2).div(far).add(abs(ahead)).div(far)).mul(0.32));
+        }
+      };
+      If(abs(off.x).lessThan(13), () => hang(off.x, n.x, n.z));
+      If(abs(off.y).lessThan(13), () => hang(off.y, n.z, n.x));
+    });
     If(mood.flash.r.add(mood.flash.b).greaterThan(0.01), () => {
       for (const lamp of mood.beacons) {
         const to: any = (lamp as any).sub(p);
@@ -130,7 +146,7 @@ export const lamplight = Fn(() => {
   return light;
 })();
 
-/** What wet ground mirrors: the houses across the street, and at night their signs, windows and the lamps. The last number says how much of the sky they hide. */
+/** What wet ground mirrors: the houses across the street, and at night their signs, windows, the lamps and the lanterns. The last number says how much of the sky they hide. */
 const mirror = Fn(() => {
   const light: any = vec4(0).toVar();
   If(mood.wet.greaterThan(0.01), () => {
@@ -182,6 +198,19 @@ const mirror = Fn(() => {
       If(abs(off.x).lessThan(11), () => streak(vec2(off.x.negate().add(across), at.y.negate().add(along))));
       If(abs(off.y).lessThan(11), () => streak(vec2(at.x.negate().sub(along), off.y.negate().add(across))));
     }
+    If(mood.festival.greaterThan(0.01), () => {
+      const flown: any = ray.xz.mul(p.y.negate().add(LANTERN_Y).div(ray.y.max(0.02))).toVar();
+      const over: any = off.add(flown);
+      const there: any = (mod as any)(q.add(flown), CELL).sub(half);
+      const blur = smoothstep(8, 70, p.distance(cameraPosition));
+      const cover: any = float(0.11).div(ray.y.max(0.02)).add(0.14).min(1);
+      const rows = (across: any, along: any) => {
+        const row = smoothstep(0.32, 0.05, abs(across.div(LANTERN_GAP).add(0.5).fract().sub(0.5)));
+        night.addAssign((vec3(SILK) as any).mul(mix(row, float(0.3), blur)).mul(cover).mul(smoothstep(5.8, 5.2, abs(across))).mul(smoothstep(20, 17, abs(along))).mul(3));
+      };
+      If(abs(off.x).lessThan(11), () => rows(over.x, there.y));
+      If(abs(off.y).lessThan(11), () => rows(over.y, there.x));
+    });
     const wall = mix(vec3(0.42, 0.36, 0.28), vec3(0.3, 0.38, 0.38), door).mul(pane.mul(-0.55).add(1)).mul(step(3.2, high).mul(0.6).add(0.4)).add((board as any).mul(0.35));
     const day = wall.mul(skyLight(vec3(0, 1, 0), 7)).mul(0.75);
     const covered = smoothstep(1.2, -1.2, high.sub(door.mul(6)).sub(8)).mul(smoothstep(170, 90, reach));
