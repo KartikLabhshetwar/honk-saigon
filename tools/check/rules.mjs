@@ -10,7 +10,8 @@ const vite = await createServer({ logLevel: 'error', server: { middlewareMode: t
 try {
   const load = (name) => vite.ssrLoadModule(`/src/${name}.ts`);
   const THREE = await vite.ssrLoadModule('three/webgpu');
-  const { CELL, GRID, ORIGIN, ROAD, makeRng, nodePos, randomSpot } = await load('city');
+  const { CELL, ROAD, inCell, makeRng, nodePos } = await load('city');
+  const { randomSpot } = await load('block');
   const { bends, length, route } = await load('nav');
   const { rampOn } = await load('ramps');
   const { Gifts, ROW, rows } = await load('gifts');
@@ -25,11 +26,11 @@ try {
   const FPS = 30;
   const idle = { throttle: 0, steer: 0, brake: false };
   const rng = makeRng(77);
-  const line = (v) => Math.abs((((v - ORIGIN) % CELL) + CELL * 1.5) % CELL - CELL / 2);
+  const line = (v) => CELL / 2 - Math.abs(inCell(v));
 
   const crossing = (yaw) => {
     const past = 14 + Math.sqrt(rng()) * 6;
-    return nodePos(1 + Math.floor(rng() * (GRID - 1)), 1 + Math.floor(rng() * (GRID - 1))).add(new THREE.Vector3(Math.sin(yaw) * past - Math.cos(yaw) * 2.4, 0, Math.cos(yaw) * past + Math.sin(yaw) * 2.4));
+    return nodePos(...[0, 1].map(() => Math.floor((rng() * 2 - 1) * 40))).add(new THREE.Vector3(Math.sin(yaw) * past - Math.cos(yaw) * 2.4, 0, Math.cos(yaw) * past + Math.sin(yaw) * 2.4));
   };
   const headings = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
 
@@ -38,7 +39,7 @@ try {
   for (let i = 0; i < 600; i++) {
     const yaw = headings[i % 4];
     const from = crossing(yaw);
-    const { curb } = randomSpot(rng);
+    const { curb } = randomSpot(rng, from);
     const way = route(from, curb, yaw);
     const total = length(way);
     for (const row of rows(way, rng)) {

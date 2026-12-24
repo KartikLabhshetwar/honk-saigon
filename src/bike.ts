@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, mix, positionWorld, smoothstep } from 'three/tsl';
-import { collideCity, groundHeight } from './city';
+import { collideCity } from './block';
+import { groundHeight } from './city';
 import { Flight, type Touch } from './flight';
 import { PAINTS } from './garage';
 import type { Assets, Machine } from './assets';
@@ -89,6 +90,13 @@ const EASE = 8;
 /** How much the handlebar still does in the air. */
 const AIR_STEER = 0.12;
 const RADIUS = 0.7;
+/** Into a wall faster than this, in m/s, is a crash. Otherwise the bike slides along it: how much of the push that costs on top, and how far it is turned away. */
+const KNOCK = 5;
+const RUB = 0.2;
+const SHUN = 0.1;
+/** Whoever hits something this squarely may choose the side to turn to, or is turned to the one that is free so many metres out. */
+const SQUARE = 0.3;
+const ASIDE = 1.5;
 const HALT = 9;
 const SPILL = 0.1;
 /** A slow walking pace, in m/s. */
@@ -192,6 +200,8 @@ export class Bike {
   private camAir = new Spring(1.3, 0.9);
   private rush = 0;
   private fwd = new THREE.Vector3();
+  private back = new THREE.Vector3();
+  private aside = new THREE.Vector3();
   private look = new THREE.Vector3();
   private turnQ = new THREE.Quaternion();
 
@@ -324,10 +334,8 @@ export class Bike {
     if (this.touch) this.feel(this.touch);
 
     this.crashCooldown = Math.max(0, this.crashCooldown - dt);
-    let crashed = false;
-    if (collideCity(this.pos, RADIUS)) {
-      crashed = this.hit(0.35);
-    }
+    this.back.copy(this.pos);
+    const crashed = collideCity(this.pos, RADIUS) && this.scrape(this.back.subVectors(this.pos, this.back).normalize());
 
     this.group.rotation.y = this.yaw;
     this.driver.body.fist = 0;
@@ -335,6 +343,31 @@ export class Bike {
     for (const w of this.wheels) w.rotation.x += (this.speed * dt) / WHEEL_R;
     this.animate(dt);
     return crashed;
+  }
+
+  /** Runs into something that pushes back this way. Only a hard knock is a crash, otherwise the bike slides along it. */
+  private scrape(back: THREE.Vector3) {
+    const into = -this.vel.dot(back);
+    if (into <= 0) return false;
+    if (into > KNOCK) return this.hit(0.35);
+    const way = Math.sign(this.speed);
+    const round = Math.cos(this.yaw) * back.x - Math.sin(this.yaw) * back.z;
+    let side = round < 0 ? -1 : 1;
+    if (Math.abs(round) < SQUARE) side = Math.sign(this.steer) || (this.shut(side) ? -side : side);
+    this.vel.addScaledVector(back, into);
+    this.speed = way * Math.max(0, Math.abs(this.speed) - into * (Math.abs(back.dot(this.forward())) + RUB));
+    this.yaw += way * side * SHUN * Math.min(1, into);
+    if (into > 1) {
+      this.thump = into * 0.12;
+      this.shake(into * 0.05);
+    }
+    return false;
+  }
+
+  /** Whether something stands beside the bike: 1 is its left, -1 its right. */
+  private shut(side: number) {
+    const { x, z } = this.pos;
+    return collideCity(this.aside.set(x + Math.cos(this.yaw) * side * ASIDE, 0, z - Math.sin(this.yaw) * side * ASIDE), RADIUS);
   }
 
   /** What a ramp and the road after it do to the suspension and the riders. */

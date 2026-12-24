@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { collideCity, nearestDoor, randomSpot, type Spot } from './city';
+import { collideCity, nearestDoor, randomSpot, type Spot } from './block';
 import { CRAWL, type Bike } from './bike';
 import type { Assets } from './assets';
 import { Figure, turn } from './anim';
@@ -307,7 +307,7 @@ export class Fares {
   /** A random spot some way off, further along the street for somebody with this heading wherever there is one. */
   private spotAhead(from: THREE.Vector3, yaw: number, near: number, far: number) {
     for (let k = 0; ; k++) {
-      const spot = randomSpot(this.rand);
+      const spot = randomSpot(this.rand, from);
       const way = this.v1.subVectors(spot.curb, from);
       const fits = way.length() >= near && way.length() <= far;
       if (fits && (k > 60 || way.x * Math.sin(yaw) + way.z * Math.cos(yaw) > 25)) return spot;
@@ -393,7 +393,7 @@ export class Fares {
 
   private midStop() {
     for (let i = 0; i < 60; i++) {
-      const s = randomSpot(this.rand);
+      const s = randomSpot(this.rand, this.pickup.curb);
       const a = s.curb.distanceTo(this.pickup.curb);
       const b = s.curb.distanceTo(this.dest.curb);
       if (a > 50 && b > 50 && a + b < 380) return s;

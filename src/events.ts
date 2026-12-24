@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import type { Assets } from './assets';
 import type { Bike } from './bike';
 import { Checkpoint, CHECK_LEN, CHECK_SPEED } from './checkpoint';
-import { CELL, GRID, nodePos } from './city';
+import { CELL, lineAt, nodePos } from './city';
 import { vnd, type Fares } from './fares';
 import { Flood, FLOOD_SPEED } from './flood';
 import type { Track } from './levels';
@@ -34,6 +34,8 @@ const BAND = 9.5;
 /** From how far a police officer whistles at a bike that comes too fast. */
 const EARSHOT = 38;
 const OFFSTAGE = new THREE.Vector3(0, -60, 2000);
+/** How many crossings around the bike it may happen between. */
+const AROUND = 3;
 
 const ANNOUNCE: Record<StreetKind, [string, string]> = {
   flood: ['Monsoon flood! A street ahead is under water. Go around', 'The flood water drains away'],
@@ -120,10 +122,10 @@ export class StreetEvents {
 
   private choose(bike: THREE.Vector3, target: THREE.Vector3) {
     let best = Infinity;
-    for (let i = 0; i <= GRID; i++) {
-      for (let j = 0; j <= GRID; j++) {
+    const [ci, cj] = [lineAt(bike.x), lineAt(bike.z)];
+    for (let i = ci - AROUND; i <= ci + AROUND; i++) {
+      for (let j = cj - AROUND; j <= cj + AROUND; j++) {
         for (const [di, dj] of [[1, 0], [0, 1]]) {
-          if (i + di > GRID || j + dj > GRID) continue;
           const m = nodePos(i, j, this.v).add(nodePos(i + di, j + dj, this.w)).multiplyScalar(0.5);
           const d = m.distanceTo(bike);
           const t = m.distanceTo(target);

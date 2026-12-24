@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { groundHeight } from './city';
 import { bends, type Bend, type Place } from './nav';
 
 const LANE = 2.6;
@@ -38,7 +39,7 @@ export class Lanes {
         this.at.position.set(at.x - Math.sin(yaw) * back - Math.cos(yaw) * LANE, 0.012, at.z - Math.cos(yaw) * back + Math.sin(yaw) * LANE);
         this.at.rotation.y = yaw;
         this.at.updateMatrix();
-        if (mesh.count < MOST) mesh.setMatrixAt(mesh.count++, this.at.matrix);
+        if (mesh.count < MOST && groundHeight(this.at.position.x, this.at.position.z) === 0) mesh.setMatrixAt(mesh.count++, this.at.matrix);
       }
     }
     for (const mesh of Object.values(this.marks)) mesh.instanceMatrix.needsUpdate = true;

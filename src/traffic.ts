@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { CELL, GRID, LIMIT, ROAD, nodePos } from './city';
+import { CELL, LIMIT, ROAD, lineAt, nodePos } from './city';
 import type { Bike } from './bike';
 import { COATS, joined, type Assets, type Machine } from './assets';
 import { Beams } from './beams';
@@ -30,6 +30,9 @@ const KERBWARD = 15;
 /** How far to the side the wind tips a rider, in radians for every m/s² of it. */
 const TIPS = 0.016;
 const PARKED_LEAN = 0.075;
+/** How many crossings around somebody new riders may come from. */
+const AROUND = 3;
+const HOME = new THREE.Vector3();
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
 /** People with moving bodies who take over a vehicle's seats while it is close to the player. */
@@ -243,13 +246,12 @@ export class Traffic {
     v.kind.far.hide(v);
   }
 
-  private spawn(v: Vehicle, near?: THREE.Vector3, fwd?: THREE.Vector3, minDist = 60) {
+  private spawn(v: Vehicle, near = HOME, fwd?: THREE.Vector3, minDist = 60) {
     let i = 0;
     let j = 0;
     for (let tries = 0; tries < 40; tries++) {
-      i = Math.floor(Math.random() * (GRID + 1));
-      j = Math.floor(Math.random() * (GRID + 1));
-      if (!near || !fwd) break;
+      [i, j] = [near.x, near.z].map((at) => lineAt(at) - AROUND + Math.floor(Math.random() * (AROUND * 2 + 1)));
+      if (!fwd) break;
       const n = nodePos(i, j, this.tmp).sub(near);
       const d = n.length();
       const ahead = n.x * fwd.x + n.z * fwd.z;
@@ -259,8 +261,7 @@ export class Traffic {
     v.errand = null;
     for (const s of [v.roll, v.pitch, v.planted]) s.set(0);
     if (v.crew) this.release(v.crew);
-    const options = DIRS.map((_, k) => k).filter((k) => this.valid(i, j, k));
-    v.dir = options[Math.floor(Math.random() * options.length)];
+    v.dir = Math.floor(Math.random() * DIRS.length);
     v.ti = i + DIRS[v.dir][0];
     v.tj = j + DIRS[v.dir][1];
     v.lane = v.cyclo ? 4.6 : 1.4 + Math.random() * 3.6;
@@ -273,12 +274,6 @@ export class Traffic {
     v.p.x += -DIRS[v.dir][1] * v.lane;
     v.p.z += DIRS[v.dir][0] * v.lane;
     return v;
-  }
-
-  private valid(i: number, j: number, k: number) {
-    const ni = i + DIRS[k][0];
-    const nj = j + DIRS[k][1];
-    return ni >= 0 && nj >= 0 && ni <= GRID && nj <= GRID;
   }
 
   private waypoint(v: Vehicle) {
@@ -314,10 +309,10 @@ export class Traffic {
       const gap = errand && this.along(v, errand.to) !== null ? walk(v.p, errand.to) : Infinity;
       let wp = gap < KERBWARD ? this.wp.set(errand!.to.x, 0, errand!.to.z) : this.waypoint(v);
       if (gap === Infinity && Math.hypot(wp.x - v.p.x, wp.z - v.p.z) < 2.2) {
-        const options = DIRS.map((_, k) => k).filter((k) => k !== (v.dir + 2) % 4 && this.valid(v.ti, v.tj, k));
-        const straight = options.includes(v.dir) && Math.random() < 0.5;
+        const options = DIRS.map((_, k) => k).filter((k) => k !== (v.dir + 2) % 4);
+        const straight = Math.random() < 0.5;
         const far = (k: number) => walk(nodePos(v.ti + DIRS[k][0], v.tj + DIRS[k][1], this.tmp), errand!.to) + (k === v.dir ? 0 : 1);
-        v.dir = errand ? options.reduce((a, b) => (far(b) < far(a) ? b : a)) : straight ? v.dir : options.length ? options[Math.floor(Math.random() * options.length)] : (v.dir + 2) % 4;
+        v.dir = errand ? options.reduce((a, b) => (far(b) < far(a) ? b : a)) : straight ? v.dir : options[Math.floor(Math.random() * options.length)];
         v.ti += DIRS[v.dir][0];
         v.tj += DIRS[v.dir][1];
         wp = this.waypoint(v);
