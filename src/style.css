@@ -103,6 +103,11 @@ button {
 .sign span { margin-left: 0.3em; font-size: 1.12em; font-weight: 800; }
 .sign small { display: block; font-size: 0.95em; font-variant-numeric: tabular-nums; }
 .sign[data-now="true"] svg { animation: breathe 0.5s infinite; }
+.news { margin-top: 0.55em; padding: 0.18em 0.85em 0.22em; border-radius: 0.5em; background: rgb(var(--film) / 0.5); font-weight: 800; font-variant-numeric: tabular-nums; text-shadow: none; opacity: 0; transition: opacity 0.25s, color 0.25s; }
+.news.on { opacity: 1; }
+.news.good { color: #9df0bd; }
+.news.warn { color: var(--amber); }
+.news.bad { color: #ff9d8a; }
 .toast { margin-top: 0.5em; white-space: pre-wrap; opacity: 0; transform: translateY(-0.3em); transition: opacity 0.25s, transform 0.4s var(--ease); font-weight: 800; }
 .toast.on { opacity: 1; transform: none; }
 .toast.good { color: #ffe3b0; }

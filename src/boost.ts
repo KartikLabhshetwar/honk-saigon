@@ -1,5 +1,5 @@
 /** How much of the tank each bold thing fills. */
-const GAINS = { near: 0.2, perfect: 0.2, jump: 0.25, drop: 0.3, fan: 0.08, envelope: 0.04 };
+const GAINS = { near: 0.2, perfect: 0.2, jump: 0.25, drop: 0.3, rival: 0.25, fan: 0.08, envelope: 0.04 };
 /** How many seconds a full tank lasts. */
 const BURST = 2.8;
 

@@ -1,14 +1,14 @@
 import * as THREE from 'three/webgpu';
 import './style.css';
-import { nodePos } from './city';
+import { makeRng, nodePos } from './city';
 import { buildCity } from './street';
-import { Finish, Petals, Rain, Sky, haze, mood, soften } from './look';
+import { Finish, Petals, Rain, Sky, blow, haze, mood, soften } from './look';
 import { Bike, Input } from './bike';
 import { Traffic } from './traffic';
 import { Fares, vnd } from './fares';
 import { Hud, type Errand } from './hud';
 import { PLACES, Sfx } from './audio';
-import { LEVELS, NIGHT_INDEX, NIGHT_SHIFT, isOpen, loadNightBest, loadProgress, nightRamp, saveNightBest, saveProgress, starsFor, timeBonus, unlock } from './levels';
+import { LEVELS, NIGHT_INDEX, NIGHT_SHIFT, type TwistName, isOpen, loadNightBest, loadProgress, nightRamp, saveNightBest, saveProgress, starsFor, timeBonus, unlock } from './levels';
 import { keep, recall } from './saved';
 import { loadAssets } from './assets';
 import { nextStep, route } from './nav';
@@ -23,6 +23,12 @@ import { StreetEvents } from './events';
 import { BEAT } from './liondance';
 import { steady } from './show';
 import { Effects } from './effects';
+import { Twist, type Stage } from './twist';
+import { Rival } from './rival';
+import { Gifts } from './gifts';
+import { Gusts } from './gusts';
+import { Fans } from './match';
+import { Blackout } from './blackout';
 import { Net } from './net';
 import type { Shift } from './ui/journey';
 import { Shutter } from './ui/shutter';
@@ -81,6 +87,15 @@ const net = new Net();
 const account = net.refresh();
 const cruise = new Cruise();
 const events = new StreetEvents(scene, assets, coarse);
+const plain = new Twist();
+const twists: Record<TwistName, Twist> = {
+  rival: new Rival(scene),
+  envelopes: new Gifts(scene),
+  gusts: new Gusts(),
+  fans: new Fans(scene, Math.max(...LEVELS.map((l) => l.traffic))),
+  blackout: new Blackout(),
+};
+let twist = plain;
 /** How finely the game is drawn, from the best down: points of the picture to a point of the page, and how many of those are drawn anew in every frame. */
 const GRADES = coarse ? [[1.5, 1.5], [1.2, 1.2], [1, 1], [0.8, 0.8]] : [[1.5, 1], [1.5, 0.8], [1.2, 0.65], [1, 0.55]];
 let grade = 0;
@@ -92,6 +107,8 @@ const LEAP = 0.45;
 const JUMP_PAY = { base: 1500, second: 5000, over: 3000 };
 /** Below this strength the moon, or the sun behind rain, casts shadows so faint that every other frame is enough for them. */
 const FAINT = 0.3;
+/** How strongly lightning lights the street. */
+const STRIKE = 4;
 const DIP_MS = 260;
 const LEGEND_KEY = 'honk-saigon-seen-controls';
 let legendT = 0;
@@ -128,6 +145,27 @@ let rampTraffic = 0;
 let daily: { day: number; scored: boolean } | null = null;
 let dipping = false;
 let lit: Promise<unknown> = Promise.resolve();
+let chance = Math.random;
+const stage: Stage = {
+  bike,
+  fares,
+  traffic,
+  boost,
+  sfx,
+  camera,
+  get run() {
+    return run;
+  },
+  get clock() {
+    return clock;
+  },
+  get goal() {
+    return endless ? Infinity : level.goal;
+  },
+  get rand() {
+    return chance;
+  },
+};
 
 /** Turns the shift that was picked into the one to ride. */
 function choose(shift: Shift) {
@@ -142,12 +180,15 @@ function choose(shift: Shift) {
 function setScene() {
   sun.color.setHex(level.sun);
   events.reset(state === 'menu' ? 'menu' : level.track);
-  bike.setHeadlight(level.night);
+  bike.setHeadlight(+level.night);
   mood.night.value = level.night ? 1 : 0;
   mood.festival.value = level.decor === 'lanterns' ? 1 : 0;
   city.decorate(level.decor);
   view.set(level);
+  twist.leave(stage);
   traffic.setDensity(level.traffic, level.cyclos, bike);
+  twist = level.twist ? twists[level.twist] : plain;
+  twist.enter(stage);
   wet = level.rain && level.rain[0] < 20 && state === 'menu' ? 1 : 0;
   lit = Promise.all([heavens.set(level, wet), events.rehearse(bike, traffic)]);
 }
@@ -258,6 +299,8 @@ function ride() {
   run = new Run(goals, daily ? -1 : levelIndex);
   hud.ghost(null);
   clock = level.time;
+  chance = daily ? makeRng(daily.day * 7919) : Math.random;
+  twist.start(stage);
   elapsed = 0;
   raining = false;
   if (!daily || daily.scored) net.startRun(boardId());
@@ -467,6 +510,9 @@ function guide(dt: number) {
     speech: fares.speechTime > 0 ? fares.speech : '',
     portrait: fares.portrait,
     stage: fares.stageLabel,
+    news: twist.note,
+    tone: twist.tone,
+    dots: twist.dots,
   };
   lanes.show(way);
   hud.update(state, way, bike.pos, bike.yaw, to, dt);
@@ -483,8 +529,9 @@ function weather(dt: number) {
   }
   if (state !== 'pause') wet += ((raining ? 1 : 0) - wet) * Math.min(1, dt * 0.7);
   heavens.weather(level, wet);
-  petals.set(wet);
-  sun.intensity = level.sunIntensity * (1 - 0.8 * wet);
+  blow(twist.air, dt);
+  petals.set(twist.litter, twist.fill, wet);
+  sun.intensity = level.sunIntensity * (1 - 0.8 * wet) + mood.bolt.value * STRIKE;
   rain.update(camera, state === 'pause' ? 0 : dt);
 }
 
@@ -560,9 +607,11 @@ function play(dt: number) {
     city.crowd.startle(bike.pos, 7);
     fares.onHonk();
     sfx.honk();
+    twist.honk(stage);
   }
   const rider = fares.persona.id;
   const ev = fares.update(dt, bike);
+  twist.update(dt, stage);
   if (ev === 'drop') {
     run.drop(rider, fares.crashes, fares.combo);
     boost.add('drop');
@@ -722,6 +771,7 @@ renderer.setAnimationLoop((time) => {
   heavens.follow(camera.position);
   city.look(camera, coarse ? 200 : 300);
   traffic.look(camera, coarse ? 26 : 45);
+  twist.look(state === 'pause' ? 0 : dt, stage);
   if (rehearsed) view.render(state === 'pause' ? 0 : dt, shutter.busy || dipping || !boot.classList.contains('done'));
   else drawAll();
 });
@@ -765,6 +815,10 @@ if (import.meta.env.DEV) {
       levels: LEVELS,
       choose,
       setScene,
+      get twist() {
+        return twist;
+      },
+      stage,
       setClock: (s: number) => (clock = s),
       get clock() {
         return clock;

@@ -25,7 +25,23 @@ export const mood = {
   /** Lamps of the police that light the street around them, and the colour they flash in just now. */
   beacons: [uniform(new THREE.Vector3()), uniform(new THREE.Vector3())],
   flash: uniform(new THREE.Color(0, 0, 0)),
+  /** The wind in m/s along x and z, and how far it has carried what flies in it: both now and a frame ago. */
+  wind: uniform(new THREE.Vector4()),
+  drift: uniform(new THREE.Vector4()),
+  /** How bright lightning is just now, and how much power the city has for its lamps. */
+  bolt: uniform(0),
+  power: uniform(1),
 };
+
+/** What flies in the wind starts anew after so many metres. Every box that it flies through fits into them a whole number of times. */
+const FETCH = 660;
+
+/** Sets the wind, and carries on what flies in it. */
+export function blow({ x, y }: THREE.Vector2, dt: number) {
+  const [wind, drift] = [mood.wind.value, mood.drift.value];
+  wind.set(x, y, wind.x, wind.y);
+  drift.set((drift.x + x * dt) % FETCH, (drift.y + y * dt) % FETCH, drift.x, drift.y);
+}
 
 /** How many times photos are halved less often than the points drawn anew ask for. The frames laid over each other bring that detail back. */
 export const finer: any = uniform(0);
@@ -122,7 +138,7 @@ export const lamplight = Fn(() => {
     If(fade.y.greaterThan(0), () => {
       for (const [across, along] of LAMPPOSTS) light.addAssign(shine(vec3(at.x.negate().sub(along), p.y.negate().add(LAMP_Y), off.y.negate().add(across))).mul(fade.y));
     });
-    light.assign(light.mul(SODIUM).mul(0.95));
+    light.assign(light.mul(SODIUM).mul(0.95).mul(mood.power));
     If(mood.festival.greaterThan(0.01), () => {
       const hang = (across: any, out: any, ahead: any) => {
         for (const row of [-3.4, 0, 3.4]) {
@@ -150,7 +166,7 @@ export const lamplight = Fn(() => {
     const tint = mix(vec3(1, 0.6, 0.28), vec3(1, 0.86, 0.68), smoothstep(-0.4, 0.4, soft(seed.add(19))));
     const wall = select(wide, vec3(at.x.sign().negate(), 0, 0), vec3(0, 0, at.y.sign().negate())) as any;
     const spill: any = exp(out.max(0).mul(-0.36)).mul(step(-0.4, out)).mul(smoothstep(6, 1.5, p.y)).mul(wall.dot(n).mul(0.55).add(n.y.mul(0.2)).add(0.42).max(0));
-    light.addAssign((tint as any).mul(open).mul(spill).mul(0.9));
+    light.addAssign((tint as any).mul(open).mul(spill).mul(mix(float(0.24), float(0.9), mood.power)));
     light.mulAssign(mood.night);
   });
   return light;
@@ -247,7 +263,7 @@ function streaks(ray: any, smear: any): any {
     const over: any = from.add(ahead.mul(flight)).sub(first + half).div(CELL).toVar();
     for (const k of [0, 1]) {
       const post: any = floor(over).add(k);
-      light.addAssign(streak(to(post.mul(CELL).add(first + half).sub(from)), float(LAMP_Y), vec3(1, 0.68, 0.36)).mul(smoothstep(1, 0.5, abs(over.sub(post)))));
+      light.addAssign(streak(to(post.mul(CELL).add(first + half).sub(from)), float(LAMP_Y), vec3(1, 0.68, 0.36)).mul(smoothstep(1, 0.5, abs(over.sub(post)))).mul(mood.power));
     }
   };
   If(abs(off.x).lessThan(11), () => {
@@ -437,7 +453,7 @@ export function clothMaterial(map: THREE.Texture, bump: THREE.Texture, crowd = f
 }
 
 /** Stands a copy where its `place` and `size` say. Only the camera and the wind count as motion, so copies can change places in the buffer. */
-const stand = (wind: (at: any, t: any) => any = (at) => at) =>
+const stand = (wind: (at: any, t: any, air: any) => any = (at) => at) =>
   Fn((builder: any) => {
     const place: any = attribute('place', 'vec4');
     const size: any = attribute('size', 'vec3');
@@ -446,8 +462,8 @@ const stand = (wind: (at: any, t: any) => any = (at) => at) =>
     const turned = (v: any) => vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s)));
     normalLocal.assign(turned((normalLocal as any).div(size)).normalize());
     const at: any = turned((positionLocal as any).mul(size)).add(place.xyz).toVar();
-    if (builder.needsPreviousData()) positionPrevious.assign(wind(at, (time as any).sub(deltaTime)));
-    return wind(at, time);
+    if (builder.needsPreviousData()) positionPrevious.assign(wind(at, (time as any).sub(deltaTime), (mood.wind as any).zw));
+    return wind(at, time, (mood.wind as any).xy);
   })();
 
 /** The vehicles' picture sheet. The player's number plate is the first of eight in a column, and everyone else takes the upper line of one of the others and the lower line of another. */
@@ -483,13 +499,15 @@ export function machineMaterial(map: THREE.Texture, use: 'one' | 'many' | 'parke
   return m;
 }
 
-/** Branches swing slowly in the wind and leaves shake on them. */
-function breeze(at: any, t: any) {
+/** Branches swing slowly in the wind and leaves shake on them. The stronger it blows, the wilder they do and the further they lean with it. */
+function breeze(at: any, t: any, air: any) {
   const loose: any = (attribute('look', 'vec4') as any).z;
+  const force: any = air.length();
   const beat: any = t.mul(1.1).add(at.x.mul(0.21)).add(at.z.mul(0.17));
-  const swing = sin(beat).mul(0.6).add(sin(beat.mul(2.3).add(1)).mul(0.4)).mul(0.07);
-  const shake = sin(t.mul(7).add(at.x.mul(5)).add(at.y.mul(7))).mul(0.014);
-  return at.add(vec3(swing.add(shake), shake.mul(0.7), swing.mul(0.6).sub(shake)).mul(loose));
+  const swing: any = sin(beat).mul(0.6).add(sin(beat.mul(2.3).add(1)).mul(0.4)).mul(force.mul(0.018).add(0.045));
+  const shake: any = sin(t.mul(7).add(at.x.mul(5)).add(at.y.mul(7))).mul(force.mul(0.0095));
+  const lean: any = vec3(air.x, force.mul(-0.15), air.y).mul(0.05);
+  return at.add(lean.add(vec3(swing.add(shake), shake.mul(0.7), swing.mul(0.6).sub(shake))).mul(loose));
 }
 
 /** A hanging wire is never thinner than about a pixel, so far ones stay whole lines. */
@@ -521,7 +539,7 @@ export function streetMaterial(map: THREE.Texture, bump: THREE.Texture, use: 'so
   const look: any = attribute('look', 'vec4');
   const dye: any = attribute('dye', 'vec3');
   const colour: any = attribute('lamp', 'vec3');
-  const lamp = abs(colour).mul(mix(step(0, colour.x).mul(LAMPS[0]), float(LAMPS[1]), mood.night));
+  const lamp = abs(colour).mul(mix(step(0, colour.x).mul(LAMPS[0]), float(LAMPS[1]), mood.night)).mul(mix(float(0.03), float(1), mood.power));
   const image: any = leaf ? texture(map).bias(finer.sub(0.7)) : photo(map);
   const shape = photo(bump);
   const p: any = positionWorld;
@@ -594,7 +612,7 @@ export function boardMaterial(map: THREE.Texture) {
   const grime: any = soft(p.mul(vec3(3, 0.6, 3))).mul(0.5).add(soft(p.mul(1.1)).mul(0.5));
   m.colorNode = mix(vec3(0.16, 0.165, 0.17), image.rgb.mul(grime.mul(0.22).add(0.86)), face);
   m.roughnessNode = mix(float(0.5), grime.mul(0.2).add(0.42), face);
-  m.emissiveNode = image.rgb.mul(face).mul(attribute('glow', 'float')).mul(mood.night).mul(1.35).add((m.colorNode as any).mul(lamplight));
+  m.emissiveNode = image.rgb.mul(face).mul(attribute('glow', 'float')).mul(mood.night).mul(mood.power).mul(1.35).add((m.colorNode as any).mul(lamplight));
   return m;
 }
 
@@ -625,6 +643,9 @@ const FILTER = [0.8, 0.55];
 const FRONT = new THREE.Vector3(0.5, 0.47, 0.38);
 skyPicture.value.needsUpdate = true;
 
+/** How many times brighter lightning makes the sky. */
+const BOLT = 2.2;
+
 /** The light that comes from one direction of the photographed sky; `blur` picks a softer copy. */
 function skyLight(dir: any, blur: number) {
   const height: any = asin(dir.y.clamp(-1, 1));
@@ -632,7 +653,7 @@ function skyLight(dir: any, blur: number) {
   const stored: any = (skyPicture as any).sample(at).level(float(blur).sub(skyView.halved).max(0)).rgb;
   const squeezed = stored.mul(stored).div(1 + 1 / SKY_TOP);
   const light = squeezed.div(squeezed.x.max(squeezed.y).max(squeezed.z).oneMinus()).mul(skyView.light);
-  return mix(light, skyView.rain.mul(light.dot(vec3(0.3, 0.5, 0.2)).mul(0.5).add(skyView.light.mul(0.16))), mood.rain.mul(0.9));
+  return (mix(light, skyView.rain.mul(light.dot(vec3(0.3, 0.5, 0.2)).mul(0.5).add(skyView.light.mul(0.16))), mood.rain.mul(0.9)) as any).mul(mood.bolt.mul(BOLT).add(1));
 }
 
 /** The colour of lit air along a direction: the sky just above the horizon there, greyed by dust and warmer toward the sun. */
@@ -660,7 +681,7 @@ function skyline(dir: any, sky: any) {
     const wide: any = mix(float(0.28), float(0.5), hash(own.add(500)));
     const cover = smoothstep(tall.add(0.0007), tall.sub(0.0007), dir.y).mul(smoothstep(wide.add(0.018), wide.sub(0.018), off.sub(0.5).abs()));
     const pane = hash(own.mul(97).add(floor(off.mul(10)).mul(13)).add(floor(dir.y.max(0).mul(270)).mul(7)));
-    const lamp = vec3(1, 0.66, 0.34).mul(step(0.84, pane)).mul(mood.night).mul(clear * 0.5);
+    const lamp = vec3(1, 0.66, 0.34).mul(step(0.84, pane)).mul(mood.night).mul(mood.power).mul(clear * 0.5);
     return mix(behind, air(dir).mul(mix(float(1 - clear), float(1), misty.mul(0.6))).add(lamp), cover);
   }, sky);
 }
@@ -767,11 +788,16 @@ export class Sky {
   }
 }
 
+/** What flies through the air: dry leaves, blossom, leaves that the storm tears off, or confetti. */
+const FLYING = { leaves: [0xc8622a, 0xd9a441], blossom: [0xf0b62a, 0xe58fa4], torn: [0x3f5a1e, 0x7d7a2c], confetti: [0xd8141a, 0xf5c518] };
+export type Litter = keyof typeof FLYING;
+
 /** Leaves and petals that drift around the camera and catch the light. */
 export class Petals {
   private mesh: THREE.InstancedMesh;
-  private a = uniform(new THREE.Color(0xc8622a));
-  private b = uniform(new THREE.Color(0xd9a441));
+  private tints = FLYING.leaves.map((hex) => uniform(new THREE.Color(hex)));
+  /** The share of them that flies. */
+  private fill = uniform(1);
 
   constructor(scene: THREE.Scene, count: number) {
     const shape = new THREE.Shape();
@@ -784,18 +810,20 @@ export class Petals {
     const box = vec3(44, 15, 44);
     const cam = vec3(cameraPosition.x, 0, cameraPosition.z);
     const half = vec3(22, 0, 22);
-    const blown = (t: any) => {
+    const size: any = seed.z.mul(0.7).add(0.7).mul(smoothstep(0, 0.12, (this.fill as any).sub(seed.x.mul(0.88))));
+    const blown = (t: any, carried: any) => {
       const sway: any = sin(t.mul(0.9).add(seed.x.mul(6.283)));
-      const drift: any = vec3(t.mul(1.5).add(sway.mul(0.9)), t.mul(seed.y.mul(0.6).add(0.55)).negate(), t.mul(0.7).add(sway.mul(0.6)));
+      const drift: any = vec3(carried.x.add(sway.mul(0.9)), t.mul(seed.y.mul(0.6).add(0.55)).negate(), carried.y.add(sway.mul(0.6)));
       const at = (mod as any)(seed.mul(box).add(drift).sub(cam).add(half), box).sub(half).add(cam);
       const spin = vec3(t.mul(seed.x.mul(2).add(1)), t.mul(seed.y.mul(2.4)), seed.z.mul(6.283)) as any;
-      return (rotate as any)(positionGeometry.mul(seed.z.mul(0.7).add(0.7)).mul(smoothstep(1.6, 4.5, at.sub(cameraPosition).length())), spin).add(at);
+      return (rotate as any)(positionGeometry.mul(size).mul(smoothstep(1.6, 4.5, at.sub(cameraPosition).length())), spin).add(at);
     };
     m.positionNode = Fn((builder: any) => {
-      if (builder.needsPreviousData()) positionPrevious.assign(blown((time as any).sub(deltaTime)));
-      return blown(time);
+      if (builder.needsPreviousData()) positionPrevious.assign(blown((time as any).sub(deltaTime), (mood.drift as any).zw));
+      return blown(time, (mood.drift as any).xy);
     })();
-    m.colorNode = mix(this.a, this.b, step(0.6, seed.y));
+    m.colorNode = mix(this.tints[0], this.tints[1], step(0.6, seed.y));
+    m.emissiveNode = (m.colorNode as any).mul(lamplight);
     this.mesh = new THREE.InstancedMesh(new THREE.ShapeGeometry(shape, 3), m, count);
     this.mesh.frustumCulled = false;
     const identity = new THREE.Matrix4();
@@ -803,8 +831,11 @@ export class Petals {
     scene.add(this.mesh);
   }
 
-  set(wet: number) {
-    this.mesh.visible = wet < 0.4;
+  /** Chooses what flies, and how much of it. Rain beats dry leaves and petals to the ground. */
+  set(what: Litter, fill: number, wet: number) {
+    this.tints.forEach((tint, i) => tint.value.setHex(FLYING[what][i]));
+    this.fill.value = what === 'leaves' || what === 'blossom' ? fill * Math.max(0, 1 - wet * 2.5) : fill;
+    this.mesh.visible = this.fill.value > 0;
   }
 }
 
@@ -824,9 +855,9 @@ export class Rain {
     const streak = glow(0xffffff, 1, { side: THREE.DoubleSide });
     const seed: any = vec3(hash(i), hash(i.add(3701)), hash(i.add(9133)));
     const speed: any = seed.z.mul(2.5).add(8.5);
-    const ground: any = wrap(seed.xy.mul(30).add(vec2(1.1, 0.5).mul(t)), 30);
+    const ground: any = wrap(seed.xy.mul(30).add((mood.drift as any).xy), 30);
     const drop: any = vec3(ground.x, (mod as any)(hash(i.add(577)).mul(14).sub(speed.mul(t)), 14), ground.y).toVar();
-    const fall: any = vec3(1.1, speed.negate(), 0.5).sub(this.rush);
+    const fall: any = vec3((mood.wind as any).x, speed.negate(), (mood.wind as any).y).sub(this.rush);
     const side: any = fall.normalize().cross(drop.sub(cameraPosition).normalize()).normalize();
     const away: any = drop.sub(cameraPosition).length();
     streak.positionNode = drop.add(fall.mul((positionGeometry as any).y.mul(0.034))).add(side.mul((positionGeometry as any).x.mul(away.mul(0.0036).add(0.005))));

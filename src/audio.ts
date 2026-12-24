@@ -345,6 +345,11 @@ export class Sfx {
     this.tune(THANKS);
   }
 
+  /** One note higher for every further envelope of a row. */
+  gift(n: number) {
+    this.tune([[min(9, 1 + n), 0, 0.4]]);
+  }
+
   timeBonus() {
     this.tune(MORE_TIME, 0.55);
   }

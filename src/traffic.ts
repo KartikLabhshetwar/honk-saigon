@@ -1,8 +1,10 @@
 import * as THREE from 'three/webgpu';
-import { GRID, LIMIT, nodePos } from './city';
+import { CELL, GRID, LIMIT, ROAD, nodePos } from './city';
 import type { Bike } from './bike';
 import { COATS, joined, type Assets, type Machine } from './assets';
+import { Beams } from './beams';
 import { Herd, recast } from './cast';
+import { walk, type Place } from './nav';
 import { passRamp } from './ramps';
 import { CUB_SEAT, CYCLIST_SEAT, FARE_SEAT, SCOOTER_SEAT, Seated, Spring, type Drive, type Seat } from './motion';
 import { bake, DYES, present, Rig, type Person } from './rig';
@@ -19,6 +21,14 @@ const ALERT = 1.2;
 /** From how high up a bike clears the others, and how close below it they count as flown over. */
 const CLEAR = 0.85;
 const UNDER = 1.7;
+/** The style and paint of the one rider who can be sent somewhere. */
+const GUEST = { style: 4, coat: new THREE.Color(0xc8480f) };
+/** How far ahead that rider steers, looks for others to pass and turns towards the kerb, in metres. */
+const AHEAD = 9;
+const PASSING = 14;
+const KERBWARD = 15;
+/** How far to the side the wind tips a rider, in radians for every m/s² of it. */
+const TIPS = 0.016;
 const PARKED_LEAN = 0.075;
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
@@ -42,7 +52,13 @@ interface Fleet {
   plain: Herd<Vehicle> | null;
 }
 
-interface Vehicle {
+/** Where somebody has to be, and how fast they ride there. */
+export interface Errand {
+  to: Place;
+  pace: number;
+}
+
+export interface Vehicle {
   p: THREE.Vector3;
   yaw: number;
   speed: number;
@@ -71,14 +87,25 @@ interface Vehicle {
   alert: number;
   /** The player is flying over it just now. */
   under: boolean;
+  errand: Errand | null;
+  /** Seconds that the rider still holds a fist up. */
+  cheer: number;
+  /** Where it stands in this frame, and whether the camera sees it. */
+  place: THREE.Matrix4;
+  seen: boolean;
 }
 
 export class Traffic {
   list: Vehicle[] = [];
+  /** A rider in orange who is only there when invited, and who can be sent on errands. */
+  readonly guest: Vehicle;
+  /** Pushes everybody to one side, in m/s². */
+  readonly wind = new THREE.Vector3();
   private all: Vehicle[] = [];
   private fwd = new THREE.Vector3();
   private fleets: Fleet[];
   private kinds: Kind[];
+  private beams: Beams;
   private scene: THREE.Scene;
   private wait = 0;
   private sight = new Sight();
@@ -89,6 +116,7 @@ export class Traffic {
 
   constructor(scene: THREE.Scene, scooters: number, cyclos: number, assets: Assets, coarse = false) {
     this.scene = scene;
+    this.beams = new Beams(scene, scooters + 1);
     this.dummy.rotation.order = 'YXZ';
     const fleet = (machine: Machine, plain: THREE.BufferGeometry | undefined, n: number): Fleet => {
       const herd = (shapes: THREE.BufferGeometry[]) => new Herd<Vehicle>(scene, shapes.map((shape) => [shape, assets.fleet]), n);
@@ -102,7 +130,7 @@ export class Traffic {
     };
     const kind = (seats: [Person, Seat][], crews: number, n: number): Kind => {
       const pool = Array.from({ length: crews }, () => this.crew(scene, seats));
-      return { crews: pool, far: new Herd<Vehicle>(scene, seats.map(([who], i) => [bake(who, this.cruising(pool[0].riders[i].body)), who.crowd]), n) };
+      return { crews: pool, far: new Herd<Vehicle>(scene, seats.map(([who], i) => [bake(who, this.cruising(pool[0].riders[i].body)), who.crowd]), n + 1) };
     };
     const n = assets.riders.length;
     const models = assets.scooters.length;
@@ -110,23 +138,23 @@ export class Traffic {
     const trikes = kind([[assets.cyclist, CYCLIST_SEAT], [assets.fare, FARE_SEAT]], coarse ? 2 : 4, cyclos);
     this.kinds = [...styles, trikes];
     const modelOf = (slot: number) => (slot % n) % models;
-    this.fleets = [...assets.scooters.map((machine, m) => fleet(machine, assets.parked[m]?.far, range(scooters).filter((slot) => modelOf(slot) === m).length)), fleet(assets.cyclo, undefined, cyclos)];
-    for (let i = 0; i < scooters + cyclos; i++) {
-      const cyclo = i >= scooters;
-      const slot = cyclo ? i - scooters : i;
+    this.fleets = [...assets.scooters.map((machine, m) => fleet(machine, assets.parked[m]?.far, range(scooters).filter((slot) => modelOf(slot) === m).length + 1)), fleet(assets.cyclo, undefined, cyclos)];
+    const make = (cyclo: boolean, slot: number, coat: THREE.Color, dyes: THREE.Color[]) => {
       const v = {
-        cyclo, slot, stuck: 0, ghost: 0, nearCd: 0, crew: null, spin: 0, crank: Math.random() * 6, alert: 0, under: false,
+        cyclo, slot, coat, dyes, crew: null, spin: 0, crank: Math.random() * 6, under: false, place: new THREE.Matrix4(), seen: false,
         kind: cyclo ? trikes : styles[slot % n],
         fleet: this.fleets[cyclo ? models : modelOf(slot)],
-        coat: cyclo ? FRAMES[slot % FRAMES.length] : COATS[(slot * 7) % COATS.length],
-        dyes: range(cyclo ? 2 : 1).map((k) => DYES[(i * 5 + k * 3) % DYES.length]),
         drive: { speed: 0, pace: 0, steer: 0, bank: 0, surge: 0, planted: 0 },
         roll: new Spring(1.5, 0.55),
         pitch: new Spring(2, 0.45),
         planted: new Spring(1.8, 1),
       };
-      this.all.push(this.spawn(v as unknown as Vehicle));
-    }
+      return this.spawn(v as unknown as Vehicle);
+    };
+    const dyes = (i: number, seats: number) => range(seats).map((k) => DYES[(i * 5 + k * 3) % DYES.length]);
+    for (const slot of range(scooters)) this.all.push(make(false, slot, COATS[(slot * 7) % COATS.length], dyes(slot, 1)));
+    for (const slot of range(cyclos)) this.all.push(make(true, slot, FRAMES[slot % FRAMES.length], dyes(scooters + slot, 2)));
+    this.guest = make(false, GUEST.style, GUEST.coat, dyes(0, 1));
     this.list = this.all;
   }
 
@@ -158,6 +186,55 @@ export class Traffic {
     this.cast(bike);
   }
 
+  /** Lets the guest take part, or sends them home. */
+  invite(on: boolean) {
+    if (on === this.list.includes(this.guest)) return;
+    this.list = on ? [...this.list, this.guest] : this.list.filter((v) => v !== this.guest);
+    this.guest.errand = null;
+    if (!on) this.leave(this.guest);
+  }
+
+  /** Gives the guest somewhere to be. They turn round on the spot if that is the shorter way. */
+  send(to: Place, pace: number) {
+    const v = this.guest;
+    v.errand = { to, pace };
+    v.base = pace;
+    const [dx, dz] = DIRS[v.dir];
+    const onto = nodePos(v.ti, v.tj, this.wp);
+    const back = nodePos(v.ti - dx, v.tj - dz, this.tmp);
+    const here = (v.p.x - to.x) * dx + (v.p.z - to.z) * dz;
+    const past = this.along(v, to) === null ? walk(v.p, back) + walk(back, to) + AHEAD < walk(v.p, onto) + walk(onto, to) : here > 0;
+    if (past) this.turnRound(v);
+  }
+
+  /** Puts the guest on the road just before a crossing, on the way to it. */
+  drop(i: number, j: number, dir: number, from: number) {
+    const v = this.guest;
+    const [dx, dz] = DIRS[dir];
+    Object.assign(v, { dir, ti: i, tj: j, yaw: Math.atan2(dx, dz), nudge: 0 });
+    nodePos(i, j, v.p).add(this.tmp.set(-dx * from - dz * v.lane, 0, -dz * from + dx * v.lane));
+  }
+
+  private turnRound(v: Vehicle) {
+    const [dx, dz] = DIRS[v.dir];
+    Object.assign(v, { ti: v.ti - dx, tj: v.tj - dz, dir: (v.dir + 2) % 4 });
+  }
+
+  /** How many metres of the street under somebody's wheels lie between a place and its next crossing, or nothing if the place is not on it. */
+  private along(v: Vehicle, { x, z }: Place) {
+    const [dx, dz] = DIRS[v.dir];
+    const end = nodePos(v.ti, v.tj, this.wp);
+    const left = (end.x - x) * dx + (end.z - z) * dz;
+    const off = Math.abs((end.x - x) * dz) + Math.abs((end.z - z) * dx);
+    return off < ROAD / 2 && left > 0 && left < CELL ? left : null;
+  }
+
+  /** Puts other clothes on whoever rides a vehicle. */
+  dress(v: Vehicle, dyes: THREE.Color[]) {
+    v.dyes = dyes;
+    this.leave(v);
+  }
+
   /** Takes a vehicle off the street. */
   private leave(v: Vehicle) {
     if (v.crew) this.release(v.crew);
@@ -178,9 +255,8 @@ export class Traffic {
       const ahead = n.x * fwd.x + n.z * fwd.z;
       if (d > minDist && d < 130 && (minDist < 60 || ahead < 0 || d > 100)) break;
     }
-    v.stuck = 0;
-    v.ghost = 0;
-    v.alert = 0;
+    v.stuck = v.ghost = v.nearCd = v.alert = v.cheer = 0;
+    v.errand = null;
     for (const s of [v.roll, v.pitch, v.planted]) s.set(0);
     if (v.crew) this.release(v.crew);
     const options = DIRS.map((_, k) => k).filter((k) => this.valid(i, j, k));
@@ -208,31 +284,53 @@ export class Traffic {
   private waypoint(v: Vehicle) {
     const [dx, dz] = DIRS[v.dir];
     const off = Math.min(LIMIT, v.lane + v.nudge);
-    return nodePos(v.ti, v.tj, this.wp).add(this.tmp.set(-dz * off, 0, dx * off));
+    const at = nodePos(v.ti, v.tj, this.wp).add(this.tmp.set(-dz * off, 0, dx * off));
+    const spare = v.errand ? Math.max(0, (at.x - v.p.x) * dx + (at.z - v.p.z) * dz - AHEAD) : 0;
+    return at.set(at.x - dx * spare, 0, at.z - dz * spare);
+  }
+
+  /** Moves somebody in a hurry over to where the next rider ahead leaves more room. */
+  private pass(v: Vehicle, dt: number, bike: Bike) {
+    const fx = Math.sin(v.yaw);
+    const fz = Math.cos(v.yaw);
+    let near = PASSING;
+    let side = 0;
+    for (const { x, z } of [bike.pos, ...this.list.map((o) => o.p)]) {
+      const ahead = (x - v.p.x) * fx + (z - v.p.z) * fz;
+      const right = (z - v.p.z) * fx - (x - v.p.x) * fz;
+      if (ahead <= 0.5 || ahead >= near || Math.abs(right) > 1.7) continue;
+      near = ahead;
+      side = right > 0 ? -1 : 1;
+    }
+    v.lane = side ? THREE.MathUtils.clamp(v.lane + side * 5 * dt, 0.9, LIMIT) : v.lane + (2.4 - v.lane) * Math.min(1, dt);
   }
 
   update(dt: number, bike: Bike) {
     bike.forward(this.fwd);
     for (const v of this.list) {
-      if (v.p.distanceTo(bike.pos) > 150) this.spawn(v, bike.pos, this.fwd);
-      let wp = this.waypoint(v);
-      if (Math.hypot(wp.x - v.p.x, wp.z - v.p.z) < 2.2) {
+      const { errand } = v;
+      if (v !== this.guest && v.p.distanceTo(bike.pos) > 150) this.spawn(v, bike.pos, this.fwd);
+      if (errand) this.pass(v, dt, bike);
+      const gap = errand && this.along(v, errand.to) !== null ? walk(v.p, errand.to) : Infinity;
+      let wp = gap < KERBWARD ? this.wp.set(errand!.to.x, 0, errand!.to.z) : this.waypoint(v);
+      if (gap === Infinity && Math.hypot(wp.x - v.p.x, wp.z - v.p.z) < 2.2) {
         const options = DIRS.map((_, k) => k).filter((k) => k !== (v.dir + 2) % 4 && this.valid(v.ti, v.tj, k));
         const straight = options.includes(v.dir) && Math.random() < 0.5;
-        v.dir = straight ? v.dir : options.length ? options[Math.floor(Math.random() * options.length)] : (v.dir + 2) % 4;
+        const far = (k: number) => walk(nodePos(v.ti + DIRS[k][0], v.tj + DIRS[k][1], this.tmp), errand!.to) + (k === v.dir ? 0 : 1);
+        v.dir = errand ? options.reduce((a, b) => (far(b) < far(a) ? b : a)) : straight ? v.dir : options.length ? options[Math.floor(Math.random() * options.length)] : (v.dir + 2) % 4;
         v.ti += DIRS[v.dir][0];
         v.tj += DIRS[v.dir][1];
         wp = this.waypoint(v);
       }
       let diff = Math.atan2(wp.x - v.p.x, wp.z - v.p.z) - v.yaw;
-      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      diff = gap < 2 ? 0 : Math.atan2(Math.sin(diff), Math.cos(diff));
       const swing = THREE.MathUtils.clamp(diff, -3 * dt, 3 * dt);
       const was = v.speed;
       v.yaw += swing;
 
       const fx = Math.sin(v.yaw);
       const fz = Math.cos(v.yaw);
-      let target = v.base * (Math.abs(diff) > 0.5 ? 0.55 : 1) + v.nudge * 1.5;
+      let target = Math.min(v.base * (Math.abs(diff) > 0.5 ? 0.55 : 1) + v.nudge * 1.5, gap < 1.6 ? 0 : gap * 1.1);
       const blocked = (x: number, z: number, reach: number, width: number) => {
         const ox = x - v.p.x;
         const oz = z - v.p.z;
@@ -269,19 +367,22 @@ export class Traffic {
     drive.steer = THREE.MathUtils.clamp(rate / 2.5, -1, 1);
     drive.surge += (surge - drive.surge) * Math.min(1, dt * 8);
     drive.planted = v.cyclo ? 0 : THREE.MathUtils.clamp(v.planted.to(v.speed < 1 ? 1 : 0, dt), 0, 1);
-    const force = THREE.MathUtils.clamp(rate * v.speed * 0.04, -0.48, 0.48);
+    const shove = this.wind.x * Math.cos(v.yaw) - this.wind.z * Math.sin(v.yaw);
+    const force = THREE.MathUtils.clamp(rate * v.speed * 0.04 - shove * TIPS, -0.48, 0.48);
     const roll = v.roll.to(v.cyclo ? force * -0.12 : force, dt) + drive.planted * PARKED_LEAN;
     drive.bank = v.cyclo ? force * 0.4 : roll;
     v.pitch.to(THREE.MathUtils.clamp(-drive.surge * 0.006, -0.05, 0.07), dt);
     v.spin += v.speed * dt;
     v.crank += v.speed * GEARING * dt;
     v.alert = Math.max(0, v.alert - dt);
+    v.cheer = Math.max(0, v.cheer - dt);
     if (!v.crew) return;
     const toBike = Math.atan2(bike.pos.x - v.p.x, bike.pos.z - v.p.z) - v.yaw;
     const watch = v.alert > 0 ? THREE.MathUtils.clamp(Math.atan2(Math.sin(toBike), Math.cos(toBike)), -1.15, 1.15) : null;
     v.crew.riders.forEach(({ rig, body }, i) => {
       body.watch = watch;
       body.crank = v.cyclo && i === 0 ? v.crank : null;
+      body.fist = v.cheer > 0 ? 1 : 0;
       body.update(dt, drive);
       rig.skin.userData.wind = drive.pace * 0.8;
       if (body.bumped > 0) v.pitch.v += body.bumped * 0.35;
@@ -383,11 +484,12 @@ export class Traffic {
     sight.aim(camera);
     for (const v of this.list) {
       const away = sight.to(v.p.x, v.p.z);
-      const seen = away < Infinity;
+      const seen = (v.seen = away < Infinity);
       const simple = v.fleet.plain !== null && away > plain;
       d.position.copy(v.p);
       d.rotation.set(v.pitch.x, v.yaw, -v.roll.x - v.drive.planted * PARKED_LEAN);
       d.updateMatrix();
+      v.place.copy(d.matrix);
       if (seen && !simple) {
         for (const { at, pedals, spun } of v.fleet.turning) spun.makeTranslation(at).multiply(this.spin.makeRotationX(pedals ? v.crank : v.spin / at.y)).premultiply(d.matrix);
         v.fleet.full.show(v, [d.matrix, ...v.fleet.turning.map((t) => t.spun)], [v.coat]);
@@ -401,6 +503,7 @@ export class Traffic {
       v.crew.group.position.copy(d.position);
       v.crew.group.rotation.copy(d.rotation);
     }
+    this.beams.look(this.list);
     for (const herd of [...this.fleets.flatMap(({ full, plain }) => (plain ? [full, plain] : [full])), ...this.kinds.map((k) => k.far)]) herd.settle();
   }
 }

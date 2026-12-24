@@ -89,6 +89,8 @@ const CRASH_T = 0.9;
 const STEER_AXIS = new THREE.Vector3(0, 2, -1).normalize();
 const STILL = new THREE.Vector3();
 const PARKED_LEAN = 0.075;
+/** How far the driver leans against the wind, in radians for every m/s² of it. */
+const AGAINST = 0.022;
 /** How much of a full grin the driver shows on the road. */
 const SMILE = 0.5;
 /** Real paint is darker than the swatch it is sold by. */
@@ -140,6 +142,8 @@ export class Bike {
   readonly flight = new Flight();
   /** What the wheels met in this frame. */
   touch: Touch | null = null;
+  /** What the wind does to it, in m/s². */
+  readonly push = new THREE.Vector3();
   /** What is heard of the bike, each from 0 to 1: the hand on the gas, tyres that slide and a wheel that has just hit a kerb or the side of a ramp. */
   gas = 0;
   slide = 0;
@@ -257,6 +261,7 @@ export class Bike {
     this.prevSpeed = this.stopped = 0;
     for (const s of [this.bank, this.squat, this.heave, this.bars, this.wobble, this.fishtail, this.ride, this.tip]) s.set(0);
     this.flight.reset();
+    this.push.set(0, 0, 0);
     this.boosting = false;
     this.kerb = this.dust = 0;
     this.planted.set(1);
@@ -272,8 +277,10 @@ export class Bike {
     this.finish.dye.setHex(hex).multiplyScalar(LACQUER);
   }
 
-  setHeadlight(on: boolean) {
-    this.headlight.intensity = on ? 11 : 0;
+  /** 1 is enough under street lamps. */
+  setHeadlight(strength: number) {
+    this.headlight.intensity = 11 * strength;
+    this.headlight.distance = 44 + 11 * strength;
   }
 
   forward(out = this.fwd) {
@@ -302,6 +309,7 @@ export class Bike {
 
     const f = this.forward();
     if (!flying) this.vel.lerp(f.multiplyScalar(this.speed), 1 - Math.exp(-grip * dt));
+    this.vel.addScaledVector(this.push, dt * Math.min(1, Math.abs(this.speed) / 6) * (flying ? 0.5 : 1));
     this.pos.addScaledVector(this.vel, dt);
     this.touch = dt > 0 ? this.flight.update(dt, this.pos, this.vel) : null;
     if (this.touch) this.feel(this.touch);
@@ -381,7 +389,8 @@ export class Bike {
     this.finish.brake += ((drive.surge < -5 || speed < 0.4 ? 1 : 0) - this.finish.brake) * Math.min(1, dt * 14);
     const wobble = this.wobble.to(0, dt);
     const fishtail = this.fishtail.to(0, dt);
-    const roll = this.bank.to(this.steer * Math.min(1, speed / 9) * 0.5, dt) + wobble + drive.planted * PARKED_LEAN;
+    const shove = this.push.x * Math.cos(this.yaw) - this.push.z * Math.sin(this.yaw);
+    const roll = this.bank.to(this.steer * Math.min(1, speed / 9) * 0.5 - shove * AGAINST, dt) + wobble + drive.planted * PARKED_LEAN;
     drive.bank = roll;
     const pitch = this.squat.to(THREE.MathUtils.clamp(-drive.surge * 0.0055, -0.06, 0.1), dt);
     const uphill = Math.abs(Math.cos(this.yaw)) > Math.SQRT1_2 ? Math.cos(this.yaw) : Math.sin(this.yaw);

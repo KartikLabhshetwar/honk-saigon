@@ -9,6 +9,7 @@ import { journey, type Shift } from './ui/journey';
 import { StreetMap } from './ui/map';
 import { Sign } from './ui/sign';
 import type { Place, Step } from './nav';
+import type { Dot, Twist } from './twist';
 import { CHAIN_COMBO_AT } from './chain';
 import { CHALLENGES, isDone, nextStar, type Goals, type Run } from './goals';
 import { MAX_TIER, PAINTS, UPGRADES, nextPrice, type Garage } from './garage';
@@ -63,6 +64,7 @@ const html = `
   </div>
   <div class="way">
     <div class="sign" data-k="sign"></div>
+    <p class="news" data-k="news" role="status"></p>
     <p class="toast" data-k="toast" role="status"></p>
   </div>
   <button class="halt" data-action="pause" aria-label="Pause">${ICON.pause}</button>
@@ -123,6 +125,10 @@ export interface HudState {
   speech: string;
   portrait: string;
   stage: string;
+  /** What the rule of the level has to tell, and the places it marks on the map. */
+  news: string;
+  tone: Twist['tone'];
+  dots: Dot[];
 }
 
 export interface StartState {
@@ -142,7 +148,7 @@ const isTouch = () => document.body.classList.contains('touch');
 const back = '<button class="text" data-action="back">Back</button>';
 const TONES: [RegExp, string][] = [
   [/^\+|bonus|combo|challenge done|near miss/i, 'good'],
-  [/crash|walked off|no fare|too slow!/i, 'bad'],
+  [/crash|walked off|no fare|too slow!| took /i, 'bad'],
   [/slow down|rain|slick|downpour|hurry|careful/i, 'warn'],
 ];
 
@@ -537,7 +543,9 @@ export class Hud {
     const left = Math.max(0, Math.ceil(s.clock));
     this.el.hud.dataset.errand = s.errand;
     this.sign.update(s.step, s.goal, s.dist, dt);
-    this.map.draw(me, yaw, way, to, ERRAND_COLOR[s.errand], dt);
+    this.map.draw(me, yaw, way, to, ERRAND_COLOR[s.errand], s.dots, dt);
+    if (s.news) this.set('news', s.news);
+    this.el.news.className = `news ${s.tone}${s.news ? ' on' : ''}`;
     this.set('clock', clockText(left));
     this.el.clock.classList.toggle('low', left <= 15);
     this.set('speed', String(Math.round(Math.abs(s.speed) * 3.6)));

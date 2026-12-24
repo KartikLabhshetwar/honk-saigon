@@ -68,6 +68,18 @@ export function route(from: Place, to: Place, yaw = 0): Place[] {
   return best.filter((p, i) => i === 0 || walk(p, best[i - 1]) > 0.01);
 }
 
+/** How many metres of riding a route takes. */
+export const length = (way: Place[]) => way.reduce((sum, p, i) => (i ? sum + walk(way[i - 1], p) : 0), 0);
+
+/** The place so many metres along a route, and the heading there. */
+export function alongRoute(way: Place[], far: number) {
+  let i = 1;
+  for (; i < way.length - 1 && far > walk(way[i - 1], way[i]); i++) far -= walk(way[i - 1], way[i]);
+  const [a, b] = [way[i - 1], way[i]];
+  const k = far / walk(a, b);
+  return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, yaw: heading(a, b) };
+}
+
 /** How far to turn from a heading to face a place, in radians; positive is to the left. */
 export function bearing(from: Place, yaw: number, to: Place) {
   const turn = Math.atan2(to.x - from.x, to.z - from.z) - yaw;

@@ -1,5 +1,6 @@
 import { CELL, GRID, ORIGIN } from '../city';
 import type { Place } from '../nav';
+import type { Dot } from '../twist';
 
 const REACH = 105;
 const BELOW = 0.66;
@@ -14,7 +15,7 @@ export class StreetMap {
     this.g = canvas.getContext('2d')!;
   }
 
-  draw(me: Place, yaw: number, way: Place[], to: Place, color: string, dt: number) {
+  draw(me: Place, yaw: number, way: Place[], to: Place, color: string, dots: Dot[], dt: number) {
     const { g } = this;
     const { width: w, height: h } = g.canvas;
     const turn = yaw - this.yaw;
@@ -50,6 +51,13 @@ export class StreetMap {
     g.fillStyle = color;
     g.fill();
     stroke('rgba(26,18,13,0.85)', 5);
+    for (const dot of dots) {
+      g.beginPath();
+      g.arc(dot.x, dot.z, 9 / k, 0, Math.PI * 2);
+      g.fillStyle = dot.color;
+      stroke('rgba(26,18,13,0.85)', 8);
+      g.fill();
+    }
     g.setTransform(1, 0, 0, 1, 0, 0);
     const fade = g.createRadialGradient(w / 2, h * 0.52, w * 0.28, w / 2, h * 0.52, w * 0.5);
     fade.addColorStop(0, '#000');

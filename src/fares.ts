@@ -38,10 +38,20 @@ const DROP_COLOR = 0x4fe39a;
 
 export type FareEvent = 'pickup' | 'stop' | 'drop' | 'fail' | 'slow';
 
+/** Somebody with a free seat behind them. */
+export interface Pillion {
+  yaw: number;
+  speed: number;
+  seatPos(out: THREE.Vector3): THREE.Vector3;
+}
+
+/** How far a climb onto a back seat has got: the seconds left and the side it is done from. */
+type Climb = [left: number, from: number];
+
 export const vnd = (n: number) => `${Math.round(n).toLocaleString('en-US')} VND`;
 const pick = <T,>(a: T[], rand = Math.random) => a[Math.floor(rand() * a.length)];
 const tier = <T,>(a: T[], stage: number) => a[Math.min(stage, a.length - 1)];
-const hurry = (bike: Bike) => 1 + Math.max(0, Math.abs(bike.speed) - 1) * 0.4;
+const hurry = (bike: Pillion) => 1 + Math.max(0, Math.abs(bike.speed) - 1) * 0.4;
 const manhattan = (a: THREE.Vector3, b: THREE.Vector3) => Math.abs(a.x - b.x) + Math.abs(a.z - b.z);
 /** The heading of the traffic that passes a spot on its own side of the street. */
 const inFlow = (s: Spot) => s.facing - Math.PI / 2;
@@ -121,6 +131,8 @@ export class Fares {
   private leaveWave = false;
   private leaveDir = new THREE.Vector3();
   private leaveFrom = 1;
+  /** The customer who went with somebody else. */
+  private taken: { by: Pillion; climb: Climb; pace: number } | null = null;
   private tread = 0;
   private v1 = new THREE.Vector3();
   private v2 = new THREE.Vector3();
@@ -186,6 +198,7 @@ export class Fares {
     this.queue.length = 0;
     this.board = this.leave = this.moodTime = this.thoughtIn = 0;
     this.pendingThought = this.ping = '';
+    this.taken = null;
     this.leaver.group.visible = false;
     this.spawnCustomer(from, 0);
     this.think(DRIVER.thoughts.start, true);
@@ -308,7 +321,39 @@ export class Fares {
     this.markTarget();
   }
 
+  /** The next customer turns up: somewhere ahead of the bike, or on the daily shift ahead of the last spot, which is the same for everybody. */
+  private next(bike: Bike, last: Spot) {
+    if (this.rand === Math.random) this.spawnCustomer(bike.pos, bike.yaw);
+    else this.spawnCustomer(last.curb, inFlow(last));
+  }
+
+  /** Somebody else was faster: the customer climbs on behind them, and another one turns up. */
+  lose(by: Pillion, bike: Bike) {
+    const { group } = this.leaver;
+    this.leaver.show(this.persona.id);
+    this.leaver.setMood('happy');
+    group.position.copy(this.customer.position);
+    group.rotation.y = this.customer.rotation.y;
+    group.visible = true;
+    this.leave = 0;
+    this.taken = { by, climb: [BOARD_T, 1], pace: this.persona.pace };
+    this.next(bike, this.pickup);
+  }
+
+  /** Whether the customer who went with somebody else sits on their bike by now. */
+  get gone() {
+    return this.taken?.climb[0] === 0;
+  }
+
+  /** Forgets the customer who went with somebody else. */
+  letGo() {
+    if (!this.taken) return;
+    this.taken = null;
+    this.leaver.group.visible = false;
+  }
+
   hideMarkers() {
+    this.taken = null;
     this.customer.visible = this.leaver.group.visible = false;
     this.waypoint.hide();
     this.board = this.leave = 0;
@@ -348,6 +393,7 @@ export class Fares {
   }
 
   private startLeaving(bike: Bike, happy: boolean) {
+    this.taken = null;
     this.leaver.show(this.persona.id);
     this.leaver.setMood(happy ? 'happy' : 'angry');
     this.leaver.group.visible = true;
@@ -416,27 +462,31 @@ export class Fares {
     return walks ? Math.atan2(to.x, to.z) : null;
   }
 
-  /** Jogs to the bike, then swings a leg over the seat; a bike that rolls on hurries them up. */
-  private animateBoarding(dt: number, bike: Bike) {
-    const c = this.customer.position;
+  /** Jogs to a bike, then swings a leg over its seat; a bike that rolls on hurries them up. */
+  private climbOn(dt: number, bike: Pillion, who: Figure, at: THREE.Object3D, pace: number, [left, from]: Climb): Climb {
+    const c = at.position;
     bike.seatPos(this.v1);
-    if (this.board > MOUNT_T) {
-      this.v2.subVectors(c, this.v1).setY(0);
-      this.boardFrom = this.sideOf(bike.yaw, this.v2);
-      this.v2.set(Math.cos(bike.yaw), 0, -Math.sin(bike.yaw)).multiplyScalar(this.boardFrom * BESIDE).add(this.v1);
+    if (left > MOUNT_T) {
+      const side = this.sideOf(bike.yaw, this.v2.subVectors(c, this.v1).setY(0));
+      this.v2.set(Math.cos(bike.yaw), 0, -Math.sin(bike.yaw)).multiplyScalar(side * BESIDE).add(this.v1);
       this.v3.subVectors(this.v2, c).setY(0);
       const far = this.v3.length();
-      const step = Math.min(far, (this.persona.pace + Math.abs(bike.speed) * 0.5) * dt);
+      const step = Math.min(far, (pace + Math.abs(bike.speed) * 0.5) * dt);
       if (far > 0.001) c.addScaledVector(this.v3, step / far);
-      const left = turn(this.customer, far > 0.5 ? Math.atan2(this.v3.x, this.v3.z) : bike.yaw, dt * 11);
-      this.figure.stand(dt, step / Math.max(dt, 0.001), 0, 0, left);
-      if (far - step < 0.03) this.board = MOUNT_T;
-    } else {
-      this.board = Math.max(0, this.board - dt * hurry(bike));
-      c.copy(this.v1);
-      turn(this.customer, bike.yaw, dt * 16);
-      this.figure.mount(dt, 1 - this.board / MOUNT_T, this.boardFrom);
+      const gaze = turn(at, far > 0.5 ? Math.atan2(this.v3.x, this.v3.z) : bike.yaw, dt * 11);
+      who.stand(dt, step / Math.max(dt, 0.001), 0, 0, gaze);
+      return [far - step < 0.03 ? MOUNT_T : left, side];
     }
+    const now = Math.max(0, left - dt * hurry(bike));
+    c.copy(this.v1);
+    turn(at, bike.yaw, dt * 16);
+    who.mount(dt, 1 - now / MOUNT_T, from);
+    return [now, from];
+  }
+
+  private animateBoarding(dt: number, bike: Bike) {
+    const c = this.customer.position;
+    [this.board, this.boardFrom] = this.climbOn(dt, bike, this.figure, this.customer, this.persona.pace, [this.board, this.boardFrom]);
     if (this.board === 0 || c.distanceTo(bike.pos) > CHASE) {
       this.board = 0;
       this.customer.visible = false;
@@ -448,6 +498,10 @@ export class Fares {
   animate(dt: number, bike: Bike) {
     const t = this.clock;
     if (this.leave > 0) this.animateLeaver(dt, bike);
+    if (this.taken) {
+      const { by, climb, pace } = this.taken;
+      this.taken.climb = this.climbOn(dt, by, this.leaver, this.leaver.group, pace, climb);
+    }
     bike.waits = this.holding;
     bike.watch = null;
     if (!this.customer.visible) return;
@@ -655,8 +709,7 @@ export class Fares {
       this.lastPay = { fare: 0, tip: 0 };
       this.finishRide(bike, false);
       this.say(`Too slow! ${this.name} walked off. No fare`);
-      if (this.rand === Math.random) this.spawnCustomer(bike.pos, bike.yaw);
-      else this.spawnCustomer(this.dest.curb, inFlow(this.dest));
+      this.next(bike, this.dest);
       return 'fail';
     }
     const off = bike.pos.distanceTo(this.target());
@@ -682,8 +735,7 @@ export class Fares {
     this.lastPay = { fare, tip };
     this.finishRide(bike, true);
     this.say(`+${vnd(fare)} fare  +${vnd(tip)} tip${this.requested ? '  call bonus' : ''}${extra}${this.bonus > 1 ? '  double pay' : ''}${this.perfect ? '  perfect stop' : ''}${this.combo > 1 ? `  combo x${this.combo}` : ''}${this.promoted ? `  ${p.name}: ${p.stages[this.stage]}!` : ''}`, 3.2);
-    if (this.rand === Math.random) this.spawnCustomer(bike.pos, bike.yaw);
-    else this.spawnCustomer(this.dest.curb, inFlow(this.dest));
+    this.next(bike, this.dest);
     return 'drop';
   }
 }
