@@ -44,7 +44,7 @@
       }
       @media (scripting: none) {
         #boot { display: none; }
-        html:root, html:root body { height: auto; overflow: auto; font-size: 17px; line-height: 1.6; user-select: auto; -webkit-user-select: auto; touch-action: auto; }
+        html:root, html:root body { height: auto; overflow: visible; overscroll-behavior: auto; font-size: 17px; line-height: 1.6; user-select: auto; -webkit-user-select: auto; touch-action: auto; }
         .about { max-width: 44rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
         .about h1 { font-size: 2.4rem; line-height: 1.05; letter-spacing: -0.04em; }
         .about h2 { margin: 2.4em 0 0.5em; line-height: 1.2; }
@@ -53,8 +53,9 @@
         .about ul { padding-left: 1.2em; list-style: disc; }
         .about a { color: #ffc163; }
         .about img { width: 100%; height: auto; }
-        .about table { display: block; overflow-x: auto; border-collapse: collapse; }
+        .about table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 0.9em; }
         .about th, .about td { padding: 0.5em 1.2em 0.5em 0; border-bottom: 1px solid rgb(255 247 232 / 0.16); text-align: left; }
+        @media (min-width: 45rem) { .about td:nth-child(-n + 3) { white-space: nowrap; } }
       }
       #boot { --p: 0; --edge: clamp(18px, 3.1vw, 64px); position: fixed; inset: 0; z-index: 100; background: #14100c; color: #fff7e8; font: 500 clamp(13px, 0.55vw + 0.62vh + 2px, 19px)/1.4 "Be Vietnam Pro", system-ui, sans-serif; transition: opacity 0.9s ease 0.15s; }
       #boot > * { position: absolute; margin: 0; left: calc(var(--edge) + env(safe-area-inset-left, 0px)); }
