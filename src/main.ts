@@ -379,6 +379,12 @@ function pause() {
   hud.pause(sfx.muted, free);
 }
 
+/** Leaves a page for the one that led to it: the start screen, or the shift that stands still. */
+function leave() {
+  if (state === 'pause') hud.pause(sfx.muted, free);
+  else openStart();
+}
+
 function resume() {
   if (state !== 'pause') return;
   state = resumeTo;
@@ -477,7 +483,7 @@ function onAction(action: string, arg?: string) {
   else if ((action === 'account' || action === 'forget') && net.account.user) hud.account(net.account.user, action === 'forget');
   else if (action === 'signout') void net.signOut().then(left);
   else if (action === 'erase') void net.forget().then(left);
-  else if (action === 'back') openStart();
+  else if (action === 'back') leave();
   else if (action === 'menu') cut(showMenu);
   else if (action === 'ride' || action === 'free') {
     free = action === 'free';
@@ -493,8 +499,7 @@ function onAction(action: string, arg?: string) {
   else if (action === 'resume') resume();
   else if (action === 'mute') {
     sfx.setMuted(!sfx.muted);
-    if (state === 'pause') hud.pause(sfx.muted, free);
-    else openStart();
+    leave();
   }
 }
 
@@ -523,12 +528,13 @@ window.addEventListener('keydown', (e) => {
     if (hud.primary()) e.preventDefault();
   } else if (e.code === 'Escape' || e.code === 'KeyP') {
     if (state === 'play' || state === 'countdown') pause();
-    else if (state === 'pause') resume();
-    else if (state === 'menu' && !hud.unfolded) openStart();
-  } else if (e.code === 'KeyM') {
+    else if (hud.on === 'pause') resume();
+    else if ((state === 'menu' || state === 'pause') && !hud.unfolded) leave();
+  } else if (e.code === 'KeyM' && (hud.on === 'start' || hud.on === 'pause')) onAction('mute');
+  else if (e.code === 'KeyM') {
     sfx.setMuted(!sfx.muted);
     fares.say(sfx.muted ? 'Sound off' : 'Sound on', 1.2);
-  } else if (e.code === 'KeyR' && (state === 'pause' || state === 'result')) cut(ride);
+  } else if (e.code === 'KeyR' && (hud.on === 'pause' || state === 'result')) cut(ride);
   else if (hud.on === 'start' && (e.code === 'ArrowUp' || e.code === 'ArrowRight')) step(1);
   else if (hud.on === 'start' && (e.code === 'ArrowDown' || e.code === 'ArrowLeft')) step(-1);
   else if (hud.arrow(e.code)) e.preventDefault();

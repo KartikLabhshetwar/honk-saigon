@@ -123,7 +123,7 @@ export class Hud {
   private lastToast = '';
   private cash = new Counter('VND');
   private savings = new Counter('VND');
-  /** The link on the start screen that opened the page. */
+  /** The link on the start screen or the pause page that opened the page. */
   private opener = '';
   private map: StreetMap;
   private mode: Mode = 'shift';
@@ -179,14 +179,15 @@ export class Hud {
     const control = held?.id ? `#${held.id}` : held?.dataset.action ? `[data-action="${held.dataset.action}"]${held.dataset.arg === undefined ? '' : `[data-arg="${CSS.escape(held.dataset.arg)}"]`}` : '';
     const typed = held?.matches(':focus-visible') ?? false;
     const seen = same ? card.querySelector('section')?.scrollTop : 0;
-    if (!same && this.on === 'start') this.opener = control;
+    if (!same && (this.on === 'start' || this.on === 'pause')) this.opener = control;
     this.on = name;
     card.className = `card ${name}${same ? '' : ' enter'}`;
     card.innerHTML = body;
     overlay.dataset.on = name;
     overlay.hidden = false;
     if (seen) card.querySelector('section')!.scrollTop = seen;
-    const next = same ? control || (held ? 'h1' : '') : name === 'start' ? (typed ? this.opener : '') : 'h1';
+    const back = typed ? this.opener : '';
+    const next = same ? control || (held ? 'h1' : '') : name === 'start' ? back : name === 'pause' ? back || '.primary' : 'h1';
     if (next) card.querySelector<HTMLElement>(next)?.focus({ preventScroll: true });
     if (held && !card.contains(document.activeElement)) card.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
   }

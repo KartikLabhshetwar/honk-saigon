@@ -436,6 +436,7 @@ kbd { min-width: 1.1em; padding: 0.1em 0.45em 0.14em; border-radius: 0.35em; bac
 .fresh .steps i { animation: glow 0.9s ease-out 0.5s; }
 
 body:has(#overlay[data-on~="pause"]) #hud > :not(.when, .map) { opacity: 0; transition-delay: 0s; }
+body:has(#overlay[data-on~="sheet"]) #hud { visibility: hidden; }
 #overlay[data-on~="pause"] { background: linear-gradient(0deg, rgb(var(--film) / 0.78), rgb(var(--film) / 0.3) 60%); }
 .card.pause { display: flex; flex-direction: column; justify-content: flex-end; }
 .card.pause .buttons { margin-top: 1.1em; }
@@ -485,7 +486,7 @@ body:has(#overlay[data-on~="pause"]) #hud > :not(.when, .map) { opacity: 0; tran
   html, body { font-size: clamp(13px, 3.7vw, 17px); }
   .when small { display: none; }
   #hud[data-mode="free"] .when b { width: min-content; font-size: 0.8em; }
-  .way { top: calc(var(--t) - 0.3em); width: 64vw; margin-left: -31vw; }
+  .way { top: calc(var(--t) - 0.3em); width: 61vw; margin-left: -25vw; }
   .sign { gap: 0.7em; padding: 0.5em 0.9em 0.55em 0.7em; }
   .sign svg { width: 2.9em; height: 2.9em; }
   .sign b { font-size: 1.35em; }
