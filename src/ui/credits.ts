@@ -10,7 +10,7 @@ const PICTURE: Credit[] = [
   ['Film look and movement', `Inspired by ${out('https://claude.ai/artifact/Ad1AgixsAzWAp4y6p6zkCA', 'Low Sun')}`, `by ${out('https://x.com/brandongalang', '@brandongalang')}. No code or pictures of it are used here.`],
   ['Faces', out('https://github.com/microsoft/Microsoft-Rocketbox', 'Microsoft Rocketbox'), `Photographed heads. Copyright 2020 Microsoft, ${out('/models/people/LICENSE-rocketbox.txt', 'MIT license')}`],
   ['Bodies and clothes', out('https://static.makehumancommunity.org/', 'MakeHuman and its community'), 'CC0'],
-  ['Skies, surfaces and street props', out('https://polyhaven.com', 'Poly Haven'), 'CC0'],
+  ['Skies, surfaces and street props', `${out('https://polyhaven.com', 'Poly Haven')}, ${out('https://ambientcg.com', 'ambientCG')}`, 'CC0'],
   ['Lettering', 'Lâm Bảo, Tony Le, ViệtAnh Nguyễn', 'Be Vietnam Pro, SIL Open Font License'],
   ['Engine', out('https://threejs.org', 'three.js'), 'MIT license'],
 ];

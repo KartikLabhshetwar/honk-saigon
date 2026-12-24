@@ -42,7 +42,7 @@ export function start({ pick, level, progress, goals, nightBest, daily, muted, m
         <p class="blurb">${level.blurb}</p>
         <p class="facts">${facts.map((f) => `<span>${f}</span>`).join('')}</p>
         ${more}
-        <div class="go"><button class="primary" data-action="ride">${played ? 'Practice' : 'Ride'}</button>${typeof pick === 'number' && !night ? '<button class="text" data-action="free">Free ride, no clock</button>' : ''}</div>
+        <div class="go"><button class="primary" data-action="ride">${played ? 'Practice' : 'Ride'}</button>${typeof pick === 'number' && !night ? '<button class="primary ghost" data-action="free" title="No clock and no goal: the whole city is yours">Free ride</button>' : ''}</div>
       </section>
       <nav class="links low" aria-label="Settings">${who}${link('mute', muted ? 'Sound is off' : 'Sound is on')}${link('music', music ? 'Music is on' : 'Music is off')}${link('credits', 'Credits')}</nav>
       <p class="note" role="status"></p>`;

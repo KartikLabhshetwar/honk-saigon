@@ -5,8 +5,8 @@ const vite = await createServer({ logLevel: 'error', server: { middlewareMode: t
 try {
   const { alongRoute, bearing, bends, length: metres, nextStep, remaining, route, walk } = await vite.ssrLoadModule('/src/nav.ts');
   const { hidden } = await vite.ssrLoadModule('/src/scenery.ts');
-  const { CELL, ORIGIN, ROAD, cellAt, makeRng, nodePos } = await vite.ssrLoadModule('/src/city.ts');
-  const { blockOf, forget, isBuilt, isOut, occasion, randomSpot } = await vite.ssrLoadModule('/src/block.ts');
+  const { CELL, LOT, ORIGIN, PLAN, ROAD, TOWN, blockCenter, cellAt, isOpen, makeRng, nodePos, planOf } = await vite.ssrLoadModule('/src/city.ts');
+  const { blockOf, collideCity, forget, isBuilt, isOut, occasion, randomSpot } = await vite.ssrLoadModule('/src/block.ts');
   const rng = makeRng(11);
   const FAR = 60;
   const some = () => Math.floor((rng() * 2 - 1) * FAR);
@@ -117,12 +117,46 @@ try {
     for (const o of on.things.filter(isOut)) assert.ok(Math.hypot(o.n - Math.min(far, Math.max(n, o.n)), o.t - t) > o.r + 0.3, `customers wait on free ground and have a free way to the road (${occasion.now}, ${JSON.stringify(o)}, ${t.toFixed(1)})`);
   }
 
+  const town = Array.from({ length: TOWN * TOWN }, (_, k) => [Math.floor(k / TOWN), k % TOWN]);
+  const passages = town.filter(([i, j]) => planOf(i, j) !== PLAN.houses);
+  const greens = passages.filter(([i, j]) => isOpen(i, j));
+  assert.ok(greens.length > 450 && passages.length > 2300, `the city has parks, squares and alleys (${greens.length} open, ${passages.length} in all)`);
+  for (const [i, j] of greens) for (const [di, dj] of [[1, 0], [0, 1], [1, 1], [1, -1]]) assert.ok(!isOpen(i + di, j + dj), 'open ground never lies side by side');
+  assert.equal(planOf(4, 5), PLAN.park, 'a park comes into view right after the start');
+  assert.equal(planOf(3, 5), PLAN.alleyX, 'and an alley opens on the other side of the street');
+
+  const STEP = 0.25;
+  const SIZE = LOT / STEP;
+  /** How much of the ground inside a block is free for a bike, and how much of that a bike gets to from one place of it. */
+  const ride = (i, j) => {
+    const middle = blockCenter(i, j);
+    const p = middle.clone();
+    const wide = SIZE * 2 + 1;
+    const free = new Uint8Array(wide * wide).map((_, k) => !collideCity(p.set(middle.x + (Math.floor(k / wide) - SIZE) * STEP, 0, middle.z + ((k % wide) - SIZE) * STEP), 0.7));
+    const queue = [free.indexOf(1)];
+    const open = free.reduce((sum, v) => sum + v, 0);
+    free[queue[0]] = 0;
+    for (const k of queue) {
+      const row = k % wide;
+      for (const next of [k - wide, k + wide, row > 0 ? k - 1 : -1, row < wide - 1 ? k + 1 : -1]) {
+        if (!free[next]) continue;
+        free[next] = 0;
+        queue.push(next);
+      }
+    }
+    return { open, reached: queue.length };
+  };
+  for (const [i, j] of passages.filter((_, k) => k % 8 === 0)) {
+    const { open, reached } = ride(i, j);
+    assert.ok(open > 1000 && reached >= open - 1, `every alley, park and square can be ridden from end to end (plan ${planOf(i, j)} at ${i}, ${j}: ${reached} of ${open})`);
+  }
+
   const all = ({ boxes, clusters, walls, solids }) => JSON.stringify([Object.values(boxes).map((b) => [...b]), clusters, walls, solids]);
   const stands = all(blockOf(-7, 31));
   forget({ x: 1e6, z: 0 }, 1);
   assert.ok(!isBuilt(-7, 31), 'the city forgets what is far behind');
   assert.equal(all(blockOf(-7, 31)), stands, 'and builds it again just as it was');
-  console.log(`streets ok: 4000 routes up to ${longest.toFixed(0)} m keep to the roads, 8000 customers wait on free ground`);
+  console.log(`streets ok: 4000 routes up to ${longest.toFixed(0)} m keep to the roads, 8000 customers wait on free ground, ${greens.length} parks and squares and ${passages.length - greens.length} alleys lead through the blocks`);
 } finally {
   await vite.close();
 }
