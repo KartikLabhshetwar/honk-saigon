@@ -1,4 +1,4 @@
-"""Render public/audio from the recordings listed in CREDITS.md, saved as <freesound id>.mp3 and vcsl/*.wav: python3 tools/audio/build.py <raw_dir> [name ...]."""
+"""Render public/audio from the recordings listed in CREDITS.md, saved as <freesound id>.mp3, music/<title>.mp3 and vcsl/*.wav: python3 tools/audio/build.py <raw_dir> [name ...]."""
 
 import json
 import os
@@ -22,7 +22,9 @@ FFMPEG = os.environ.get("FFMPEG", "ffmpeg")
 
 LOUDNESS = -16
 BED = -23
+SCORE = -18
 PAD = 0.1
+TAIL = 1.0
 GAP = 0.12
 LATE = 0.05
 
@@ -75,6 +77,17 @@ class Bed:
     fade: float = 2.0
     wide: bool = True
     rate: str = "96k"
+
+
+@dataclass(frozen=True)
+class Piece:
+    """A part of a piece of music that goes round, `at` samples from the start of the file for `length` samples. Its first `fade` seconds blend in from what follows its end."""
+
+    sid: str
+    at: int
+    length: int
+    fade: float = 0.05
+    rate: str = "64k"
 
 
 @dataclass(frozen=True)
@@ -148,6 +161,15 @@ BEDS = {
     "sfx/spray.mp3": Bed((Layer("399822", 14.8, low=500),), 5, 1.2),
     "sfx/wade.mp3": Bed((Layer("321594", 11.0, low=150),), 5, 1.2),
     "sfx/skid.mp3": Bed((Layer("71739", 4.0, low=500, high=9000, even=40),), 6, 1.0, False),
+}
+
+MUSIC = {
+    "music/something-elated.mp3": Piece("music/something-elated", 4416654, 4810909, 0.05, "96k"),
+    "music/water-in-the-creek.mp3": Piece("music/water-in-the-creek", 3067223, 4352304, 0.08),
+    "music/west-in-africa.mp3": Piece("music/west-in-africa", 1266994, 5474483),
+    "music/solecism.mp3": Piece("music/solecism", 973607, 4044840, 0.08),
+    "music/night-owl.mp3": Piece("music/night-owl", 2704118, 4594605),
+    "music/nightfall.mp3": Piece("music/nightfall", 6011175, 4233203, 0.08),
 }
 
 REVS = {
@@ -315,6 +337,20 @@ def bed(raw: Path, dest: str) -> None:
     encode(pad(loud_to(loopify(x, b.fade), BED, True)), dest, b.rate)
 
 
+def music(raw: Path, dest: str) -> None:
+    """A loop of music and the first moments of its next round, so that a player can cross over to a second copy."""
+    m = MUSIC[dest]
+    n = int(m.fade * SR)
+    x = decode(source(raw, m.sid), 0, None, 2)[m.at : m.at + m.length + n]
+    head, end = x[:n], x[m.length :]
+    t = np.linspace(0, 1, n)[:, None]
+    alike = max(0, float(np.sum(head * end) / (np.linalg.norm(head) * np.linalg.norm(end))))
+    x[:n] = (head * t + end * (1 - t)) / np.sqrt(t**2 + (1 - t) ** 2 + 2 * alike * t * (1 - t))
+    x = x[: m.length]
+    x *= 10 ** ((SCORE - loudness(x, True)) / 20)
+    encode(np.concatenate([x, x[: int(TAIL * SR)]]), dest, m.rate, 32000)
+
+
 def ring(raw: Path, dest: str) -> np.ndarray:
     """An engine loop at the loudness it has at the speed of the recording."""
     r = REVS[dest]
@@ -422,6 +458,7 @@ def speech(raw: Path, dest: str) -> dict[str, list]:
 JOBS = {
     **{dest: shot for dest in SHOTS},
     **{dest: bed for dest in BEDS},
+    **{dest: music for dest in MUSIC},
     **{dest: rev for dest in REVS},
     DRUMS[0]: drums,
     "sfx/notes.mp3": notes,

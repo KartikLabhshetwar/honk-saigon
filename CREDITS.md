@@ -187,6 +187,19 @@ The sound effects and voices in `public/audio/` are made from recordings release
 | `public/audio/sfx/dog-1.mp3` | 883754 | Chó Sủa - Dog Bark | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/883754/ |
 | `public/audio/sfx/dog-2.mp3` | 883754 | Chó Sủa - Dog Bark | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/883754/ |
 
+## Music
+
+The music in `public/audio/music/` is not part of the Apache-2.0 code. Every piece keeps its own license: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) or [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Each license was read on the page of the artist on 2026-12-24. `tools/audio/build.py` cut a loop out of every piece with a short cross-fade, levelled it and encoded it again. Nothing else was changed.
+
+| File | Heard in | Credit | License | Source |
+| --- | --- | --- | --- | --- |
+| `public/audio/music/something-elated.mp3` | Start screen, Golden Hour | "Something Elated" by Broke For Free (brokeforfree.bandcamp.com), CC BY 4.0. Changed: cut to a loop. | CC BY 4.0 | https://brokeforfree.bandcamp.com/album/something-ep |
+| `public/audio/music/water-in-the-creek.mp3` | Morning Commute, Flower Market | Music - "Water in the Creek (Instrumental Version)" by Josh Woodward. Free download: https://www.joshwoodward.com/ (CC BY 4.0). Changed: cut to a loop. | CC BY 4.0 | https://www.joshwoodward.com/song/WaterInTheCreek |
+| `public/audio/music/west-in-africa.mp3` | Lunch Rush, Festival Eve, Football Night | "West in Africa" by John Bartmann (CC0 1.0). Changed: cut to a loop. | CC0 1.0 | https://freemusicarchive.org/music/John_Bartmann/Public_Domain_Soundtrack_Music_Album_One/west-in-africa/ |
+| `public/audio/music/solecism.mp3` | Monsoon Hour, Blackout | 'Solecism' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au. Changed: cut to a loop. | CC BY 4.0 | https://www.scottbuckley.com.au/library/solecism/ |
+| `public/audio/music/night-owl.mp3` | Neon Night, Night Shift | "Night Owl" by Broke For Free (brokeforfree.bandcamp.com), CC BY 4.0. Changed: cut to a loop. | CC BY 4.0 | https://brokeforfree.bandcamp.com/album/directionless-ep |
+| `public/audio/music/nightfall.mp3` | Typhoon Warning | 'Nightfall' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au. Changed: cut to a loop. | CC BY 4.0 | https://www.scottbuckley.com.au/library/nightfall/ |
+
 ## Models and pictures
 
 The models and pictures in the game are built by our own scripts in `tools/models/` and `tools/art/` from these openly licensed sources. No picture was made by an image generator.

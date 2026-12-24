@@ -1,3 +1,4 @@
+import { PIECES, type Theme } from '../sound/pieces';
 import { page } from './parts';
 
 const out = (href: string, label: string) => `<a href="${href}" target="_blank" rel="noopener">${label}</a>`;
@@ -24,6 +25,19 @@ const SOUND: Credit[] = [
   ['Crashes and coins', 'audible-edge, roisin.gleeson, qubodup, Feed_, SpeedyVelcro, apinasaundi, leonelmail, xkeril, D4XX, jalastram, CapsLok'],
 ];
 
+/** Where the music of every mood is heard. */
+const HEARD: Record<Theme, string> = {
+  golden: 'Start screen, Golden Hour',
+  morning: 'Morning Commute, Flower Market',
+  busy: 'Lunch Rush, Festival Eve, Football Night',
+  rain: 'Monsoon Hour, Blackout',
+  night: 'Neon Night, Night Shift',
+  storm: 'Typhoon Warning',
+};
+const MUSIC = (Object.keys(HEARD) as Theme[]).map((theme): Credit => [HEARD[theme], out(PIECES[theme].source, PIECES[theme].title), PIECES[theme].credit]);
+
+const BY = out('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0');
+
 const roll = (title: string, credits: Credit[], note = '') =>
   `<div class="roll"><h2>${title}</h2><dl>${credits.map(([role, names, more]) => `<div><dt>${role}</dt><dd><b>${names}</b>${more ? `<small>${more}</small>` : ''}</dd></div>`).join('')}</dl>${note}</div>`;
 
@@ -32,5 +46,5 @@ export const credits = () =>
   page(
     'Credits',
     'The people and the sources behind the game',
-    `<section>${roll('Picture', PICTURE)}${roll('Sound', SOUND, `<p class="quiet">The sounds are CC0, only the evening crowd by ${out('https://freesound.org/people/aUREa/sounds/398655/', 'aUREa')} is ${out('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')} (shortened and looped). The names above are authors on ${out('https://freesound.org', 'Freesound')}. ${out('https://github.com/KartikLabhshetwar/honk-saigon/blob/main/CREDITS.md', 'CREDITS.md')} lists every file with its source.</p>`)}</section>`,
+    `<section>${roll('Picture', PICTURE)}${roll('Music', MUSIC, `<p class="quiet">Every piece keeps its own license, ${BY} or ${out('https://creativecommons.org/publicdomain/zero/1.0/', 'CC0')}. The music is not part of the Apache-2.0 code of the game.</p>`)}${roll('Sound', SOUND, `<p class="quiet">The sounds are CC0, only the evening crowd by ${out('https://freesound.org/people/aUREa/sounds/398655/', 'aUREa')} is ${BY} (shortened and looped). The names above are authors on ${out('https://freesound.org', 'Freesound')}. ${out('https://github.com/KartikLabhshetwar/honk-saigon/blob/main/CREDITS.md', 'CREDITS.md')} lists every file with its source.</p>`)}</section>`,
   );

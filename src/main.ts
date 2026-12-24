@@ -213,7 +213,7 @@ function setScene() {
   twist.enter(stage);
   wet = level.rain && level.rain[0] < 20 && state === 'menu' ? 1 : 0;
   raining = false;
-  sfx.enter(level.track);
+  sfx.enter(level.track, state === 'menu');
   sfx.setRain(false);
   lit = Promise.all([heavens.set(level, wet), events.rehearse(bike, traffic)]);
 }
@@ -273,7 +273,7 @@ function setTouch(on: boolean) {
 }
 
 function openStart() {
-  hud.start({ pick, level, progress, goals, nightBest, daily: loadDaily(), muted: sfx.muted, account: net.account });
+  hud.start({ pick, level, progress, goals, nightBest, daily: loadDaily(), muted: sfx.muted, music: sfx.music, account: net.account });
 }
 
 function showMenu() {
@@ -376,12 +376,12 @@ function pause() {
   state = 'pause';
   setTouch(false);
   sfx.hold(true);
-  hud.pause(sfx.muted, free);
+  hud.pause(sfx.muted, sfx.music, free);
 }
 
 /** Leaves a page for the one that led to it: the start screen, or the shift that stands still. */
 function leave() {
-  if (state === 'pause') hud.pause(sfx.muted, free);
+  if (state === 'pause') hud.pause(sfx.muted, sfx.music, free);
   else openStart();
 }
 
@@ -497,6 +497,9 @@ function onAction(action: string, arg?: string) {
   else if (action === 'resume') resume();
   else if (action === 'mute') {
     sfx.setMuted(!sfx.muted);
+    leave();
+  } else if (action === 'music') {
+    sfx.setMusic(!sfx.music);
     leave();
   }
 }

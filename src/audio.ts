@@ -6,11 +6,14 @@ import { CAST, FOLK, RARE, type Sound } from './sound/bank';
 import { Engine } from './sound/engine';
 import { fresh } from './sound/fresh';
 import { Ear, Loop, Mixer, type Cue, type Point } from './sound/mix';
+import { THEMES } from './sound/pieces';
+import { Score } from './sound/score';
 import { Street, type Vehicle } from './sound/street';
 import takes from './sound/takes.json';
 import { Voices, type Place } from './sound/voices';
 
 const MUTE_KEY = 'honk-saigon-muted';
+const MUSIC_KEY = 'honk-saigon-music';
 /** The top speed without a boost, and how far beyond it the wind still grows. */
 const TOP_SPEED = 19;
 const GALLOP = 1.5;
@@ -73,18 +76,24 @@ const STARS: Tune = [[5, 0.6, 0.42], [7, 0.82, 0.44], [9, 1.04, 0.46]];
 
 /** How loud people are in each mood. */
 const MOODS: Record<Mood, number> = { happy: 0.9, scared: 1, angry: 1, neutral: 0.8 };
+/** How loud the music is beside the quiet street of the start screen, and under a ride. */
+const HOME = 0.48;
+const RIDE = 0.3;
 
-function readMuted(): boolean {
+/** What some browsers tell and take beyond the types: whether to save data, and how the sound of a page gets on with a silent phone. */
+const browser = globalThis.navigator as Navigator & { connection?: { saveData?: boolean }; audioSession?: { type: string } };
+
+function read(key: string) {
   try {
-    return localStorage.getItem(MUTE_KEY) === '1';
+    return localStorage.getItem(key);
   } catch {
-    return false;
+    return null;
   }
 }
 
-function writeMuted(m: boolean) {
+function write(key: string, on: boolean) {
   try {
-    localStorage.setItem(MUTE_KEY, m ? '1' : '0');
+    localStorage.setItem(key, on ? '1' : '0');
   } catch {
     return;
   }
@@ -104,15 +113,18 @@ export class Sfx {
   private engine?: Engine;
   private street?: Street;
   private voices?: Voices;
+  private score?: Score;
   private loops = new Map<Follower, Loop>();
   private beds = new Map<Sound, Loop[]>();
   private ear = new Ear();
   private track?: Track;
+  private home = false;
   private raining = false;
   private wading = false;
   /** The wind a level has asked for. */
   private gale = 0;
-  private isMuted = readMuted();
+  private isMuted = read(MUTE_KEY) === '1';
+  private hasMusic = read(MUSIC_KEY) !== '0' && !browser.connection?.saveData;
   private horn?: GainNode;
   private guest?: PersonaId;
   private speech?: GainNode;
@@ -126,13 +138,15 @@ export class Sfx {
 
   start() {
     if (this.mix) return this.mix.wake();
+    if (browser.audioSession) browser.audioSession.type = 'ambient';
     const mix = (this.mix = new Mixer(new AudioContext(), this.isMuted));
     this.engine = new Engine(mix);
     this.street = new Street(mix, this.coarse ? 4 : 7);
     this.voices = new Voices(mix, this.coarse ? 2 : 3);
+    this.score = new Score(mix, this.hasMusic);
     for (const name of ['windRide', 'windHowl', 'skid', 'spray', 'wade', 'rainLight', 'rainHeavy'] as const) this.loops.set(name, new Loop(mix, name, mix.world));
     this.loops.set('lionDrums', new Loop(mix, 'lionDrums', mix.world, true));
-    if (this.track) this.enter(this.track);
+    if (this.track) this.enter(this.track, this.home);
     this.setRain(this.raining);
     if (import.meta.env.DEV) (globalThis as { honkAudio?: Sfx }).honkAudio = this;
   }
@@ -143,8 +157,19 @@ export class Sfx {
 
   setMuted(m: boolean) {
     this.isMuted = m;
-    writeMuted(m);
+    write(MUTE_KEY, m);
     this.mix?.mute(m);
+  }
+
+  /** Whether music plays as long as there is sound at all. */
+  get music(): boolean {
+    return this.hasMusic;
+  }
+
+  setMusic(on: boolean) {
+    this.hasMusic = on;
+    write(MUSIC_KEY, on);
+    if (this.score) this.score.on = on;
   }
 
   /** Silences the game while it is paused. The drums start again afterwards, on the beat of the dance that stood still. */
@@ -153,16 +178,18 @@ export class Sfx {
     if (!on) this.loops.get('lionDrums')?.set(0, 0);
   }
 
-  /** Goes to the street of a shift and gets its sounds. */
-  enter(track: Track) {
+  /** Goes to the street of a shift and gets its sounds. On the start screen it is only what lies behind the text. */
+  enter(track: Track, home = false) {
     const moved = track !== this.track;
     this.track = track;
+    this.home = home;
     this.wind(0);
     const { mix } = this;
     if (!mix) return;
     mix.bank.stock(RARE, [...STREETS[track].beds.map(([name]) => name), ...(NEEDS[track] ?? [])]);
     if (moved) mix.bank.stock(FOLK, []);
     mix.hold(false);
+    this.score!.play(THEMES[home ? 'home' : track], home ? HOME : RIDE);
     this.lay();
     this.nextGuest = mix.now + 4;
   }
@@ -253,6 +280,7 @@ export class Sfx {
     const { mix, track } = this;
     if (!mix || !track) return;
     const { bustle, also } = STREETS[track];
+    this.score!.tick();
     this.street!.hear(camera, list, bustle);
     this.voices!.hear(camera, places);
     if (this.raining && track !== 'storm' && mix.now > this.nextThunder) {
@@ -268,9 +296,12 @@ export class Sfx {
   drums(camera: Camera, at: Point | null, beat = 0, pace = DRUM_PACE) {
     const drums = this.loops.get('lionDrums');
     if (!drums) return;
+    this.score!.room = 1;
     if (!at) return drums.set(0, 0.8);
     const { far, side } = this.aim(camera, at);
-    drums.set(1.6 * (14 / (14 + far)) ** 1.5, 0.3, pace / DRUM_PACE, beat / DRUM_PACE);
+    const near = (14 / (14 + far)) ** 1.5;
+    this.score!.room = clamp(1 - 3 * near);
+    drums.set(1.6 * near, 0.3, pace / DRUM_PACE, beat / DRUM_PACE);
     drums.place(side * 0.85, 900 + 13000 * Math.exp(-far / 22), 0.2);
   }
 
@@ -364,7 +395,7 @@ export class Sfx {
     const { mix } = this;
     if (!mix) return;
     const { world } = mix;
-    mix.duck(0.5, 0.9);
+    mix.duck(0.9, { bed: 0.5, music: 0.4 });
     this.engine!.box.cut(0.5);
     mix.play('crashBody', world, { vol: 1.1, rate: between(0.85, 1), echo: 0.2 });
     mix.play(pick(['crashMetal1', 'crashMetal2']), world, { vol: 0.88, rate: between(0.9, 1.1), echo: 0.3 });
@@ -387,16 +418,21 @@ export class Sfx {
     const [from, len] = fresh(takes[id][mood]);
     this.speech?.gain.setTargetAtTime(0, mix.now, 0.03);
     this.speech = mix.play(id, mix.voice, { vol: MOODS[mood], rate: between(0.98, 1.02), from, len, echo: 0.1 }) ?? undefined;
-    if (this.speech) mix.duck(0.65, len, 0.75);
+    if (this.speech) mix.duck(len, { world: 0.75, bed: 0.65, music: 0.5 });
   }
 
   private cue(name: Sound, cue: Cue) {
     this.mix?.play(name, this.mix.ui, cue);
   }
 
-  /** Plays notes on the zither. */
+  /** Plays notes on the zither, in the key of the music. */
   private tune(notes: Tune, wait = 0) {
-    for (const [step, at, vol] of notes) this.cue('notes', { vol, at: wait + at, from: step * SLOT, len: SLOT });
+    for (const [step, at, vol] of notes) this.cue('notes', { vol, rate: this.key, at: wait + at, from: step * SLOT, len: SLOT });
+  }
+
+  /** How much faster the zither has to play to be in tune with the music. */
+  private get key() {
+    return 2 ** ((this.score?.key ?? 0) / 12);
   }
 
   /** Fades to the beds of the street and its weather. Each is heard from both sides, with other seconds of it on the left than on the right. */
@@ -422,8 +458,8 @@ export class Sfx {
   }
 
   private finale(name: Sound, time: number) {
-    this.mix?.duck(0.6, time);
-    this.cue(name, { vol: 0.95 });
+    this.mix?.duck(time, { bed: 0.6, music: 0.35 });
+    this.cue(name, { vol: 0.95, rate: this.key });
   }
 
   private loop(name: Follower, vol: number, ease: number, rate = 1) {

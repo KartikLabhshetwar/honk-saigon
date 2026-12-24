@@ -36,6 +36,9 @@ export interface Cue {
   echo?: number;
 }
 
+/** What gives way to a voice or a result: the share of its loudness that is left. */
+export type Dip = Partial<Record<'world' | 'bed' | 'music', number>>;
+
 /** A sound parameter that is only touched when its goal moves enough to hear. */
 export class Dial {
   private param: AudioParam;
@@ -116,13 +119,14 @@ function bent() {
   });
 }
 
-function ramp(param: AudioParam, to: number, now: number, time: number) {
+/** Goes to a value in a straight line. */
+export function ramp(param: AudioParam, to: number, now: number, time: number) {
   param.cancelScheduledValues(now);
   param.setValueAtTime(param.value, now);
   param.linearRampToValueAtTime(to, now + time);
 }
 
-/** The mixing desk: the street and the voices go through a pause fader, the interface does not, and one gentle limiter takes them all. */
+/** The mixing desk: the street, the voices and the music go through a pause fader, the interface does not, and one gentle limiter takes them all. */
 export class Mixer {
   readonly ctx: AudioContext;
   readonly bank: Bank;
@@ -132,16 +136,19 @@ export class Mixer {
   readonly bed: GainNode;
   /** The left and the right half of the bed. */
   readonly sides: readonly AudioNode[];
+  readonly music: GainNode;
   readonly ui: GainNode;
+  muted: boolean;
   private echo: ConvolverNode;
   private game: GainNode;
   private out: GainNode;
-  private dips = { bed: 1, world: 1, until: 0 };
+  private dips = { world: 1, bed: 1, music: 1, until: 0 };
   /** Until when the pause screen covers every fade. */
   private covered = 0;
 
   constructor(ctx: AudioContext, muted: boolean) {
     this.ctx = ctx;
+    this.muted = muted;
     this.bank = new Bank(ctx);
     const bus = (to: AudioNode, gain = 1) => {
       const node = new GainNode(ctx, { gain });
@@ -159,6 +166,7 @@ export class Mixer {
     this.voice = bus(this.game);
     this.world = bus(this.game);
     this.bed = bus(this.game);
+    this.music = bus(this.game);
     this.sides = [-WIDTH, WIDTH].map((pan) => {
       const side = new StereoPannerNode(ctx, { pan });
       side.connect(this.bed);
@@ -179,9 +187,13 @@ export class Mixer {
     if (this.ctx.state !== 'running' && !document.hidden) void this.ctx.resume();
   }
 
+  get held() {
+    return this.covered === Infinity;
+  }
+
   /** Silences everything but the interface behind a pause screen. */
   hold(on: boolean) {
-    if (on === (this.covered === Infinity)) return;
+    if (on === this.held) return;
     this.covered = on ? Infinity : this.now + PAUSE / 2;
     ramp(this.game.gain, on ? 0 : 1, this.now, PAUSE);
   }
@@ -192,19 +204,20 @@ export class Mixer {
   }
 
   mute(on: boolean) {
+    this.muted = on;
     ramp(this.out.gain, on ? 0 : 1, this.now, MUTE);
   }
 
-  /** Pulls the background back for some seconds, and everything on the street too if it is asked to. */
-  duck(bed: number, time: number, world = 1) {
+  /** Pulls parts of the game back for some seconds. */
+  duck(time: number, to: Dip) {
     const { now, dips } = this;
     const running = now < dips.until;
-    dips.until = running ? Math.max(dips.until, now + time) : now + time;
-    dips.bed = running ? Math.min(dips.bed, bed) : bed;
-    dips.world = running ? Math.min(dips.world, world) : world;
-    for (const [{ gain }, to] of [[this.bed, dips.bed], [this.world, dips.world]] as const) {
+    dips.until = Math.max(running ? dips.until : 0, now + time);
+    for (const name of ['world', 'bed', 'music'] as const) {
+      const { gain } = this[name];
+      dips[name] = Math.min(running ? dips[name] : 1, to[name] ?? 1);
       gain.cancelScheduledValues(now);
-      gain.setTargetAtTime(to, now, 0.04);
+      gain.setTargetAtTime(dips[name], now, 0.04);
       gain.setTargetAtTime(1, dips.until, 0.25);
     }
   }

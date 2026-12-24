@@ -14,11 +14,12 @@ export interface StartState {
   nightBest: number;
   daily: DailyRecord;
   muted: boolean;
+  music: boolean;
   account: Account;
 }
 
 /** The chosen shift over the live street, with the route of every shift beside it. */
-export function start({ pick, level, progress, goals, nightBest, daily, muted, account }: StartState) {
+export function start({ pick, level, progress, goals, nightBest, daily, muted, music, account }: StartState) {
   const night = pick === NIGHT_INDEX;
   const day = dayNumber();
   const played = pick === 'daily' && daily.last === day;
@@ -43,6 +44,6 @@ export function start({ pick, level, progress, goals, nightBest, daily, muted, a
         ${more}
         <div class="go"><button class="primary" data-action="ride">${played ? 'Practice' : 'Ride'}</button>${typeof pick === 'number' && !night ? '<button class="text" data-action="free">Free ride, no clock</button>' : ''}</div>
       </section>
-      <nav class="links low" aria-label="Settings">${who}${link('mute', muted ? 'Sound is off' : 'Sound is on')}${link('credits', 'Credits')}</nav>
+      <nav class="links low" aria-label="Settings">${who}${link('mute', muted ? 'Sound is off' : 'Sound is on')}${link('music', music ? 'Music is on' : 'Music is off')}${link('credits', 'Credits')}</nav>
       <p class="note" role="status"></p>`;
 }
