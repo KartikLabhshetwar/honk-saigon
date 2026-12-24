@@ -103,12 +103,20 @@ npm run build
 | `tools/models/vehicles.py` | The motorbikes, the scooter and the cyclo |
 | `tools/models/street.py` | House fronts and side walls, shops, trees, cables, street furniture and what `market.py` puts out for the New Year and for football nights |
 | `tools/models/events.py` | The lions with their band, and the police checkpoint |
+| `tools/models/first.py` | `first.glb.gz`, the simple shapes of all models in one small file. Run it again after you change any model |
 | `tools/art/skies.py` | The skies and where their sun stands |
 | `tools/art/surfaces.py` | Road, pavement and wall surfaces |
+| `tools/art/small.py` | Half-size copies of all pictures in `public/art/small`. Run it again after you change any picture |
 
 The portraits in `public/portraits` are stills taken from the game. Take them again after you change a face.
 
 `tools/art/generate.py` and `tools/art/build.py` made the earlier painted art with Gemini. The game no longer uses that art. `build.py` also writes to `public/portraits`, so running it replaces the stills with the painted faces.
+
+### Start
+
+The start screen comes up over a still picture of the street while the 3D world loads behind it. The first ride needs about 4.5 MB: `first.glb.gz`, the half-size pictures and one sky. After that `src/later.ts` loads the detailed shapes and the full pictures and puts them in place one per frame. Phones keep the half-size pictures. `npm run check` fails when the simple files no longer match the full ones.
+
+The stills in `public/art/still` are photographs of the running game. Take them again after you change how the street looks: run `npx vite`, then `node tools/brand/stills.mjs http://127.0.0.1:5173/`.
 
 ### Motion
 
