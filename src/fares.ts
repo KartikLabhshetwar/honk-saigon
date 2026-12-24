@@ -12,7 +12,16 @@ const PLACES = ['Ben Thanh Market', 'the Opera House', 'Bui Vien Street', 'the F
 const BASE_FARE = 12000;
 const PER_METER = 150;
 const MAX_TIP = 25000;
-const STOP_SPEED = 3.5;
+/** How far the ring reaches, and how near somebody who stands still may be outside of it, say across the street. */
+const RING = 5.5;
+const NEARBY = 10;
+/** Speeds in m/s: at rest, slow enough for a perfect stop, and slow enough to be met on the roll. */
+const RESTS = 1.2;
+const SLOW = 3.5;
+const ROLLS = 6;
+/** Seconds at rest outside of the ring, and of slow riding about inside it, until that counts as a stop. */
+const MOMENT = 0.35;
+const LINGER = 1.2;
 /** How close to the middle of the ring a stop has to be to count as perfect, and what that pays. */
 const PERFECT = 2.2;
 export const PERFECT_PAY = 3000;
@@ -22,7 +31,7 @@ const SEATED = MOUNT_T * 0.25;
 const LEAVE_T = 9;
 const LOOK_BACK = [1.2, 2.9];
 const BESIDE = 0.62;
-const CHASE = 12;
+const CHASE = 16;
 const TO_KERB = 1.05;
 const KERB_WALK = 3.5;
 const BOARD_T = MOUNT_T + 1;
@@ -134,6 +143,9 @@ export class Fares {
   /** The customer who went with somebody else. */
   private taken: { by: Pillion; climb: Climb; pace: number } | null = null;
   private tread = 0;
+  /** How near this slow roll through the ring came to its middle, and how long the bike has been slow at the stop. */
+  private closest = Infinity;
+  private slowFor = 0;
   private v1 = new THREE.Vector3();
   private v2 = new THREE.Vector3();
   private v3 = new THREE.Vector3();
@@ -363,7 +375,19 @@ export class Fares {
     return this.phase === 'waiting' ? this.pickup.curb : (this.stop ?? this.dest).curb;
   }
 
+  /** Whether the bike has stopped for the next stop: inside the ring also when it only rolls through slowly, near it once it is at rest. */
+  private arrived(dt: number, speed: number, far: number) {
+    const inside = far < RING;
+    const rolls = inside && speed < ROLLS;
+    const leaves = rolls && far > this.closest;
+    this.closest = rolls ? Math.min(this.closest, far) : Infinity;
+    this.slowFor = far < NEARBY && speed < (inside ? SLOW : RESTS) ? this.slowFor + dt : 0;
+    return inside ? speed < RESTS || leaves || this.slowFor > LINGER : this.slowFor > MOMENT;
+  }
+
   private markTarget() {
+    this.closest = Infinity;
+    this.slowFor = 0;
     this.waypoint.show(this.target(), this.phase === 'riding' ? DROP_COLOR : this.requested ? CALL_COLOR : PICK_COLOR);
   }
 
@@ -524,14 +548,14 @@ export class Fares {
     this.figure.stand(dt, this.tread, this.wave, way === null ? this.agitation : 0, left, way === null ? left * 2.6 : 0);
   }
 
-  private startRide() {
+  private startRide(bike: Bike) {
     const p = this.persona;
     const m = this.memory;
     const stage = this.stage;
     this.phase = 'riding';
     this.board = BOARD_T;
     this.promoted = false;
-    this.dest = this.spotAhead(this.pickup.curb, inFlow(this.pickup), 110, 280);
+    this.dest = this.spotAhead(this.pickup.curb, this.rand === Math.random ? bike.yaw : inFlow(this.pickup), 110, 280);
     this.place = pick(PLACES, this.rand);
     this.fx = this.regulars.effects();
     this.modifier = rollModifier(this.rand());
@@ -579,8 +603,8 @@ export class Fares {
   }
 
   /** Pays for a stop right in the middle of the ring. */
-  private grade(d: number) {
-    this.perfect = d < PERFECT;
+  private grade(speed: number) {
+    this.perfect = this.closest < PERFECT && speed < SLOW;
     if (this.perfect) this.cash += PERFECT_PAY;
   }
 
@@ -668,27 +692,27 @@ export class Fares {
       this.queueGap = 0.5;
     }
     this.animate(dt, bike);
-    const slow = Math.abs(bike.speed) < STOP_SPEED;
+    const speed = Math.abs(bike.speed);
+    const d = bike.pos.distanceTo(this.target());
 
     if (this.phase === 'waiting') {
-      const d = bike.pos.distanceTo(this.pickup.curb);
       this.waitTime += dt;
       this.passCool = Math.max(0, this.passCool - dt);
       this.passHeat = Math.max(0, this.passHeat - dt * 0.02);
-      if (d < 16 && Math.abs(bike.speed) > 10 && this.passCool === 0) {
+      if (d < 16 && speed > 10 && this.passCool === 0) {
         this.passCool = 4;
         this.passHeat = Math.min(0.6, this.passHeat + 0.3);
         this.setMood('angry');
         if (this.speechTime <= 0) this.talk(this.persona.lines.wait, 2.2);
       }
       this.agitation = Math.min(1, this.waitTime / (40 * this.persona.patience) + this.passHeat);
-      if (d < 5.5 && slow) {
-        this.grade(d);
-        this.startRide();
+      if (this.arrived(dt, speed, d)) {
+        this.grade(speed);
+        this.startRide(bike);
         if (this.perfect) this.say(`Perfect stop! +${vnd(PERFECT_PAY)}`, 1.8);
         return 'pickup';
       }
-      if (d < 10 && !slow && this.hintCooldown === 0) {
+      if (d < 14 && speed > ROLLS && this.hintCooldown === 0) {
         this.hintCooldown = 3;
         this.say('Slow down to pick up!', 1.5);
         return 'slow';
@@ -711,9 +735,8 @@ export class Fares {
       this.next(bike, this.dest);
       return 'fail';
     }
-    const off = bike.pos.distanceTo(this.target());
-    if (off > 5.5 || !slow || this.board > 0) return null;
-    this.grade(off);
+    if (this.board > 0 || !this.arrived(dt, speed, d)) return null;
+    this.grade(speed);
     if (this.stop) {
       this.stop = null;
       this.markTarget();

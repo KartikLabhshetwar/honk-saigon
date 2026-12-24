@@ -31,11 +31,15 @@ export interface Bend {
 const NORTH = ['Nguyễn Trung Trực', 'Nam Kỳ Khởi Nghĩa', 'Pasteur', 'Nguyễn Huệ', 'Đồng Khởi', 'Hai Bà Trưng', 'Thi Sách', 'Chu Mạnh Trinh', 'Tôn Đức Thắng'];
 const EAST = ['Nguyễn Du', 'Lý Tự Trọng', 'Lê Thánh Tôn', 'Lê Lợi', 'Mạc Thị Bưởi', 'Huỳnh Thúc Kháng', 'Ngô Đức Kế', 'Hải Triều', 'Hàm Nghi'];
 const ARRIVING = 18;
+/** Facing further away from the way than this means turning round, and how many metres longer another way may be to spare somebody that. */
+const ROUND = 2.1;
+const TROUBLE = 30;
 
 const line = (i: number) => ORIGIN + i * CELL;
 const nearest = (v: number) => Math.min(GRID, Math.max(0, Math.round((v - ORIGIN) / CELL)));
 const before = (v: number) => Math.min(GRID - 1, Math.max(0, Math.floor((v - ORIGIN) / CELL)));
 export const walk = (a: Place, b: Place) => Math.abs(a.x - b.x) + Math.abs(a.z - b.z);
+const isCrossing = ({ x, z }: Place) => [x, z].every((v) => Math.abs(v - line(nearest(v))) < 0.01);
 
 /** The street under a place: the axis it runs along, the spot on its centre line and the crossings at both ends. Whoever stands on a crossing goes on from its middle, first of all the way they look. */
 function street(p: Place, yaw = 0) {
@@ -49,8 +53,8 @@ function street(p: Place, yaw = 0) {
   return { along, spot: put(p[along]), ends: [put(line(i)), put(line(i + 1))] };
 }
 
-/** Shortest way through the streets between two places, as the points where it bends. */
-export function route(from: Place, to: Place, yaw = 0): Place[] {
+/** Shortest way through the streets between two places, as the points where it bends. `round` is how many metres it costs to turn round first. */
+export function route(from: Place, to: Place, yaw = 0, round = 0): Place[] {
   const a = street(from, yaw);
   const b = street(to);
   const across: keyof Place = a.along === 'z' ? 'x' : 'z';
@@ -59,14 +63,19 @@ export function route(from: Place, to: Place, yaw = 0): Place[] {
   let least = Infinity;
   for (const p of a.ends) {
     for (const q of b.ends) {
-      const length = walk(a.spot, p) + walk(p, q) + walk(q, b.spot);
-      if (length >= least) continue;
-      least = length;
-      best = [a.spot, p, a.along === 'z' ? { x: p.x, z: q.z } : { x: q.x, z: p.z }, q, b.spot];
+      const all = [a.spot, p, a.along === 'z' ? { x: p.x, z: q.z } : { x: q.x, z: p.z }, q, b.spot];
+      const way = all.filter((at, i) => i === 0 || walk(at, all[i - 1]) > 0.01);
+      const cost = length(way) + (way[1] && Math.abs(bearing(way[0], yaw, way[1])) > ROUND ? round : 0);
+      if (cost >= least) continue;
+      least = cost;
+      best = way;
     }
   }
-  return best.filter((p, i) => i === 0 || walk(p, best[i - 1]) > 0.01);
+  return best;
 }
+
+/** The way for somebody on the move, who would rather ride on a little than turn round. */
+export const wayFor = (from: Place, to: Place, yaw: number) => route(from, to, yaw, TROUBLE);
 
 /** How many metres of riding a route takes. */
 export const length = (way: Place[]) => way.reduce((sum, p, i) => (i ? sum + walk(way[i - 1], p) : 0), 0);
@@ -115,16 +124,18 @@ export function bends(way: Place[]): Bend[] {
   return found;
 }
 
-/** The next thing to do on a route. A corner counts only once no other crossing lies before it. */
+/** The next thing to do on a route. A corner counts only once no other crossing lies before it, and the goal only once no corner does. */
 export function nextStep(from: Place, yaw: number, way: Place[], to: Place): Step {
   const turn = bearing(from, yaw, to);
   const left = Math.hypot(to.x - from.x, to.z - from.z);
-  if (left < ARRIVING || way.length < 2) return { move: 'here', far: left, street: '', turn };
-  const off = bearing(way[0], yaw, way[1]);
-  const street = named(way[0], way[1]);
-  if (Math.abs(off) > 2.1) return { move: 'around', far: 0, street, turn };
-  if (Math.abs(off) > 0.75) return { move: off > 0 ? 'left' : 'right', far: 0, street, turn };
+  const off = way.length < 2 ? 0 : bearing(way[0], yaw, way[1]);
+  const askew = Math.abs(off) > 0.75;
   const [bend] = bends(way);
+  const near = left < ARRIVING && !bend && !(askew && Math.abs(off) < ROUND && isCrossing(way[0]));
+  if (near || way.length < 2) return { move: 'here', far: left, street: '', turn };
+  const street = named(way[0], way[1]);
+  if (Math.abs(off) > ROUND) return { move: 'around', far: 0, street, turn };
+  if (askew) return { move: off > 0 ? 'left' : 'right', far: 0, street, turn };
   if (bend && bend.far < CELL - ROAD / 2 - 2) return { move: bend.side, far: Math.max(0, bend.far - ROAD / 2), street: bend.street, turn };
   return { move: 'straight', far: bend ? bend.far - ROAD / 2 : left, street, turn };
 }

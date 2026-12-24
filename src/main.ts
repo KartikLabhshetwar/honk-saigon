@@ -11,7 +11,7 @@ import { Sfx } from './audio';
 import { LEVELS, NIGHT_INDEX, NIGHT_SHIFT, type TwistName, isOpen, loadNightBest, loadProgress, nightRamp, saveNightBest, saveProgress, starsFor, timeBonus, unlock } from './levels';
 import { keep, recall } from './saved';
 import { loadAssets } from './assets';
-import { nextStep, remaining, route } from './nav';
+import { nextStep, remaining, wayFor } from './nav';
 import { Lanes } from './lanes';
 import { Cruise } from './cruise';
 import { Boost } from './boost';
@@ -547,7 +547,7 @@ watchPads(hud.touchPad, (pad, on) => {
 /** Shows the way to the next stop and how the ride is going. */
 function guide(dt: number) {
   const to = fares.target();
-  const way = route(bike.pos, to, bike.yaw);
+  const way = wayFor(bike.pos, to, bike.yaw);
   const riding = fares.phase === 'riding';
   const errand: Errand = riding ? 'drop' : fares.requested ? 'call' : 'pickup';
   const state = {

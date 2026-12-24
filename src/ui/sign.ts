@@ -10,10 +10,13 @@ const ARROWS: Record<Move, string> = {
 };
 const SAYS: Partial<Record<Move, string>> = { straight: 'Straight on', around: 'Turn around', here: 'Stop in the ring' };
 const NEAR = 16;
+/** Seconds that a move stays up at least, so that the sign keeps still while somebody swings round. */
+const HOLD = 0.5;
 
 /** A road sign that shows the next turn, how far off it is and the street it leads to. */
 export class Sign {
-  private move?: Move;
+  private step?: Step;
+  private shown = 0;
   private turn = 0;
   private arrow: SVGElement;
   private what: HTMLElement;
@@ -28,11 +31,15 @@ export class Sign {
     [this.what, this.street, this.goal] = ['b', 'span', 'small'].map((tag) => el.querySelector<HTMLElement>(tag)!);
   }
 
-  update({ move, far, street, turn }: Step, goal: string, dist: number, dt: number) {
-    if (move !== this.move) {
+  update(next: Step, goal: string, dist: number, dt: number) {
+    this.shown += dt;
+    const last = this.step?.move;
+    if (next.move === last || !last || !dt || this.shown > HOLD) this.step = next;
+    const { move, far, street, turn } = this.step!;
+    if (move !== last) {
+      this.shown = 0;
       this.arrow.innerHTML = ARROWS[move];
       this.arrow.animate([{ scale: 0.7, opacity: 0.2 }, { scale: 1, opacity: 1 }], { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
-      this.move = move;
       this.turn = turn;
     }
     const swing = turn - this.turn;
