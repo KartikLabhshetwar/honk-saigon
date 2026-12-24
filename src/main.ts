@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import './style.css';
 import { makeRng, nodePos } from './city';
 import { buildCity } from './street';
-import { Finish, Petals, Rain, Sky, blow, haze, mood, soften } from './look';
+import { Finish, Petals, Rain, Sky, blow, haze, mood, patient, pictures, skyPhoto, soften } from './look';
 import { Bike, Input } from './bike';
 import { Traffic } from './traffic';
 import { Fares, vnd } from './fares';
@@ -11,6 +11,9 @@ import { Sfx } from './audio';
 import { LEVELS, NIGHT_INDEX, NIGHT_SHIFT, type TwistName, isOpen, loadNightBest, loadProgress, nightRamp, saveNightBest, saveProgress, starsFor, timeBonus, unlock } from './levels';
 import { keep, recall } from './saved';
 import { loadAssets } from './assets';
+import { watch } from './bring';
+import { catchUp, settle, settleAll } from './later';
+import { coarse } from './quality';
 import { nextStep, remaining, wayFor } from './nav';
 import { Lanes } from './lanes';
 import { Cruise } from './cruise';
@@ -39,13 +42,13 @@ import { Shutter } from './ui/shutter';
 
 type State = 'menu' | 'countdown' | 'play' | 'pause' | 'result';
 
-const coarse = matchMedia('(pointer: coarse)').matches;
 if (coarse) document.body.classList.add('touch');
 window.addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
 
 const boot = document.querySelector<HTMLElement>('#boot')!;
-const loading = (p: number) => boot.style.setProperty('--p', String(p));
-THREE.DefaultLoadingManager.onProgress = (_url, loaded, total) => loading((loaded / Math.max(total, 40)) * 0.8);
+const still = boot.querySelector('img')!;
+const loading = (p: number) => document.body.style.setProperty('--p', String(p));
+watch((share) => loading(share * 0.8));
 
 const root = document.querySelector<HTMLElement>('#app')!;
 root.replaceChildren();
@@ -68,41 +71,12 @@ soften(sun.shadow, coarse);
 Object.assign(sun.shadow.camera, { left: -62, right: 62, top: 46, bottom: -46, near: 1, far: 320 });
 scene.add(sun, sun.target);
 
-const [assets] = await Promise.all([loadAssets(), renderer.init()]);
-loading(0.85);
-const city = await buildCity(scene, assets, coarse);
-const lanes = new Lanes(scene, city.paint);
-loading(0.92);
-const heavens = new Sky(scene, renderer);
-const petals = new Petals(scene, coarse ? 800 : 2000);
-const rain = new Rain(scene, coarse ? 900 : 3200);
-const effects = new Effects(scene);
-const view = new Finish(renderer, scene, camera, coarse);
 const input = new Input();
-const bike = new Bike(scene, assets);
-const traffic = new Traffic(scene, Math.max(...LEVELS.map((l) => l.traffic)), Math.max(...LEVELS.map((l) => l.cyclos)), assets, coarse);
-const fares = new Fares(scene, assets);
-const chain = new Chain();
-const boost = new Boost();
-const party = new Party(scene, coarse);
 const sfx = new Sfx(coarse);
 const hud = new Hud(root, onAction);
 const shutter = new Shutter(root);
 const net = new Net();
 const account = net.refresh();
-const cruise = new Cruise();
-const events = new StreetEvents(scene, assets, coarse);
-const studio = new Studio(scene, assets, city.crowd);
-studio.meet(fares.regulars.closest());
-const plain = new Twist();
-const twists: Record<TwistName, Twist> = {
-  rival: new Rival(scene),
-  envelopes: new Gifts(scene),
-  gusts: new Gusts(),
-  fans: new Fans(scene, Math.max(...LEVELS.map((l) => l.traffic))),
-  blackout: new Blackout(),
-};
-let twist = plain;
 /** How finely the game is drawn, from the best down: points of the picture to a point of the page, and how many of those are drawn anew in every frame. */
 const GRADES = coarse ? [[1.5, 1.5], [1.2, 1.2], [1, 1], [0.8, 0.8]] : [[1.5, 1], [1.5, 0.8], [1.2, 0.65], [1, 0.55]];
 let grade = 0;
@@ -121,6 +95,8 @@ const STRIKE = 4;
 const DIP_MS = 260;
 /** How many seconds the street celebrates behind the result of a shift that is won. */
 const WIN_PARTY = 9;
+/** What needs the street, and starts by itself once it is there when it is asked for too early. */
+const STREET = ['ride', 'free', 'contacts', 'garage'];
 /** The pages about somebody who has their picture taken. */
 const SITTINGS: Record<string, Sitting> = { 'sheet garage': 'bike', 'sheet contacts': 'people' };
 const LEGEND_KEY = 'honk-saigon-seen-controls';
@@ -163,33 +139,14 @@ let nightBest = loadNightBest();
 let rampTraffic = 0;
 let daily: { day: number; scored: boolean } | null = null;
 let dipping = false;
+let ready = false;
+let wish: [action: string, arg?: string] | null = null;
 let lit: Promise<unknown> = Promise.resolve();
 let chance = Math.random;
-const stage: Stage = {
-  bike,
-  fares,
-  traffic,
-  boost,
-  party,
-  sfx,
-  camera,
-  get run() {
-    return run;
-  },
-  get clock() {
-    return clock;
-  },
-  get goal() {
-    return level.goal;
-  },
-  get rand() {
-    return chance;
-  },
-};
-
 /** Turns the shift that was picked into the one to ride. */
 function choose(shift: Shift) {
   pick = shift;
+  wish = null;
   daily = shift === 'daily' ? { day: dayNumber(), scored: false } : null;
   endless = shift === NIGHT_INDEX;
   if (shift !== 'daily') levelIndex = shift;
@@ -214,7 +171,8 @@ function setScene() {
   raining = false;
   sfx.enter(level.track);
   sfx.setRain(false);
-  lit = Promise.all([heavens.set(level, wet), events.rehearse(bike, traffic)]);
+  if (settleAll()) unmeet();
+  lit = Promise.all([heavens.set(level, wet), events.rehearse(bike, traffic), made()]);
 }
 
 /** Puts the bike at the start of the shift. */
@@ -291,6 +249,7 @@ function browse(shift: Shift) {
   if (shift === pick && hud.on === 'start') return;
   choose(shift);
   openStart();
+  if (!ready) still.src = still.src.replace(/\d+(?=(_tall)?\.webp)/, String(shift === 'daily' ? dayNumber() % LEVELS.length : shift));
 }
 
 /** The next open shift along the route from the one that is picked. */
@@ -454,6 +413,8 @@ function onAction(action: string, arg?: string) {
   boardShown = '';
   sfx.start();
   sfx.uiClick(action === 'back' || action === 'menu');
+  wish = ready || !STREET.includes(action) ? null : [action, arg];
+  if (wish) return hud.note('The street is on its way. One moment.');
   if (action === 'level') browse(Number(arg));
   else if (action === 'daily') browse('daily');
   else if (action === 'share') void share();
@@ -758,26 +719,114 @@ function keepPace(dt: number) {
   if (late > 1.5 && grade < GRADES.length - 1) refine(grade + 1);
 }
 
-let rehearsed = true;
+let rehearsed = false;
+/** What has been drawn at least once, and how many things are drawn for the first time in one frame. */
+const met = new Set<THREE.Object3D>();
+let guests = 4;
+/** How many milliseconds such a frame may take. */
+const PATIENCE = 24;
 
-/** Draws everything once, hidden things too, so that nothing has to be made ready in the middle of a ride. */
+/** Has everything drawn once more, for the things that have changed. */
+function unmeet() {
+  met.clear();
+  rehearsed = false;
+}
+
+/** Resolves once everything has been drawn and nothing is left to compile. */
+async function made() {
+  while (!rehearsed || brewing()) await new Promise(requestAnimationFrame);
+}
+
+/** Draws everything once, hidden things too, so that nothing has to be made ready in the middle of a ride. Takes a few things at a time, so that the page answers meanwhile. */
 function drawAll() {
-  const before: [THREE.Object3D, boolean, boolean][] = [];
+  const before: [THREE.Object3D, boolean, boolean, number][] = [];
+  let left = guests;
   scene.traverse((o) => {
-    before.push([o, o.visible, o.frustumCulled]);
+    before.push([o, o.visible, o.frustumCulled, o.layers.mask]);
     o.visible = true;
     o.frustumCulled = false;
+    if (!(o as THREE.Mesh).isMesh) return;
+    if (met.has(o) || !left) o.layers.mask = 0;
+    else {
+      met.add(o);
+      left--;
+    }
   });
+  const from = performance.now();
   view.render(0);
-  for (const [o, visible, frustumCulled] of before) Object.assign(o, { visible, frustumCulled });
-  rehearsed = true;
+  guests = Math.ceil(Math.min(guests * 2, (guests * PATIENCE) / (performance.now() - from)));
+  for (const [o, visible, frustumCulled, mask] of before) {
+    Object.assign(o, { visible, frustumCulled });
+    o.layers.mask = mask;
+  }
+  rehearsed = left > 0;
 }
+
+hud.showHud(false);
+openStart();
+void greet();
+boot.classList.add('open');
+document.body.classList.add('loading');
+
+const cargo = Promise.all([loadAssets(), skyPhoto(level.sky.picture)]);
+await renderer.init();
+const brewing = patient(renderer);
+const [assets] = await cargo;
+loading(0.85);
+const city = await buildCity(scene, assets, coarse);
+const lanes = new Lanes(scene, city.paint);
+loading(0.92);
+const heavens = new Sky(scene, renderer);
+const petals = new Petals(scene, coarse ? 800 : 2000);
+const rain = new Rain(scene, coarse ? 900 : 3200);
+const effects = new Effects(scene);
+const view = new Finish(renderer, scene, camera, coarse);
+const bike = new Bike(scene, assets);
+const traffic = new Traffic(scene, Math.max(...LEVELS.map((l) => l.traffic)), Math.max(...LEVELS.map((l) => l.cyclos)), assets, coarse);
+const fares = new Fares(scene, assets);
+const chain = new Chain();
+const boost = new Boost();
+const party = new Party(scene, coarse);
+const cruise = new Cruise();
+const events = new StreetEvents(scene, assets, coarse);
+const studio = new Studio(scene, assets, city.crowd);
+studio.meet(fares.regulars.closest());
+const plain = new Twist();
+const twists: Record<TwistName, Twist> = {
+  rival: new Rival(scene),
+  envelopes: new Gifts(scene),
+  gusts: new Gusts(),
+  fans: new Fans(scene, Math.max(...LEVELS.map((l) => l.traffic))),
+  blackout: new Blackout(),
+};
+let twist = plain;
+const stage: Stage = {
+  bike,
+  fares,
+  traffic,
+  boost,
+  party,
+  sfx,
+  camera,
+  get run() {
+    return run;
+  },
+  get clock() {
+    return clock;
+  },
+  get goal() {
+    return level.goal;
+  },
+  get rand() {
+    return chance;
+  },
+};
 
 const timer = new THREE.Timer();
 renderer.setAnimationLoop((time) => {
   timer.update(time);
   const dt = Math.min(timer.getDelta(), 0.05);
-  keepPace(dt);
+  if (ready) keepPace(dt);
 
   if (state === 'play') play(dt);
   else if (state === 'countdown') {
@@ -849,28 +898,40 @@ renderer.setAnimationLoop((time) => {
   traffic.look(camera, coarse ? 26 : 45);
   twist.look(state === 'pause' ? 0 : dt, stage);
   party.update(state === 'pause' ? 0 : dt, camera, sfx);
+  if (!scene.environment) return;
   if (rehearsed) view.render(state === 'pause' ? 0 : dt, shutter.busy || dipping || !boot.classList.contains('done'));
   else drawAll();
+  if (ready) settle();
 });
 
-window.addEventListener('resize', () => {
+/** Fits the picture to the window. */
+function fit() {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   refine(grade);
   renderer.setSize(window.innerWidth, window.innerHeight);
-});
+}
 
-refine(0);
+/** Shows the street behind the start screen and does what was asked for before it was there. */
+function unveil() {
+  ready = true;
+  document.body.classList.remove('loading');
+  boot.classList.add('done');
+  setTimeout(() => boot.remove(), 1500);
+  if (wish) onAction(...wish);
+  catchUp();
+}
+
+window.addEventListener('resize', fit);
+fit();
 bike.setPaint(paintColor(garage));
-showMenu();
+fares.hideMarkers();
+strollOut();
 await lit;
-rehearsed = false;
+await pictures();
 await steady();
 loading(1);
-view.render(0);
-setTimeout(() => boot.classList.add('done'), 350);
-setTimeout(() => boot.remove(), 1500);
-void greet();
+unveil();
 
 if (import.meta.env.DEV) {
   Object.assign(window, {

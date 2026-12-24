@@ -1,15 +1,18 @@
 import * as THREE from 'three/webgpu';
 import {
   Break, Fn, If, Loop, abs, asin, atan, attribute, cameraFar, cameraPosition, cameraViewMatrix, cameraWorldMatrix, convertToTexture, cos, dFdx, dFdy, deltaTime, exp, exp2, float, floor, fog, frameId, frontFacing, hash, instanceIndex, int, interleavedGradientNoise, ivec2, log2, mix, mod, mrt, normalLocal, normalWorld, overrideNodes, perspectiveDepthToViewZ,
-  max, normalGeometry, normalMap, normalView, normalViewGeometry, normalWorldGeometry, output, pass, positionGeometry, positionLocal, positionPrevious, positionView, positionViewDirection, positionWorld, reflect, renderGroup, renderOutput, rotate, screenCoordinate, screenSize, screenUV, select, sin, smoothstep, step, texture, time, uint, uniform, uv, varying, vec2, vec3, vec4, velocity, viewZToPerspectiveDepth, vogelDiskSample,
+  max, normalGeometry, normalMap, normalView, normalViewGeometry, normalWorldGeometry, output, pass, positionGeometry, positionLocal, positionPrevious, positionView, positionViewDirection, positionWorld, reflect, renderGroup, renderOutput, rotate, screenCoordinate, screenSize, screenUV, select, sin, smoothstep, step, texture, textureSize, time, uint, uniform, uv, varying, vec2, vec3, vec4, velocity, viewZToPerspectiveDepth, vogelDiskSample,
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { taau } from 'three/addons/tsl/display/TAAUNode.js';
+import { bring } from './bring';
 import { CELL, LOT, ORIGIN } from './city';
+import { RANK, later } from './later';
 import type { Level } from './levels';
 import { dice, soft } from './noise';
+import { sharp } from './quality';
 
 /** Whether the player asked for a calm picture, without flashes. */
 export const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -51,11 +54,73 @@ export const finer: any = uniform(0);
 
 const photo = (map: THREE.Texture, at?: any): any => texture(map, at).bias(finer);
 
-const loader = new THREE.TextureLoader();
+/** Whether this is a browser from 2023 or later: older ones get colours or edges wrong when they read a picture away from the main thread. */
+const NEW = 'popover' in HTMLElement.prototype;
+let told: (webgpu: boolean) => void;
+const webgpu = new Promise<boolean>((r) => (told = r));
+
+/** Reads a picture, away from the main thread where that works. WebGL cannot turn such a picture over, so it has to come upside down. */
+async function read(path: string, flipY: boolean, waits = false) {
+  const file = await bring(`art/${path}.webp`, waits);
+  const turned = !(await webgpu);
+  if (NEW || !turned) return createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: turned && flipY ? 'flipY' : 'from-image' });
+  const picture = new Image();
+  picture.src = URL.createObjectURL(file);
+  await picture.decode();
+  URL.revokeObjectURL(picture.src);
+  return picture;
+}
+
+/** Puts a picture on a texture, and lets go of it once the graphics chip has its own copy. */
+function wear(t: THREE.Texture, picture: ImageBitmap | HTMLImageElement) {
+  if (t.version) t.dispose();
+  t.image = picture;
+  t.needsUpdate = true;
+  t.onUpdate = () => {
+    t.image = { width: picture.width, height: picture.height };
+    if ('close' in picture) picture.close();
+  };
+}
+
+/** From how many points a picture holds up a frame on WebGL. */
+const BIG = 2e6;
+
+/** Brings a picture from public/art for a texture: half as sharp to begin with, and in full once there is time. */
+async function dress(t: THREE.Texture, path: string, rank: number, worn?: () => void) {
+  wear(t, await read(`small/${path}`, t.flipY));
+  const quick = await webgpu;
+  if (sharp && (NEW || quick)) later(rank, async () => {
+    const full = await read(path, t.flipY, true);
+    const put = () => {
+      wear(t, full);
+      worn?.();
+    };
+    return [Object.assign(put, { unseen: !quick && full.width * full.height > BIG })];
+  });
+  return t;
+}
+
+/** The pictures that were given out before they had arrived. */
+const awaited: Promise<unknown>[] = [];
+export const pictures = () => Promise.all(awaited);
+
+/** Pictures that models wear are laid out from the top, all others from the bottom. */
+const WORN = /^(people|machines|events|street)/;
+
+/** Gives out a picture from public/art at once: what wears it can be built and compiled while it is on its way. */
+function picture(path: string, rank: number) {
+  const t = new THREE.Texture();
+  t.flipY = !WORN.test(path);
+  awaited.push(dress(t, path, rank));
+  return t;
+}
+
+const rankOf = (path: string) => (/^people\/driver/.test(path) ? RANK.driver : /^people\//.test(path) ? RANK.people : RANK.sheets);
+const nameOf = (path: string) => path.replace('.webp', '');
 
 /** Loads a colour texture from public/art. */
 export async function paint(path: string) {
-  const t = await loader.loadAsync(`${import.meta.env.BASE_URL}art/${path}`);
+  const t = picture(nameOf(path), rankOf(path));
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
@@ -63,8 +128,7 @@ export async function paint(path: string) {
 
 /** Loads a normal map from public/art. */
 export async function relief(path: string) {
-  const t = await loader.loadAsync(`${import.meta.env.BASE_URL}art/${path}`);
-  t.flipY = false;
+  const t = picture(nameOf(path), rankOf(path));
   t.anisotropy = 4;
   return t;
 }
@@ -76,7 +140,7 @@ export interface Surface {
 
 /** Loads a photographed surface: grey detail around one half, and its normal map. */
 export async function surface(name: string): Promise<Surface> {
-  const [grey, bump] = await Promise.all([`${name}.webp`, `${name}_n.webp`].map((n) => loader.loadAsync(`${import.meta.env.BASE_URL}art/surface/${n}`)));
+  const [grey, bump] = [name, `${name}_n`].map((n) => picture(`surface/${n}`, RANK.sheets));
   for (const t of [grey, bump]) {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 8;
@@ -431,7 +495,6 @@ const GLINT = 0.3;
 
 /** Skin, cloth and hair of one person: `look` holds roughness, metal, how much of the `dye` in the mesh's userData a point takes, and how freely it flaps with `wind`. */
 export function clothMaterial(map: THREE.Texture, bump: THREE.Texture, crowd = false) {
-  map.flipY = false;
   const m = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.5 });
   const look: any = attribute('look', 'vec4');
   const dye: any = crowd ? attribute('dye', 'vec3') : own('dye', WHITE);
@@ -524,8 +587,7 @@ const LAMPS = [0.75, 4.6];
 
 /** How many times a picture is halved before it is drawn here: far leaves need more cover, or they thin out to nothing. */
 function shrunk(map: THREE.Texture) {
-  const { width, height } = map.image as HTMLImageElement;
-  const at: any = uv().mul(vec2(width, height));
+  const at: any = uv().mul(vec2(textureSize(texture(map)) as any));
   const [across, down]: any[] = [dFdx(at), dFdy(at)];
   return log2(across.dot(across).max(down.dot(down)).max(1)).mul(0.5).add(finer).max(0);
 }
@@ -699,6 +761,24 @@ export function haze() {
   return fog(air(ray.normalize()), thick.mul(exp((positionWorld.y as any).max(0).mul(-0.01))).min(0.97));
 }
 
+const skies = new Map<string, Promise<THREE.Texture>>();
+
+/** Loads the photograph of a sky, once. */
+export function skyPhoto(name: string) {
+  if (!skies.has(name)) {
+    const t = new THREE.Texture();
+    t.flipY = false;
+    t.wrapS = THREE.RepeatWrapping;
+    skies.set(name, dress(t, `sky/${name}`, RANK.skies, focus));
+  }
+  return skies.get(name)!;
+}
+
+/** Fits how softly the sky is drawn to how sharp its photograph is. */
+function focus() {
+  skyView.halved.value = Math.log2(SKY_WIDE / (skyPicture.value.image as ImageBitmap).width);
+}
+
 /** A photographed sky around the city, and the light it casts on everything below. */
 export class Sky {
   private dome: THREE.Mesh;
@@ -711,7 +791,6 @@ export class Sky {
   private baked: THREE.CubeRenderTarget | null = null;
   private bakedWet = 0;
   private scene: THREE.Scene;
-  private pictures = new Map<string, Promise<THREE.Texture>>();
   private shown = '';
 
   constructor(scene: THREE.Scene, renderer: THREE.WebGPURenderer) {
@@ -731,21 +810,10 @@ export class Sky {
     scene.add(this.dome);
   }
 
-  private picture(name: string) {
-    if (!this.pictures.has(name)) {
-      this.pictures.set(name, loader.loadAsync(`${import.meta.env.BASE_URL}art/sky/${name}.webp`).then((t) => {
-        t.flipY = false;
-        t.wrapS = THREE.RepeatWrapping;
-        return t;
-      }));
-    }
-    return this.pictures.get(name)!;
-  }
-
   /** Loads and sets the sky for a level, then bakes the light it casts. */
   async set(level: Level, wet = 0) {
     this.shown = level.sky.picture;
-    const picture = await this.picture(level.sky.picture);
+    const picture = await skyPhoto(level.sky.picture);
     if (this.shown !== level.sky.picture) return;
     const [turn, height] = level.sunAt.map(THREE.MathUtils.degToRad);
     mood.sunDir.value.set(Math.sin(turn) * Math.cos(height), Math.sin(height), Math.cos(turn) * Math.cos(height));
@@ -755,7 +823,7 @@ export class Sky {
     mood.sunLight.value.multiplyScalar(level.sunIntensity);
     mood.density.value = level.haze;
     skyPicture.value = picture;
-    skyView.halved.value = Math.log2(SKY_WIDE / (picture.image as HTMLImageElement).width);
+    focus();
     skyView.turn.value = level.sky.sun[0] / 360 - level.sunAt[0] / 360;
     skyView.lift.value = level.sky.sun[1] / level.sunAt[1];
     skyView.light.value = level.sky.light;
@@ -1091,6 +1159,15 @@ function inside(renderer: THREE.WebGPURenderer) {
       hand.call(builder, node, name, type, ...(way || /^[iu]/.test(type) ? [way, where] : [THREE.InterpolationSamplingType.PERSPECTIVE, THREE.InterpolationSamplingMode.CENTROID]));
     return builder;
   };
+}
+
+/** Has every pipeline made in the background, several at a time: what is not ready yet is left out of the picture instead of holding it up. Returns how many are still being made. */
+export function patient(renderer: THREE.WebGPURenderer) {
+  const { backend, _pipelines }: any = renderer;
+  told(backend.isWebGPUBackend === true);
+  const make = backend.createRenderPipeline;
+  backend.createRenderPipeline = (what: unknown, jobs: Promise<unknown>[] | null) => make.call(backend, what, jobs ?? []);
+  return () => [..._pipelines.caches.values()].map((p) => backend.get(p)).filter((made) => !made.pipeline && !made.error).length;
 }
 
 /** How far the lens follows a street that gets darker or brighter, from 0 to 1, and how bright a street in the sun is, as a power of two. */

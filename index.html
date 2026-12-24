@@ -57,11 +57,20 @@
         .about th, .about td { padding: 0.5em 1.2em 0.5em 0; border-bottom: 1px solid rgb(255 247 232 / 0.16); text-align: left; }
         @media (min-width: 45rem) { .about td:nth-child(-n + 3) { white-space: nowrap; } }
       }
-      #boot { --p: 0; --edge: clamp(18px, 3.1vw, 64px); position: fixed; inset: 0; z-index: 100; background: #14100c; color: #fff7e8; font: 500 clamp(13px, 0.55vw + 0.62vh + 2px, 19px)/1.4 "Be Vietnam Pro", system-ui, sans-serif; transition: opacity 0.9s ease 0.15s; }
+      #boot { --edge: clamp(18px, 3.1vw, 64px); position: fixed; inset: 0; z-index: 100; overflow: hidden; background: #14100c; color: #fff7e8; font: 500 clamp(13px, 0.55vw + 0.62vh + 2px, 19px)/1.4 "Be Vietnam Pro", system-ui, sans-serif; transition: opacity 0.9s ease 0.15s; }
       #boot > * { position: absolute; margin: 0; left: calc(var(--edge) + env(safe-area-inset-left, 0px)); }
       #boot b { top: calc(var(--edge) * 0.8 + env(safe-area-inset-top, 0px)); font-size: 1.75em; font-weight: 800; line-height: 1.1; letter-spacing: -0.03em; }
-      #boot .note { bottom: calc(var(--edge) * 0.8 + 1.1em + env(safe-area-inset-bottom, 0px)); max-width: 30em; font-weight: 800; }
-      #boot i { bottom: calc(var(--edge) * 0.8 + env(safe-area-inset-bottom, 0px)); width: min(22em, 60vw); height: 3px; border-radius: 3px; background: linear-gradient(90deg, #ffc163 calc(var(--p) * 100%), rgb(255 247 232 / 0.24) 0); }
+      #boot img { left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+      #boot img:not([src]) { visibility: hidden; }
+      #boot::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(20 15 12 / 0.66), rgb(20 15 12 / 0.16) 46%, transparent 62%), linear-gradient(0deg, rgb(20 15 12 / 0.62) 3em, transparent 46%), linear-gradient(180deg, rgb(20 15 12 / 0.78), rgb(20 15 12 / 0.58) 5.5em, transparent 16em); }
+      #boot > :not(img) { z-index: 1; }
+      #boot .shift { bottom: calc(var(--edge) * 0.8 + 4em + env(safe-area-inset-bottom, 0px)); font-weight: 800; }
+      #boot strong { display: block; max-width: 7.2em; margin-left: -0.045em; font-size: clamp(3em, 6.9vw, 8.2em); font-weight: 800; line-height: 0.98; letter-spacing: -0.04em; }
+      #boot .note { opacity: 1; bottom: calc(var(--edge) * 0.8 + 1.1em + env(safe-area-inset-bottom, 0px)); max-width: 30em; font-weight: 800; }
+      #boot i { bottom: calc(var(--edge) * 0.8 + env(safe-area-inset-bottom, 0px)); width: min(22em, 60vw); height: 3px; border-radius: 3px; background: linear-gradient(90deg, #ffc163 calc(var(--p, 0) * 100%), rgb(255 247 232 / 0.24) 0); }
+      #boot.open { z-index: 0; }
+      #boot.open > :not(img), #boot.open::after { display: none; }
+      .loading .start [data-action="ride"] { background: linear-gradient(90deg, #fff7e8 calc(var(--p, 0) * 100%), rgb(255 247 232 / 0.6) 0); }
       #boot.done { opacity: 0; pointer-events: none; }
     </style>
     <link rel="preload" as="font" type="font/woff2" href="/fonts/bevietnam-800.woff2" crossorigin />
@@ -104,19 +113,23 @@
     ></script>
   </head>
   <body>
-    <div id="app"></div>
     <div id="boot">
+      <img alt="" fetchpriority="high" />
       <b>Honk Saigon</b>
+      <p class="shift"></p>
       <p class="note" role="status">Loading</p>
       <i></i>
     </div>
+    <div id="app"></div>
     <script>
       (function () {
         var boot = document.getElementById('boot');
         var note = boot.querySelector('.note');
         function stuck(error) {
           if (!/\/(assets|src)\//.test(error && error.stack)) return;
-          if (boot.isConnected && !boot.classList.contains('done')) note.textContent = 'The game could not start. Reload the page, or try the latest Chrome, Edge, Firefox or Safari.';
+          if (!boot.isConnected || boot.classList.contains('done')) return;
+          boot.classList.remove('open');
+          note.textContent = 'The game could not start. Reload the page, or try the latest Chrome, Edge, Firefox or Safari.';
         }
         addEventListener('unhandledrejection', function (e) { stuck(e.reason); });
         addEventListener('error', function (e) { stuck(e.error); });
@@ -211,6 +224,17 @@
       <p>Honk Saigon was made by <a href="https://x.com/code_kartik">Kartik Labhshetwar</a>. The source code is on <a href="https://github.com/KartikLabhshetwar/honk-saigon">GitHub</a> under the Apache-2.0 license. The sounds are recordings from Freesound and the Versilian Community Sample Library, all CC0.</p>
       <p>First published <time datetime="2026-12-22">22 December 2026</time>, last updated <time datetime="2026-12-24">24 December 2026</time>. A Markdown version of this page is at <a href="/index.md">/index.md</a> and a site summary for AI agents is at <a href="/llms.txt">/llms.txt</a>.</p>
     </main>
+    <script>
+      (function () {
+        var names = document.querySelectorAll('.about tbody td:first-child');
+        var open = 0;
+        try {
+          open = Math.min(JSON.parse(localStorage.getItem('honk-saigon-progress')).unlocked || 0, names.length - 1);
+        } catch (e) {}
+        document.querySelector('#boot .shift').innerHTML = 'Level ' + (open + 1) + '<strong>' + names[open].textContent + '</strong>';
+        document.querySelector('#boot img').src = '/art/still/' + open + (innerHeight > innerWidth ? '_tall' : '') + '.webp';
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

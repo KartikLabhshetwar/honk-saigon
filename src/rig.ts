@@ -146,7 +146,6 @@ export class Rig {
   private grips: { at: THREE.Vector3; rest: THREE.Quaternion }[];
   private feeling = [...CALM];
   private blink = Math.random() * 4;
-  private lap = 0;
   private offset: Record<'Spine' | 'Chest', THREE.Vector3>;
   private hipsQ = new THREE.Quaternion();
   private chestQ = new THREE.Quaternion();
@@ -183,6 +182,7 @@ export class Rig {
     }
     const inverses = BONES.map((name) => new THREE.Matrix4().makeTranslation(joints[name].clone().negate()));
     this.skin = new THREE.SkinnedMesh(person.skin, person.cloth);
+    this.skin.morphTargetInfluences ??= FACES.map(() => 0);
     this.skin.add(this.bones.Hips);
     this.skin.bind(new THREE.Skeleton(bones, inverses), new THREE.Matrix4());
     this.skin.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.7);
@@ -237,10 +237,10 @@ export class Rig {
     FACES.forEach((face, i) => (this.feeling[i] = mood === 'neutral' ? CALM[i] : face === mood ? much : 0));
   }
 
-  /** Eases the face toward its mood and blinks now and then. */
+  /** Eases the face toward its mood and blinks now and then, once the skin has faces to pull. */
   private feel() {
-    const pull = this.skin.morphTargetInfluences;
-    if (!pull) return;
+    if (!this.skin.geometry.morphAttributes.position) return;
+    const pull = this.skin.morphTargetInfluences!;
     this.blink -= 1 / 60;
     if (this.blink < 0) this.blink = 1.6 + Math.random() * 3.6;
     pull.forEach((now, i) => {
@@ -270,10 +270,11 @@ export class Rig {
 
   /** Where a hand lies on the thigh of a seated body whose feet and trunk are in place, fingers towards the knee. */
   onThigh(pose: Pose, i: number, { at, lay }: Reach) {
-    this.lap ||= this.girth();
+    const { userData } = this.skin.geometry;
+    userData.girth ??= this.girth();
     this.solve(this.legs[i], pose.hips, this.hipsQ, pose.feet[i].at, pose.feet[i].bend);
     lay.copy(this.mid).normalize();
-    at.set(0, 1, 0).addScaledVector(lay, -lay.y).setLength(this.lap + CURL).addScaledVector(this.mid, 0.42).add(this.a);
+    at.set(0, 1, 0).addScaledVector(lay, -lay.y).setLength(userData.girth + CURL).addScaledVector(this.mid, 0.42).add(this.a);
     lay.multiplyScalar(3);
   }
 
