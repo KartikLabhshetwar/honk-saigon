@@ -48,5 +48,5 @@ export function journey(pick: Shift, progress: Progress) {
     };
   });
   const lit = legs.filter((_, i) => i === pick).map((l) => l.line);
-  return `<nav class="journey" aria-label="Choose a shift"><div class="route"><svg viewBox="0 0 ${WIDE} ${TALL}" aria-hidden="true">${legs.map((l) => l.line).join('')}${lit.join('')}${legs.map((l) => l.tick).join('')}</svg>${legs.map((l) => l.stop).join('')}</div></nav>`;
+  return `<nav class="journey" aria-label="Choose a shift"><div class="route"><svg viewBox="0 0 ${WIDE} ${TALL}" preserveAspectRatio="none" aria-hidden="true">${legs.map((l) => l.line).join('')}${lit.join('')}${legs.map((l) => l.tick).join('')}</svg>${legs.map((l) => l.stop).join('')}</div></nav>`;
 }
