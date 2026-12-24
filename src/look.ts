@@ -477,6 +477,9 @@ function plated(map: THREE.Texture, seed: any) {
   return texture(map, at.add(vec2(0, mix(lines.x, lines.y, step(0.0625, at.y)).mul(plate)))).grad(dFdx(at).mul(exp2(finer)), dFdy(at).mul(exp2(finer)));
 }
 
+/** The lamps' light on a thing. Polished metal mirrors its surroundings instead of scattering light. */
+const lit = (rough: any, metal: any): any => (lamplight as any).mul(metal.mul(rough.clamp(0, 1).oneMinus().pow(2)).oneMinus());
+
 /** Lacquer, chrome, rubber and glass of vehicles: `tone` holds colour and how open a point is to the sky, `look` roughness, metal, how much of the `dye` it takes and how much it shines. */
 export function machineMaterial(map: THREE.Texture, use: 'one' | 'many' | 'parked') {
   const m = new THREE.MeshStandardNodeMaterial();
@@ -498,7 +501,7 @@ export function machineMaterial(map: THREE.Texture, use: 'one' | 'many' | 'parke
   m.aoNode = tone.w;
   const lamp = mix(own('brake', 0).mul(4).add(mood.night.mul(1.4)).add(0.16), mood.night.mul(7).add(0.05), step(0.8, look.w));
   const bulb = (normalView as any).dot(positionViewDirection).max(0).pow(3).mul(1.1).add(0.35);
-  m.emissiveNode = tone.rgb.mul(look.w).mul(use === 'parked' ? float(0) : lamp.mul(bulb)).add((m.colorNode as any).mul(lamplight));
+  m.emissiveNode = tone.rgb.mul(look.w).mul(use === 'parked' ? float(0) : lamp.mul(bulb)).add((m.colorNode as any).mul(lit(look.x, look.y)));
   return m;
 }
 
@@ -566,8 +569,8 @@ export function streetMaterial(map: THREE.Texture, bump: THREE.Texture, use: 'so
     m.emissiveNode = paint.mul(vec3(1, 1, 0.45)).mul(mood.sunLight).mul(through.mul(tone.w).mul(0.16)).add(paint.mul(lamplight).mul(tone.w.mul(4)));
     return m;
   }
-  const lit = tone.rgb.mul(image.rgb).mul(look.w.mul(look.w)).mul(lamp).add(paint.mul(lamplight).mul(tone.w));
-  m.emissiveNode = use === 'wire' ? lit : lit.add(glazing(shape.z.lessThan(0.1).and(look.w.greaterThan(0.4))));
+  const bright = tone.rgb.mul(image.rgb).mul(look.w.mul(look.w)).mul(lamp).add(paint.mul(lit(shape.z.mul(look.x), look.y)).mul(tone.w));
+  m.emissiveNode = use === 'wire' ? bright : bright.add(glazing(shape.z.lessThan(0.1).and(look.w.greaterThan(0.4))));
   return rooted(m);
 }
 
@@ -601,7 +604,7 @@ export function eventMaterial(map: THREE.Texture, bump: THREE.Texture) {
   m.roughnessNode = shape.z.mul(look.x).clamp(0.04, 1);
   m.metalnessNode = look.y.mul(image.g);
   m.aoNode = tone.w;
-  m.emissiveNode = paint.mul(lamplight.mul(tone.w).add(look.w.mul(mood.night.mul(6).add(0.12))));
+  m.emissiveNode = paint.mul(lit(shape.z.mul(look.x), look.y.mul(image.g)).mul(tone.w).add(look.w.mul(mood.night.mul(6).add(0.12))));
   return m;
 }
 
