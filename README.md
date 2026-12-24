@@ -42,7 +42,16 @@ The game plays in landscape or portrait on phones. Touch controls with icons and
 
 ## Music and sound
 
-The music is by Komiku, one upbeat looping track for the menu and each level, released as CC0 (public domain). Sound effects, street ambience and passenger voices are CC0 recordings from Freesound: a real horn, an idling and a revving scooter engine that blend with speed, a kalimba note for the countdown, near-miss chains and results, Saigon-style traffic and rain loops. Passenger reactions are short gibberish phrases, pitched per persona. Files are trimmed, looped and set to one loudness by `tools/audio/build.py`. Every file, author and license is listed in [CREDITS.md](CREDITS.md).
+The music is by Komiku, one upbeat looping track for the menu and each level. The sound effects, street recordings and voices come from Freesound and the Versilian Community Sample Library. Everything is CC0 (public domain).
+
+- Your engine is built from six loops of real single-cylinder engines at different revs. A small gearbox model turns speed and throttle into revs and load, so you hear three gears, coasting, the kick start and the idle.
+- The nearest scooters, seven on a computer and four on a phone, each have an engine that you hear on its side and at its distance, with a slight Doppler shift. Five horns and a cyclo bell answer now and then.
+- Each level has its own street recording. The lion dance drums and the police whistle come from where they happen, and rain, thunder, wind, spray and the flood come with the weather.
+- The countdown, pick-ups, tips, near-miss chains, stars and results are played on a Vietnamese zither (đàn tranh) in the key of the level's music.
+- Passenger reactions are short gibberish phrases, pitched per persona.
+- The music steps back for voices, crashes and results. A limiter keeps the mix from clipping. The pause screen silences everything but its buttons.
+
+`python3 tools/audio/build.py <raw_dir>` trims, loops and levels the files, all of them or only those whose names you add. It needs numpy, scipy and `ffmpeg` (set `FFMPEG` to use another one). Every file, author and license is listed in [CREDITS.md](CREDITS.md).
 
 ## UI
 
@@ -56,8 +65,8 @@ npm run dev
 npm run build
 ```
 
-`npm run build` type-checks with `tsc` and writes a static bundle to `dist/`. `npm run check` runs the game's own checks without a browser: a pile-up never traps the bike, the rules for money, challenges, regulars and the Daily Shift hold, street events behave, routes keep to the roads, dust and spray settle, and every packed model has the parts the game needs. It also checks the motion code: hands stay on the bars, planted feet do not slide, nobody does the splits, and customers climb on and off without jumping.
-`npm test` checks the leaderboard API and X sign-in against an in-memory database, the Worker's content negotiation and 404s, the no-JavaScript homepage text, the JSON-LD and the agent files (`llms.txt`, `robots.txt`, `sitemap.xml`).
+`npm run build` type-checks with `tsc` and writes a static bundle to `dist/`. `npm run check` runs the game's own checks without a browser: a pile-up never traps the bike, the rules for money, challenges, regulars and the Daily Shift hold, street events behave, routes keep to the roads, dust and spray settle, the engine goes through its gears without hunting, and every packed model has the parts the game needs. It also checks the motion code: hands stay on the bars, planted feet do not slide, nobody does the splits, and customers climb on and off without jumping.
+`npm test` checks the leaderboard API and X sign-in against an in-memory database, the Worker's content negotiation and 404s, the no-JavaScript homepage text, the JSON-LD, the agent files (`llms.txt`, `robots.txt`, `sitemap.xml`), and that every sound is shipped, credited and looped at its exact length.
 
 ### Art
 
