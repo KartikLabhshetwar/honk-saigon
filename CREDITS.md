@@ -101,9 +101,10 @@ The rolling money counter (`src/ui/counter.ts`) is a vanilla TypeScript port of 
 
 ## Models and pictures
 
-The models and pictures in the game are built by our own scripts in `tools/models/` and `tools/art/` from these public-domain sources. No attribution is required, but we credit them with thanks.
+The models and pictures in the game are built by our own scripts in `tools/models/` and `tools/art/` from these openly licensed sources. No picture was made by an image generator.
 
-- [MakeHuman](http://www.makehumancommunity.org) and its community asset packs (CC0 1.0): bodies, faces, skins, hair, clothes, glasses and shoes. `tools/models/fetch.py` lists the packs.
+- [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT, Copyright (c) 2020 Microsoft): the photographed heads, hair and expressions of everyone in the game. `tools/models/heads.py` mixes, ages and recolours them. The licence text ships with the game in `public/models/people/LICENSE-rocketbox.txt`, and `tools/models/fetch.py` lists the people used.
+- [MakeHuman](http://www.makehumancommunity.org) and its community asset packs (CC0 1.0): bodies, clothes, glasses and shoes. `tools/models/fetch.py` lists the packs.
 - [Poly Haven](https://polyhaven.com) (CC0 1.0): photo scans of plants, crates, chairs, air conditioners and other street things, photo surfaces, and the skies. `tools/models/fetch.py` and `tools/art/surfaces.py` list every one.
 
 The motion and the film look were inspired by [Low Sun](https://claude.ai/artifact/Ad1AgixsAzWAp4y6p6zkCA) by @brandongalang. No code, models or pictures were taken from it.

@@ -1,18 +1,16 @@
 """Everyone in the game: how they are built, what they wear and how their clothes are coloured."""
 from collections import Counter
-from functools import cache
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage
-from scipy.sparse import coo_matrix
-from scipy.sparse.csgraph import connected_components
 
 import things
 from art import centred, fitted
 from atlas import charts, spread
-from figure import EVEN, Figure, file
-from human import BONES, Shape, normals, spot
+from figure import Figure, file
+from heads import skin, triangles
+from human import BONES, Shape, normals
 
 LUMA = np.array([0.3, 0.59, 0.11])
 FONT = "/System/Library/Fonts/Supplemental/Arial Rounded Bold.ttf"
@@ -235,268 +233,7 @@ def lines(colour, pitch=0.012, width=0.3, upright=True):
 
 
 
-FAIR, LIGHT, TAN, WEATHERED, BROWN = (0.76, 0.60, 0.50), (0.70, 0.53, 0.43), (0.60, 0.445, 0.345), (0.50, 0.36, 0.275), (0.49, 0.35, 0.27)
-
-
-def sampled(card, step=0.0004):
-    """Places spread evenly over a small card."""
-    p = card.points[np.array([[f[0][0], f[k][0], f[k + 1][0]] for f in card.faces for k in range(1, len(f) - 1)])]
-    count = np.ceil(np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1) / step ** 2).astype(int)
-    pick = np.repeat(np.arange(len(p)), count)
-    a, b = np.random.default_rng(1).random((2, len(pick), 1))
-    a, b = np.where(a + b > 1, 1 - a, a), np.where(a + b > 1, 1 - b, b)
-    return p[pick, 0] * (1 - a - b) + p[pick, 1] * a + p[pick, 2] * b
-
-
-def brow_hairs(figure, count=520, steps=24):
-    """Every hair of both brows as a row of points seen from the front, with how strong each point is."""
-    lift, thick, arch, full = figure.brow
-    eye = spot(figure.marks, "joint-l-eye")
-    rng = np.random.default_rng(4)
-    rows = []
-    for side in (1, -1):
-        n = int(count * full)
-        u, v = rng.random(n) ** 0.92, rng.triangular(-1, 0, 1, n)
-        hill = np.where(u < 0.62, 1 - ((u - 0.62) / 0.62) ** 2, 1 - (1 + 0.0045 / arch) * ((u - 0.62) / 0.38) ** 2) * arch
-        half = thick / 2 * np.interp(u, [0, 0.14, 0.5, 0.8, 1], [0.7, 1, 0.95, 0.55, 0.22])
-        x, y = eye[0] - 0.0165 + u * 0.0385, eye[1] + lift + hill + v * half
-        lean = np.interp(u, [0, 0.12, 0.35, 0.65, 1], [1.25, 0.95, 0.45, 0.02, -0.5]) - v * 0.28 + rng.normal(0, 0.13, n)
-        long = np.interp(u, [0, 0.3, 1], [0.0058, 0.008, 0.0052]) * rng.uniform(0.75, 1.15, n)
-        strong = np.interp(u, [0, 0.09, 0.3, 0.85, 1], [0.3, 0.75, 1, 0.9, 0.5]) * rng.uniform(0.6, 1, n)
-        for k in np.linspace(0, 1, steps):
-            rows.append(np.column_stack([side * x, y, strong * (1 - 0.75 * k ** 2)]))
-            x, y, lean = x + np.cos(lean) * long / steps, y + np.sin(lean) * long / steps, lean - 0.045
-    return np.concatenate(rows)
-
-
-def inner(figure):
-    """Which points of the skin lie inside the mouth: something stands close in front of them."""
-    p = figure.body.points
-    lips = spot(figure.marks, "joint-mouth")
-    near = lambda q, wide, tall: (np.abs(q[..., 0]) < wide) & (np.abs(q[..., 1] - lips[1]) < tall) & (q[..., 2] > figure.head.centre[2] - 0.03)
-    tris = np.array([[f[0][0], f[k][0], f[k + 1][0]] for f in figure.body.faces for k in range(1, len(f) - 1)])
-    a, b, c = np.swapaxes(p[tris[near(p[tris], 0.05, 0.06).any(1)]], 0, 1)
-    nose = ((p[:, 1] > lips[1] + 0.012) & (p[:, 2] > figure.mouth[2] - 0.03)) | ((p[:, 1] > lips[1] + 0.001) & (p[:, 2] > figure.mouth[2] - 0.009))
-    ids = np.intersect1d(np.nonzero(near(p, 0.04, 0.045) & ~nose)[0], np.unique(tris))
-    way = np.array([0, -0.24, 0.97])
-    across = np.cross(way, c - a)
-    det = (across * (b - a)).sum(1)
-    det = np.where(np.abs(det) < 1e-12, 1e-12, det)
-    off = p[ids][:, None] - a
-    u = (off * across).sum(2) / det
-    turned = np.cross(off, b - a)
-    v = (turned @ way) / det
-    far = (turned * (c - a)).sum(2) / det
-    out = np.zeros(len(p), bool)
-    out[ids] = ((u >= 0) & (v >= 0) & (u + v <= 1) & (far > 0.0012)).any(1)
-    link = tris[out[tris].all(1)]
-    room = connected_components(coo_matrix((np.ones(len(link) * 2), (link[:, [0, 1]].ravel(), link[:, [1, 2]].ravel())), (len(p), len(p))), directed=False)[1]
-    return (out & np.isin(room, room[out & (p[:, 2] < figure.mouth[2] - 0.035)]))[:, None].astype(float)
-
-
-def lifted(points, figure, gap=0.003):
-    """Moves hair that touches the scalp a little away from it, so that no skin cuts through."""
-    skin, facing = figure.bare, normals(figure.body.points, figure.body.faces)[figure.used()]
-    far, i = things.cKDTree(skin).query(points)
-    up = ((points - skin[i]) * facing[i]).sum(1)
-    return points + facing[i] * (np.clip(gap - up, 0, gap * 2) * (far < 0.012))[:, None]
-
-
-def open_brow(locks, head):
-    """Takes stray hair off the forehead."""
-    x, y, z = locks.points.T
-    low = (np.abs(x) < 0.056) & (y < head.eyes + 0.066) & (z > head.centre[2] + 0.04)
-    locks.faces = [f for f in locks.faces if not low[[c[0] for c in f]].any()]
-
-
-def no_tail(locks, head):
-    """Cuts off a ponytail."""
-    behind = head.centre[2] - head.radii[2] - 0.012
-    locks.faces = [f for f in locks.faces if locks.points[[c[0] for c in f], 2].min() > behind]
-
-
-def mouth_lines(figure):
-    """Half the width of the mouth, and how high the top, the gap and the bottom of the lips are in the middle."""
-    p, lips = figure.body.points, figure.lips
-    near = (lips > 0) & (p[:, 2] > figure.mouth[2] - 0.03)
-    x, y, lips = np.abs(p[near, 0]), p[near, 1], lips[near]
-    middle = x < x.min() + 0.001
-    high, low = y[middle & (lips > 0.4)].max(), y[middle & (lips > 0.2)].min()
-    return x[lips > 0.5].max() + 0.002, high, y[middle & (lips < 0.4) & (y > low + 0.004) & (y < high - 0.004)].max(), low
-
-
-def lip_shape(x, y, wide, high, gap, low):
-    """How much of a lip there is: full in the middle and pointed at the corners. The base mesh ends its lips in square corners."""
-    t = np.clip(x / wide, 0, 1)
-    line = gap + 0.0008 * t ** 2
-    top = line + (high - gap) * 0.94 * (1 - t ** 2) ** 0.8 - 0.0007 * np.exp(-(x / 0.0028) ** 2)
-    bottom = line - (gap - low) * 0.88 * (1 - t ** 2.4) ** 0.8
-    return np.clip(np.minimum(top - y, y - bottom) / 0.0014 + 0.5, 0, 1) * (t < 1)
-
-
-def strands(at, facing, size):
-    """Streaks along the hair where it starts to grow: up the forehead and back along the temples."""
-    lane = np.random.default_rng(11).random(4001)
-    front = np.clip(np.abs(facing[..., 2]) * 1.6 - 0.4, 0, 1)
-    across = lambda v: np.interp(v / size % 4000, np.arange(4001), lane)
-    return across(at[..., 0]) * front + across(at[..., 1] + at[..., 2] * 0.3) * (1 - front)
-
-
-def flushed(figure, at, lips, ears, nod, pixel):
-    """How the colour of a living face departs from an even tone: a red nose, cheeks and ears, tired eyes, darker lips, a shaved jaw on men, and blotches."""
-    man = figure.shape.gender > 0.5
-    x, y = np.abs(at[..., 0]), at[..., 1] - figure.head.eyes
-    front = np.clip((at[..., 2] - figure.head.centre[2] - 0.01) / 0.03, 0, 1)
-    spotted = lambda px, py, wide, tall: np.exp(-((x - px) / wide) ** 2 - ((y - py) / tall) ** 2) * front
-    low = figure.mouth[1] - figure.head.eyes
-    out = np.ones(at.shape)
-    for amount, colour in (
-        (np.clip(spotted(0, low * 0.6, 0.013, 0.013) + 0.8 * spotted(0.036, low * 0.55, 0.018, 0.015) + 0.8 * ears * np.clip((x - 0.07) / 0.007, 0, 1), 0, 1), (0.03, -0.09, -0.09)),
-        (spotted(0.031, -0.0145, 0.013, 0.0055), (-0.07, -0.11, -0.08)),
-        (spotted(0.031, 0.0085, 0.017, 0.005), (-0.10, -0.14, -0.13)),
-        (lips, (-0.13, -0.21, -0.19) if man else (-0.09, -0.25, -0.22)),
-        (np.clip((low * 0.76 - y) / 0.01, 0, 1) * np.clip((y - low * 1.95) / 0.02, 0, 1) * np.clip((at[..., 2] - figure.head.centre[2] + 0.02) / 0.03, 0, 1) * (1 - lips) * np.clip((nod - 0.35) / 0.4, 0, 1) * man, (-0.15, -0.125, -0.09)),
-    ):
-        out = out * (1 + amount[..., None] * np.array(colour))
-    for seed, size, much in ((5, 0.009, 0.045), (6, 0.0022, 0.035)):
-        n = things.smooth_noise(np.random.default_rng(seed), *(max(16, k) for k in x.shape), (max(2, size / pixel),) * 2)[: x.shape[0], : x.shape[1]]
-        out = out * (1 + n[..., None] * much * np.array([0.7, 1.15, 1.15]))
-    return out
-
-
-def complexion(figure, hair=None, reach=0.013, skin=LIGHT, moustache=None):
-    """Brings face and limbs to one skin colour, draws brows and lashes on it, darkens the mouth and gives skin under hair the hair's colour."""
-    body = figure.body
-    skin = np.array(skin)
-    cheek = figure.cheeks()
-    under = np.zeros((len(body.points), 1))
-    mouth_hole = inner(figure)
-
-    @cache
-    def drawn():
-        """Where the mouth, the brows and the lashes are by the time of painting, since sandals raise the whole figure."""
-        return figure.mouth, brow_hairs(figure), sampled(figure.lashes), mouth_lines(figure)
-
-    if hair is not None:
-        locks = [p for p in figure.parts if p.name in hair[0]]
-        d, _ = things.cKDTree(np.concatenate([p.points for p in locks])).query(body.points)
-        for p in locks:
-            p.points = lifted(p.points, figure)
-        y, z = body.points[:, 1] - figure.head.eyes, body.points[:, 2] - figure.head.centre[2]
-        brow = np.clip((z - 0.04) / 0.02, 0, 1) * np.clip((0.066 - y) / 0.014, 0, 1)
-        under[:, 0] = np.clip(1.6 - d / reach, 0, 1) * (y > -0.045) * (1 - 0.88 * brow) * (1 - figure.ears)
-
-    def go(c, rgba, inside, normal):
-        mouth, hairs, lashes, lines = drawn()
-        rgb = rgba[..., :3]
-        head = c.part.weights[[k[0] for f in c.faces for k in f]][:, BONES.index("Head")].mean()
-        middle = cheek if head > 0.1 else np.median(rgb[inside], 0)
-        rgb = rgb * np.clip(skin / np.maximum(middle, 0.02), 0.45, 2.2)
-        calm = light(rgb)[..., None] * skin / light(skin)
-        rgb = rgb * 0.72 + calm * 0.28
-        fine = c.pixel
-        tone = light(rgb)
-        if head > 0.1:
-            at = c.spread_out(c.part.points)
-            x, y = np.abs(at[..., 0]), at[..., 1] - figure.head.eyes
-            corner = 1.3 - np.hypot(x - 0.027, at[..., 1] - mouth[1] + 0.008) / 0.009
-            edge = np.clip(np.maximum(np.maximum((x - 0.042) / 0.008, (y - 0.026) / 0.008), corner), 0, 1)
-            clean = ndimage.grey_closing(tone, size=max(3, int(0.004 / fine)))
-            rgb = rgb * (1 + (clean / np.maximum(tone, 0.02) - 1) * edge)[..., None]
-            front = np.clip((at[..., 2] - mouth[2] + 0.03) / 0.01, 0, 1)
-            lips = lip_shape(x, at[..., 1], *lines) * front
-            old = ndimage.gaussian_filter((c.spread_out(figure.lips[:, None])[..., 0] > 0.02) * 1.0, 0.0015 / fine) * 2
-            old = (np.clip(np.maximum(old, 1.7 - np.hypot(x - lines[0], at[..., 1] - lines[2]) / 0.0045), 0, 1) * front)[..., None]
-            blur = lambda v: ndimage.gaussian_filter(v, (0.005 / fine, 0.005 / fine, 0))
-            plain = blur(rgb * (1 - old)) / np.maximum(blur(1 - old), 0.001)
-            dimple = np.exp(-((at[..., 1] - lines[2] + 0.001) / 0.0025) ** 2) * np.clip(x / lines[0] * 5 - 3.9, 0, 1) * np.clip(6.1 - x / lines[0] * 5, 0, 1) * front
-            rgb = (rgb + (plain - rgb) * old * (1 - lips[..., None])) * (1 - dimple[..., None] * np.array([0.13, 0.19, 0.18]))
-            tone = light(rgb)
-            rgb = rgb * flushed(figure, at, lips, c.spread_out(figure.ears[:, None])[..., 0], c.spread_out(c.part.weights[:, BONES.index("Head")][:, None])[..., 0], fine)
-        if hair is not None and head > 0.1:
-            k = c.spread_out(under)
-            facing = c.spread_out(body.facing)
-            streak = strands(at, facing, 0.0009) * 0.6 + strands(at, facing, 0.0035) * 0.4 - 0.5
-            k = np.clip((k - 0.45 + streak[..., None] * 0.7) * 4 + 0.5, 0, 1) * np.clip(k * 6 - 0.5, 0, 1)
-            rgb = rgb * (1 - k * 0.93) + np.array(hair[1]) * k * 0.93
-        if moustache is not None and c.at[2] > figure.head.centre[2] - 0.03:
-            at = c.spread_out(c.part.points)
-            x, y = np.abs(at[..., 0]), at[..., 1] - mouth[1] + np.abs(at[..., 0]) * 0.24
-            grain = np.random.default_rng(3).random(x.shape) * 0.35 + 0.65
-            k = np.clip((0.031 - x) / 0.007, 0, 1) * np.clip((y + 0.001) / 0.002, 0, 1) * np.clip((0.0105 - y) / 0.003, 0, 1) * (at[..., 2] > mouth[2] - 0.03) * grain
-            rgb = rgb * (1 - k[..., None]) + np.array(moustache) * k[..., None]
-        if head > 0.1:
-            close = np.nonzero((np.abs(at[..., 1] - figure.head.eyes) < 0.05) & (at[..., 2] > figure.head.centre[2] + 0.02))
-            if len(close[0]):
-                places = at[close]
-                wide = max(0.00013, fine * 0.62)
-                far, i = things.cKDTree(places[:, :2]).query(hairs[:, :2], 6)
-                ink = np.zeros(len(places))
-                np.add.at(ink, i, np.exp(-(far / wide) ** 2) * hairs[:, 2:] * 0.16 * max(1, 0.00024 / wide) ** 2)
-                brow = np.zeros(tone.shape)
-                brow[close] = 1 - np.exp(-ink)
-                brow = np.clip(brow * 0.72 + ndimage.gaussian_filter(brow, 0.0008 / fine) * 0.34, 0, 0.88)
-                far, i = things.cKDTree(lashes).query(places)
-                lash = np.zeros(tone.shape)
-                lash[close] = np.clip(1.15 - far / 0.0021, 0, 1) * np.where(lashes[i][:, 1] < figure.head.eyes - 0.001, 0.35, 1)
-                for k in (brow, np.clip(ndimage.gaussian_filter(lash, 0.0004 / fine) * 0.8, 0, 0.9)):
-                    rgb = rgb * (1 - k[..., None]) + figure.ink * k[..., None]
-            k = c.spread_out(mouth_hole)
-            rgb = rgb * (1 - k) + np.array((0.06, 0.02, 0.018)) * k
-        rise = (tone - ndimage.gaussian_filter(tone, 0.0022 / fine)) * 0.0018 + things.smooth_noise(np.random.default_rng(8), *(max(16, n) for n in tone.shape), (3, 3))[:tone.shape[0], :tone.shape[1]] * 0.00008
-        dy, dx = np.gradient(rise / fine)
-        up = np.sqrt(1 + dx ** 2 + dy ** 2)
-        return np.dstack([np.clip(rgb, 0, 1), np.ones(rgb.shape[:2])]), np.dstack([-dx / up, dy / up, 1 / up]) * 0.5 + 0.5
-
-    return go
-
-
-def hair_colour(colour, contrast=1.15, solid=1.5, down=None):
-    """Recolours hair lock by lock, tilts it across its strands so that they catch the light in streaks, and fills it out so that it does not vanish far away; `down` runs from 0 to 1 along long hair, whose locks end at different heights and lose the shine painted across the crown."""
-
-    def go(c, rgba, inside, normal):
-        tone = np.clip(light(rgba[..., :3]) / EVEN, 0.15, 3)
-        if down is not None:
-            shine = len(tone) * 3 // 8
-            tone[:shine] = tone[shine:shine * 2][::-1]
-        dy, dx = np.gradient(ndimage.gaussian_filter(tone, 0.5))
-        xx, xy, yy = (ndimage.gaussian_filter(v, 3) for v in (dx * dx, dx * dy, dy * dy))
-        way = np.arctan2(2 * xy, xx - yy) / 2
-        across = np.clip((dx * np.cos(way) + dy * np.sin(way)) * 0.0125 / c.pixel, -1.1, 1.1)
-        x, y = -across * np.cos(way), across * np.sin(way)
-        up = np.sqrt(1 + x ** 2 + y ** 2)
-        full = np.clip(rgba[..., 3] * solid, 0, 1)
-        if down is not None:
-            side = c.spread_out(c.part.points)[..., 0]
-            lanes = np.random.default_rng(17).random((2, 400))
-            ends = sum(much * np.interp(side * wide % 400, np.arange(400), lane) for much, wide, lane in zip((0.16, 0.10), (70, 260), lanes))
-            full = np.where(c.spread_out(down[:, None])[..., 0] > 1 - ends, 0, full)
-        tuft, _ = ndimage.label(full > 0.4)
-        big = np.bincount(tuft.ravel()) * c.pixel ** 2 >= 0.0009
-        big[0] = False
-        stray = ndimage.binary_dilation((tuft > 0) & ~big[tuft], iterations=2) & ~big[tuft]
-        shade = np.clip(np.array(colour) * (tone ** contrast)[..., None], 0, 1)
-        return np.dstack([shade, np.where(stray, 0, full)]), np.dstack([x / up, y / up, 1 / up]) * 0.5 + 0.5
-
-    return go
-
-
-def trimmed(locks, figure, share, narrow=0.32):
-    """Cuts long hair to a share of its length below the shoulders, draws it in towards the tips, keeps it on the back and says how far down each point lies."""
-    old, back = locks.points, figure.top.points
-    top = figure.joints["UpperArmL"][1] + 0.02
-    down = np.clip((top - old[:, 1]) / (top - old[:, 1].min()), 0, 1)
-    wide = np.abs(old[down > 0][:, 0]).max()
-    x = old[:, 0] * (1 - narrow * down)
-    y = np.where(down > 0, top - (top - old[:, 1]) * share, old[:, 1]) + 0.07 * down * (old[:, 0] / wide) ** 2
-    steps = np.arange(figure.joints["Hips"][1] - 0.1, top + 0.05, 0.02)
-    spine = back[np.abs(back[:, 0]) < 0.09]
-    rear = np.array([spine[np.abs(spine[:, 1] - s) < 0.02][:, 2].min() for s in steps])
-    z = old[:, 2] + (np.interp(y, steps, rear) - np.interp(old[:, 1], steps, rear)) * np.minimum(1, down * 6)
-    locks.points = np.column_stack([x, y, z])
-    locks.weights = locks.weights[things.cKDTree(old).query(locks.points)[1]]
-    locks.flaps = True
-    return down
+FAIR, LIGHT, TAN, WEATHERED = (0.77, 0.61, 0.51), (0.72, 0.55, 0.45), (0.66, 0.49, 0.385), (0.57, 0.415, 0.32)
 
 
 def only(colour):
@@ -556,22 +293,49 @@ def budget(near, far):
     return go
 
 
-def under(inner, outer):
+def ends_of(garment):
+    """The points along a garment's open edges."""
+    edges = Counter(frozenset((a[0], b[0])) for f in garment.faces for a, b in zip(f, [*f[1:], f[0]]))
+    return np.unique([list(e) for e, n in edges.items() if n == 1])
+
+
+def under(inner, outer, faces):
     """Draws in what clothes cover, so that no bent arm or leg shows through them; where a sleeve ends the arm has its full width again. The neck stays, because the inside of the mouth lies right behind it."""
-    edges = Counter(frozenset((a[0], b[0])) for f in outer.faces for a, b in zip(f, [*f[1:], f[0]]))
-    ends = np.unique([list(e) for e, n in edges.items() if n == 1])
+    ends = ends_of(outer)
     near = things.cKDTree(outer.points).query(inner.points)[1]
     deep = things.cKDTree(outer.points[ends]).query(inner.points)[0]
-    out, gap = normals(inner.points, inner.faces), outer.points[near] - inner.points
+    out, gap = normals(inner.points, faces), outer.points[near] - inner.points
     over = (gap * out).sum(1)
     aside = np.linalg.norm(gap - out * over[:, None], axis=1)
     covered = (over > -0.006) & (over < 0.05) & (aside < 0.02) & ~np.isin(near, ends)
     neck = np.clip(inner.weights[:, BONES.index("Head")] * 5, 0, 1)
-    inner.points = inner.points - out * (np.clip(deep / 0.04, 0, 1) * (1 - neck) * covered * 0.007)[:, None]
+    inner.points -= out * (np.clip(deep / 0.04, 0, 1) * (1 - neck) * covered * 0.007)[:, None]
+
+
+def dotted(part):
+    """Points all over a garment or skin."""
+    return skin(part.points, triangles(part.faces), np.zeros((len(part.points), 1)), 0.004)
+
+
+def beneath(points, faces, outer):
+    """Which points of a skin lie well inside a garment, not counting the inner side of its collar."""
+    out = normals(points, faces)
+    _, at, facing, _ = dotted(outer).near(points)
+    gap = at - points
+    over = (gap * out).sum(1)
+    aside = np.linalg.norm(gap - out * over[:, None], axis=1)
+    inside = (aside < 0.012) & (over > -0.02) & (over < 0.03) & ((facing * out).sum(1) > 0)
+    return inside & (things.cKDTree(outer.points[ends_of(outer)]).query(points)[0] > np.where(over > 0, 0.018, 0.04))
 
 
 def finish(figure, side, near, far):
-    under(figure.body, next(p for p in figure.parts if "suit" in p.name))
+    figure.parts = [part for part in figure.parts if part.faces]
+    suit, real = next(p for p in figure.parts if "suit" in p.name), figure.real
+    under(figure.body, suit, figure.body.faces)
+    whole = real.face.faces + real.rest.faces
+    under(real.face, suit, whole)
+    lost = beneath(real.face.points, whole, suit) & (real.rim < 0.035) & (dotted(figure.body).near(real.face.points)[0] < 0.012)
+    real.rest.faces = [f for f in real.rest.faces if not all(lost[c[0]] for c in f)]
     figure.side, figure.relief = side, 1 if side == 1024 else 2
     figure.budget = budget(near, far)
     for part in figure.parts:
@@ -579,7 +343,6 @@ def finish(figure, side, near, far):
     return figure
 
 
-BLACK = (0.17, 0.148, 0.14)
 DETAILS = ("strap", "helmet_lining", "helmet_edge", "mask_loop", "thong", "leaf_hat_in", "leaf_hat_rim", "pack_zip", "pack_pull", "pack_piping", "pack_grip", "pack_patch")
 
 
@@ -588,40 +351,33 @@ WHITE = (0.86, 0.85, 0.82)
 DENIM = (0.145, 0.19, 0.265)
 
 
-def crowd_budget(suit, *hair, suit_near=2800, skin=5000):
-    """Triangles for people who are mostly seen in passing."""
-    near = {"skin": skin, suit: suit_near}
-    far = {"skin": 250, suit: 420}
-    for name in hair:
-        near[name], far[name] = 800, 90
-    for name in ("shoes01", "shoes03", "shoes04", "shoes05", "toigo_ballet_flats"):
-        near[name], far[name] = 420, 60
-    return near, far
+SHOES = ("shoes01", "shoes03", "shoes04", "shoes05", "toigo_ballet_flats")
 
 
-def hero_budget(suit, *hair):
-    near = {"skin": 8800, suit: 7200}
-    far = {"skin": 260, suit: 460}
-    for name in hair:
-        near[name], far[name] = 2200, 110
-    for name in ("shoes01", "shoes03", "shoes04", "shoes05"):
-        near[name], far[name] = 900, 60
-    near["toigo_round_glasses_leopard"], far["toigo_round_glasses_leopard"] = 900, 0
-    return near, far
+def shares(suit, near, far, skin, shoes):
+    """How many triangles skin and clothes keep from near and from far; a photographed head keeps all of its own."""
+    return {"skin": skin, suit: near, **dict.fromkeys(SHOES, shoes)}, {"skin": 90, "head": 210, "locks": 60, suit: far, **dict.fromkeys(SHOES, 60)}
 
 
-SLIM = {"head/head-oval": 0.35, "head/head-fat-decr": 0.3, "chin/chin-width-decr": 0.2, "nose/nose-scale-horiz-decr": 0.35}
+crowd = lambda suit, near=2800: shares(suit, near, 420, 1500, 420)
+hero = lambda suit: shares(suit, 7200, 460, 4200, 900)
+
+
+def under_hat(figure, *hair, line, grow=0.012):
+    """Presses everything on the head above a line flat, so that it fits under what is worn there; locks that would not show are left out."""
+    high = figure.head.centre[1] + line
+    for part in (figure.real.face, *hair):
+        things.tuck(part, figure.head, grow, high)
+    for part in hair:
+        part.faces = [f for f in part.faces if part.points[[c[0] for c in f], 1].min() < high + 0.02]
 
 
 def driver():
-    f = Figure(Shape(1, 0.53, 0.56, 0.44, 0.56, 0.65, asian=0.7, extra=SLIM), "young_man", curl=1.05, thumb=0.75, moody=True)
+    f = Figure(Shape(1, 0.53, 0.56, 0.44, 0.56, 0.65, asian=0.7), "young_man", curl=1.05, thumb=0.75, moody=True)
     suit = f.wear("clothes/male_casualsuit05", rough=0.82, flaps=True, density=1.15)
     shoes = f.wear("clothes/shoes05", rough=0.7)
-    hair = f.grow("short02")
-    f.face(lift=0.0145, full=1.5)
     f.settle()
-    f.body.paint = complexion(f, (["short02"], BLACK), skin=TAN)
-    hair.paint = hair_colour(BLACK)
+    locks = f.meet("Male_Adult_10", LIGHT)
     high = f.joints["UpperArmL"][1]
     jacket = (0.125, 0.335, 0.265)
     suit.paint = cloth(
@@ -631,10 +387,10 @@ def driver():
         folds=0.7, pressed=blue,
     )
     shoes.paint = cloth((always, [tint((0.62, 0.61, 0.59), 0.9, 0.4)]))
-    things.tuck(hair, f.head, 0.012, lambda p: f.head.centre[1] - 0.02)
+    under_hat(f, locks, line=-0.02)
     f.add(*things.helmet(f.head, helmet_paint((0.93, 0.66, 0.10), (0.96, 0.94, 0.88), (0.12, 0.12, 0.13), soft=0.02)))
     f.add(things.strap(f.bare, f.head, things.plain((0.06, 0.06, 0.06))))
-    return finish(f, 2048, {"skin": 8800, "male_casualsuit05": 7200, "shoes05": 1100, "short02": 700}, {"skin": 260, "male_casualsuit05": 480, "shoes05": 80, "short02": 40})
+    return finish(f, 2048, *hero("male_casualsuit05"))
 
 
 def shoulder(figure, suit, colour, trim, **more):
@@ -652,29 +408,41 @@ def no_glass(frames):
     frames.faces = [f for f in frames.faces if id(f) not in glass]
 
 
-def worn(frames, ahead=0.003):
-    """Brings glasses forward so that the bridge rests on the nose and no brow or cheek cuts through the rims."""
-    frames.points = frames.points + [0, -0.002, ahead]
+def worn(figure, frames, ahead=0.0):
+    """Sets glasses on the nose, clear of the brows and cheeks, with their arms at the temples and hooked behind the ears."""
+    face, eyes = figure.real.points[figure.real.shown], figure.real.sight
+    front = frames.points[:, 2] > frames.points[:, 2].max() - 0.03
+    far, near = things.cKDTree(face[:, :2]).query(frames.points[front][:, :2], 4)
+    clear = (face[near, 2].max(1) + 0.0015 - frames.points[front][:, 2]).max()
+    back = np.clip((frames.points[:, 2].max() - 0.012 - frames.points[:, 2]) / 0.07, 0, 1)
+    side = face[(np.abs(face[:, 1] - eyes[1] - 0.004) < 0.012) & (face[:, 2] < eyes[2] - 0.045) & (face[:, 2] > eyes[2] - 0.075)]
+    wide = (np.percentile(np.abs(side[:, 0]), 80) + 0.003) / np.abs(frames.points[~front][:, 0]).max()
+    hook = np.clip((eyes[2] - 0.076 - frames.points[:, 2]) / 0.02, 0, 1)
+    frames.points = frames.points * np.column_stack([(1 + (wide - 1) * back) * (1 - 0.13 * hook), np.ones(len(back)), np.ones(len(back))]) + [0, 0, np.clip(clear, -0.004, 0.012) + ahead]
+
+
+def leaf_hat(figure, locks, seed, ribbon, width=0.008):
+    """The conical hat with its ribbon under the chin."""
+    things.tuck(figure.real.face, figure.head, 0.016, figure.head.centre[1] + 0.02)
+    figure.add(*things.cone_hat(figure.head, figure.bare, np.random.default_rng(seed), locks))
+    figure.add(things.strap(figure.bare, figure.head, things.plain(ribbon), width=width))
 
 
 def student():
-    f = Figure(Shape(1, 0.5, 0.42, 0.36, 0.6, 0.55, extra={"head/head-oval": 0.2, "head/head-fat-decr": 0.3, "chin/chin-width-decr": 0.4, "nose/nose-scale-horiz-decr": 0.15}), "young_man", moody=True)
+    f = Figure(Shape(1, 0.5, 0.42, 0.36, 0.6, 0.55), "young_man", moody=True)
     suit = f.wear("clothes/male_casualsuit06", rough=0.88, flaps=True)
     shoes = f.wear("clothes/shoes05", rough=0.7)
-    hair = f.grow("short01")
     frames = f.wear("more/clothes/spamrakuen_tbm_glasses_frames_01", image=file("more/clothes/spamrakuen_tbm_glasses_frames_01/TBM_Glasses_Frames_01.png"), rough=0.3, density=0.5)
-    f.face(full=1.3)
     f.settle()
-    worn(frames)
+    f.meet("Business_Male_02", FAIR)
+    worn(f, frames)
     tuck_in(suit, f.waist)
-    f.body.paint = complexion(f, (["short01"], BLACK), skin=FAIR)
-    hair.paint = hair_colour(BLACK)
     frames.paint = only((0.05, 0.045, 0.045))
     chest = (0, f.joints["UpperArmL"][1] - 0.13)
     suit.paint = cloth((bottoms(suit, f.waist), [tint((0.11, 0.13, 0.21), 1.0, 0.1)]), (always, [tint((0.80, 0.80, 0.77), 0), badge(bridge_print(), chest, 0.2, front=True), soil(0.03)]), folds=0.4)
     shoes.paint = cloth((always, [tint((0.76, 0.75, 0.71), 0.9, 0.35)]))
     shoulder(f, suit, (0.20, 0.235, 0.30), (0.17, 0.175, 0.19))
-    return finish(f, 1024, *hero_budget("male_casualsuit06", "short01"))
+    return finish(f, 1024, *hero("male_casualsuit06"))
 
 
 def bridge_print():
@@ -694,105 +462,86 @@ def bridge_print():
 
 
 def business():
-    f = Figure(Shape(1, 0.68, 0.46, 0.62, 0.55, 0.45, extra={"head/head-square": 0.2, "nose/nose-scale-horiz-decr": 0.2}), "man", curl=0.8, thumb=0.6, moody=True)
+    f = Figure(Shape(1, 0.68, 0.46, 0.62, 0.55, 0.45), "man", curl=0.8, thumb=0.6, moody=True)
     suit = f.wear("clothes/male_elegantsuit01", rough=0.78, flaps=True)
     f.wear("clothes/shoes03", rough=0.32)
-    hair = f.grow("short04")
     frames = f.wear("more/clothes/spamrakuen_tbm_glasses_frames_01", image=file("more/clothes/spamrakuen_tbm_glasses_frames_01/TBM_Glasses_Frames_01.png"), rough=0.25, metal=0.6, density=0.5)
-    f.face(full=1.35)
     f.settle()
-    worn(frames)
-    f.body.paint = complexion(f, (["short04"], (0.19, 0.172, 0.168)))
-    open_brow(hair, f.head)
-    hair.paint = hair_colour((0.19, 0.172, 0.168))
+    f.meet("Business_Male_02", LIGHT, mix=("Male_Adult_14", 0.75), hair=(0.17, 0.16, 0.155))
+    worn(f, frames)
     frames.paint = only((0.32, 0.28, 0.2))
     suit.paint = cloth((darker(0.3), [tint((0.115, 0.13, 0.17), 0.9), lines((1.18, 1.18, 1.16), 0.016, 0.1), soil(0.04)]), (always, [tint((0.82, 0.84, 0.87), 0.6, 0.5)]), folds=0.3)
     f.prop = things.briefcase()
-    return finish(f, 1024, *hero_budget("male_elegantsuit01", "short04"))
+    return finish(f, 1024, *hero("male_elegantsuit01"))
 
 
 def aunty():
-    f = Figure(Shape(0, 0.68, 0.45, 0.66, 0.5, 0.4, extra={"head/head-round": 0.5, "head/head-fat-incr": 0.35}), "woman", curl=0.8, thumb=0.6, moody=True)
+    f = Figure(Shape(0, 0.68, 0.45, 0.66, 0.5, 0.4), "woman", curl=0.8, thumb=0.6, moody=True)
     suit = f.wear("clothes/female_casualsuit01", rough=0.86, flaps=True)
-    hair = f.grow("ponytail01")
-    f.face(full=1.15)
     f.settle()
-    f.body.paint = complexion(f, (["ponytail01"], BLACK), skin=TAN)
-    hair.paint = hair_colour(BLACK)
+    locks = f.meet("Business_Female_03", TAN)
     tile = flowers((0.62, 0.16, 0.14), [(0.93, 0.80, 0.62), (0.95, 0.62, 0.34), (0.90, 0.88, 0.82)], (0.20, 0.34, 0.20))
     suit.paint = cloth((always, [plainly(0.3), printed(tile), soil(0.04)]), folds=0.45)
-    things.tuck(hair, f.head, 0.014, lambda p: f.head.centre[1] + 0.02)
-    f.add(*things.cone_hat(f.head, f.bare, np.random.default_rng(5), hair))
-    f.add(things.strap(f.bare, f.head, things.plain((0.62, 0.22, 0.28)), width=0.009))
+    leaf_hat(f, locks, 5, (0.62, 0.22, 0.28), 0.009)
     soles, thick = things.sandals(f.bare, (0.24, 0.12, 0.09), (0.16, 0.08, 0.07))
     f.add(*soles)
     f.raise_by(thick)
     f.prop = things.basket()
-    return finish(f, 1024, *hero_budget("female_casualsuit01", "ponytail01"))
+    return finish(f, 1024, *hero("female_casualsuit01"))
 
 
 def grandma():
-    f = Figure(Shape(0, 0.9, 0.38, 0.5, 0.45, 0.35, extra={"head/head-oval": 0.3}), "old_woman", curl=0.8, thumb=0.6, moody=True)
+    f = Figure(Shape(0, 0.9, 0.38, 0.5, 0.45, 0.35), "old_woman", curl=0.8, thumb=0.6, moody=True)
     suit = f.wear("clothes/male_casualsuit03", rough=0.82, flaps=True)
-    hair = f.grow("ponytail01")
     frames = f.wear("more/clothes/toigo_round_glasses_leopard", "toigo_round_glasses_leopard", image=file("more/clothes/toigo_round_glasses_leopard/Glasses-leopard.png"), rough=0.25, metal=0.7, density=0.4)
-    f.face(hair=(0.40, 0.375, 0.36), full=0.7)
     f.settle()
-    f.body.paint = complexion(f, (["ponytail01"], (0.60, 0.59, 0.58)))
-    hair.paint = hair_colour((0.56, 0.55, 0.54), 0.75)
-    no_tail(hair, f.head)
+    locks = f.meet("Female_Adult_11", FAIR, old=0.9, hair=(0.62, 0.61, 0.60))
+    locks.faces = []
     no_glass(frames)
-    worn(frames, 0.0045)
+    worn(f, frames, 0.0015)
     frames.paint = only((0.42, 0.33, 0.2))
     tile = flowers((0.47, 0.35, 0.58), [(0.72, 0.62, 0.80), (0.80, 0.74, 0.84)], (0.33, 0.26, 0.44), seed=9, count=60)
     suit.paint = cloth((bottoms(suit, f.waist), [tint((0.10, 0.10, 0.12), 0.7), soil(0.04)]), (always, [even(), printed(tile, 0.12), soil(0.03)]))
-    f.add(things.bun(f.head, things.leather((0.60, 0.59, 0.58), 4)))
+    f.add(things.bun(f.real.egg(), things.leather((0.62, 0.61, 0.60), 4)))
     soles, thick = things.sandals(f.bare, (0.15, 0.13, 0.14), (0.35, 0.12, 0.2))
     f.add(*soles)
     f.raise_by(thick)
     f.prop = things.oranges()
-    return finish(f, 1024, *hero_budget("male_casualsuit03", "ponytail01"))
+    return finish(f, 1024, *hero("male_casualsuit03"))
 
 
 def tourist():
-    f = Figure(Shape(0, 0.52, 0.5, 0.5, 0.58, 0.6, asian=0.25, african=0.1, extra={"nose/nose-scale-depth-incr": 0.3}), "young_woman", moody=True)
+    f = Figure(Shape(0, 0.52, 0.5, 0.5, 0.58, 0.6, asian=0.25, african=0.1), "young_woman", moody=True)
     suit = f.wear("clothes/female_casualsuit02", rough=0.88, flaps=True)
     shoes = f.wear("clothes/shoes05", rough=0.75)
-    hair = f.grow("braid01")
-    f.face(lift=0.0165, full=1.15)
     f.settle()
+    locks = f.meet("Business_Female_01", (0.60, 0.43, 0.32))
     tuck_in(suit, f.waist)
-    f.body.paint = complexion(f, (["braid01"], BLACK), skin=(0.57, 0.405, 0.305))
-    hair.paint = hair_colour((0.19, 0.155, 0.14))
     suit.paint = cloth((bottoms(suit, f.waist), [tint((0.30, 0.38, 0.50), 1.0, 0.2)]), (always, [plainly(0.22), tint((0.86, 0.60, 0.12), 0.4), soil(0.03)]), folds=1.1)
     shoes.paint = cloth((always, [tint((0.70, 0.68, 0.65), 0.9, 0.2)]))
-    things.tuck(hair, f.head, 0.013, lambda p: f.head.centre[1] - 0.01)
-    fringe = (hair.points[:, 2] > f.head.centre[2] + 0.05) & (np.abs(hair.points[:, 0]) < 0.062)
-    hair.faces = [face for face in hair.faces if not fringe[[c[0] for c in face]].any()]
+    under_hat(f, locks, line=-0.01)
     f.add(*things.helmet(f.head, helmet_paint((0.70, 0.10, 0.10), (0.94, 0.92, 0.88), (0.10, 0.09, 0.09), soft=0.03), visor=False))
     f.add(things.strap(f.bare, f.head, things.plain((0.07, 0.07, 0.07))))
     shoulder(f, suit, (0.285, 0.335, 0.245), (0.18, 0.185, 0.165), bottle=True)
-    return finish(f, 1024, *hero_budget("female_casualsuit02", "braid01"))
+    return finish(f, 1024, *hero("female_casualsuit02"))
 
 
 def chef():
-    f = Figure(Shape(1, 0.66, 0.5, 0.74, 0.52, 0.4, extra={"head/head-round": 0.5, "head/head-fat-incr": 0.5}), "man", curl=0.8, thumb=0.6, moody=True)
+    f = Figure(Shape(1, 0.66, 0.5, 0.74, 0.52, 0.4), "man", curl=0.8, thumb=0.6, moody=True)
     suit = f.wear("clothes/male_casualsuit03", rough=0.86, flaps=True)
     f.wear("clothes/shoes04", rough=0.45)
-    hair = f.grow("short01")
-    f.face(lift=0.016, full=1.4)
     f.settle()
-    f.body.paint = complexion(f, (["short01"], BLACK), skin=TAN, moustache=(0.06, 0.05, 0.05))
-    hair.paint = hair_colour(BLACK)
+    locks = f.meet("Male_Adult_09", TAN)
+    locks.faces = []
     suit.paint = cloth((bottoms(suit, f.waist), [tint((0.13, 0.14, 0.17), 0.8), soil(0.04)]), (always, [even(), tint((0.80, 0.79, 0.76), 0.6), soil(0.05)]))
-    things.tuck(hair, f.head, 0.008, lambda p: f.head.centre[1] - 0.005)
+    under_hat(f, line=0.0, grow=0.008)
     linen = things.plain((0.84, 0.83, 0.80), 0.03)
     f.add(things.toque(f.head, linen))
-    f.add(*things.scarf(f.joints["Head"], suit, f.body, things.plain((0.60, 0.10, 0.09))))
+    f.add(*things.scarf(f.joints["Head"], suit, f.neck, things.plain((0.60, 0.10, 0.09))))
     hips = f.joints["Hips"][1]
-    under(suit, f.add(things.wrap([suit], hips + 0.1, hips - 0.42, 1.5, things.plain((0.78, 0.77, 0.74), 0.03), rough=0.9, flare=0.03, density=0.8)))
+    under(suit, f.add(things.wrap([suit], hips + 0.1, hips - 0.42, 1.5, things.plain((0.78, 0.77, 0.74), 0.03), rough=0.9, flare=0.03, density=0.8)), suit.faces)
     f.prop = things.pot()
-    return finish(f, 1024, *hero_budget("male_casualsuit03", "short01"))
+    return finish(f, 1024, *hero("male_casualsuit03"))
 
 
 def hide_socks(shoes, joints):
@@ -819,33 +568,30 @@ def smooth_skirt(figure, suit):
     body.faces = [f for f in body.faces if not all(legs[c[0]] and up[c[0]] > 0.05 for c in f)]
 
 
-def rider(shape, skin, suit, rules, hair, hair_tone, shell, veil=None, shoes=None, sandal=None, visor=True, skin_tone=LIGHT, dyed=0.0, gap=0.013, long=0):
+def rider(shape, face, tone, suit, rules, shell, veil=None, shoes=None, sandal=None, visor=True, dyed=0.0, **looks):
     """Someone on a scooter: helmet on, and often a cloth mask."""
-    f = Figure(shape, skin, curl=1.05, thumb=0.75)
+    f = Figure(shape, "young_man" if shape.gender > 0.5 else "young_woman", curl=1.05, thumb=0.75)
     top = f.top = f.wear("clothes/" + suit, rough=0.86, flaps=True)
     if shoes:
         shod = f.wear("clothes/" + shoes[0], rough=0.6)
         shod.paint = cloth((always, [tint(shoes[1], 0.9, 0.2)]))
-    locks = f.grow(hair)
-    f.face(lift=0.0155)
     f.settle()
+    locks = f.meet(face, tone, **looks)
     tuck_in(top, f.waist)
     if shoes and suit != "female_casualsuit02":
         hide_socks(shod, f.joints)
-    f.body.paint = complexion(f, ([hair], hair_tone), skin=skin_tone)
-    locks.paint = hair_colour(hair_tone, down=trimmed(locks, f, long) if long else None)
     top.paint = cloth(*rules(f), folds=0.45 if suit.startswith("female") else 0.12)
     top.dye = dyed
-    things.tuck(locks, f.head, gap, lambda p: f.head.centre[1] - 0.015)
+    under_hat(f, locks, line=-0.015)
     f.add(*things.helmet(f.head, shell, visor=visor))
     f.add(things.strap(f.bare, f.head, things.plain((0.07, 0.07, 0.07))))
     if veil is not None:
-        f.add(*things.mask(f.body, f.head, veil))
+        f.add(*things.mask(f.bare, f.head, veil))
     if sandal:
         soles, thick = things.sandals(f.bare, *sandal)
         f.add(*soles)
         f.raise_by(thick)
-    return finish(f, 512, *crowd_budget(suit, hair))
+    return finish(f, 1024, *crowd(suit))
 
 
 def dye_top(f, trousers, *more):
@@ -854,59 +600,52 @@ def dye_top(f, trousers, *more):
 
 
 def rider_0():
-    return rider(Shape(1, 0.53, 0.5, 0.45, 0.55), "young_man", "male_casualsuit06", lambda f: dye_top(f, [tint(DENIM, 1, 0.2)]), "short02", BLACK,
-                 helmet_paint((0.12, 0.24, 0.42), (0.86, 0.86, 0.84), (0.1, 0.1, 0.1)), veil=things.plain((0.32, 0.36, 0.40), 0.06), shoes=("shoes05", (0.3, 0.3, 0.32)), dyed=1.0)
+    return rider(Shape(1, 0.53, 0.5, 0.45, 0.55), "Business_Male_02", LIGHT, "male_casualsuit06", lambda f: dye_top(f, [tint(DENIM, 1, 0.2)]),
+                 helmet_paint((0.12, 0.24, 0.42), (0.86, 0.86, 0.84), (0.1, 0.1, 0.1)), veil=things.plain((0.32, 0.36, 0.40), 0.06), shoes=("shoes05", (0.3, 0.3, 0.32)), dyed=1.0, mix=("Male_Adult_10", 0.5))
 
 
 def rider_1():
     tile = flowers((0.80, 0.66, 0.66), [(0.72, 0.36, 0.42), (0.90, 0.84, 0.80)], (0.42, 0.50, 0.40), seed=11)
     rules = lambda f: [(blue, [tint((0.16, 0.19, 0.25), 1, 0.2)]), (red, [tint((0.7, 0.68, 0.64), 0.4)]), (always, [printed(tile, 0.14)])]
-    return rider(Shape(0, 0.55, 0.45, 0.45, 0.5), "young_woman", "male_casualsuit05", rules, "ponytail01", BLACK,
+    return rider(Shape(0, 0.55, 0.45, 0.45, 0.5), "Female_Adult_03", LIGHT, "male_casualsuit05", rules,
                  helmet_paint((0.80, 0.50, 0.55), (0.92, 0.88, 0.86), (0.5, 0.26, 0.3)), veil=flowers((0.86, 0.84, 0.80), [(0.56, 0.66, 0.74), (0.80, 0.56, 0.6)], (0.5, 0.6, 0.5), seed=2, side=160, count=26), sandal=((0.5, 0.42, 0.36), (0.2, 0.16, 0.15)))
 
 
 def rider_2():
     rules = lambda f: [(bottoms(f.top, f.waist), [tint((0.15, 0.14, 0.13), 0.7)]), (always, [even(), tint((0.86, 0.86, 0.84), 0.7), lines((0.86, 0.88, 0.9), 0.011, 0.22), soil(0.04)])]
-    return rider(Shape(1, 0.7, 0.46, 0.6, 0.5), "man", "male_casualsuit03", rules, "short02", (0.25, 0.235, 0.225),
-                 helmet_paint((0.07, 0.07, 0.075), (0.07, 0.07, 0.075), (0.4, 0.4, 0.4)), sandal=((0.13, 0.1, 0.08), (0.1, 0.08, 0.07)), skin_tone=TAN, dyed=1.0)
+    return rider(Shape(1, 0.7, 0.46, 0.6, 0.5), "Business_Male_07", TAN, "male_casualsuit03", rules,
+                 helmet_paint((0.07, 0.07, 0.075), (0.07, 0.07, 0.075), (0.4, 0.4, 0.4)), sandal=((0.13, 0.1, 0.08), (0.1, 0.08, 0.07)), dyed=1.0, hair=(0.25, 0.235, 0.225), mix=("Male_Adult_09", 0.35))
 
 
 def rider_3():
-    return rider(Shape(0, 0.57, 0.45, 0.5, 0.52), "young_woman", "female_casualsuit01", lambda f: dye_top(f, [tint((0.11, 0.12, 0.15), 0.8)]), "long01", BLACK,
-                 helmet_paint((0.84, 0.83, 0.80), (0.72, 0.45, 0.30), (0.3, 0.25, 0.22)), veil=things.plain((0.70, 0.78, 0.82), 0.04), shoes=("shoes05", (0.78, 0.76, 0.74)), dyed=1.0, gap=0.016, long=0.5)
+    return rider(Shape(0, 0.57, 0.45, 0.5, 0.52), "Sports_Female_02", LIGHT, "female_casualsuit01", lambda f: dye_top(f, [tint((0.11, 0.12, 0.15), 0.8)]),
+                 helmet_paint((0.84, 0.83, 0.80), (0.72, 0.45, 0.30), (0.3, 0.25, 0.22)), veil=things.plain((0.70, 0.78, 0.82), 0.04), shoes=("shoes05", (0.78, 0.76, 0.74)), dyed=1.0)
 
 
 def rider_4():
     rules = lambda f: [(blue, [tint((0.12, 0.12, 0.14), 0.8)]), (red, [tint((0.3, 0.3, 0.32), 0.4)]), (always, [tint((0.62, 0.30, 0.07), 0.9), soil()])]
-    return rider(Shape(1, 0.56, 0.55, 0.52, 0.56), "young_man", "male_casualsuit05", rules, "short02", BLACK,
-                 helmet_paint((0.72, 0.36, 0.08), (0.9, 0.88, 0.84), (0.1, 0.1, 0.1)), shoes=("shoes05", (0.2, 0.2, 0.2)), skin_tone=TAN)
+    return rider(Shape(1, 0.56, 0.55, 0.52, 0.56), "Male_Adult_09", TAN, "male_casualsuit05", rules,
+                 helmet_paint((0.72, 0.36, 0.08), (0.9, 0.88, 0.84), (0.1, 0.1, 0.1)), shoes=("shoes05", (0.2, 0.2, 0.2)), mix=("Male_Adult_17", 0.4))
 
 
-def walker(shape, skin, suit, rules, hair, hair_tone, shoes=None, sandal=None, skin_tone=LIGHT, dyed=0.0, hat=None, moustache=None, brows=None, long=0, **hands):
+def walker(shape, face, tone, suit, rules, shoes=None, sandal=None, dyed=0.0, hat=None, curl=0.35, thumb=0.3, **looks):
     """Someone on the pavement."""
-    f = Figure(shape, skin, **hands)
+    f = Figure(shape, "young_man" if shape.gender > 0.5 else "young_woman", curl=curl, thumb=thumb)
     top = f.top = f.wear("clothes/" + suit, rough=0.86, flaps=True)
     if shoes:
         shod = f.wear(("more/clothes/" if shoes[0].startswith("toigo") else "clothes/") + shoes[0], **shoes[2])
         shod.paint = cloth((always, [tint(shoes[1], 0.9, 0.2)]))
-    locks = f.grow(hair)
-    f.face(hair=brows or [k * 0.24 for k in hair_tone])
     f.settle()
+    locks = f.meet(face, tone, **looks)
     tuck_in(top, f.waist)
     if shoes and suit != "female_casualsuit02":
         hide_socks(shod, f.joints)
     if suit == "female_elegantsuit01":
         smooth_skirt(f, top)
-    f.body.paint = complexion(f, ([hair], hair_tone), skin=skin_tone, moustache=moustache)
-    if hair == "short04":
-        open_brow(locks, f.head)
-    locks.paint = hair_colour(hair_tone, down=trimmed(locks, f, long) if long else None)
     top.paint = cloth(*rules(f), folds=0.45 if suit.startswith("female") else 0.12)
     top.dye = dyed
     if hat:
-        things.tuck(locks, f.head, 0.014, lambda p: f.head.centre[1] + 0.02)
-        f.add(*things.cone_hat(f.head, f.bare, np.random.default_rng(hat), locks))
-        f.add(things.strap(f.bare, f.head, things.plain((0.5, 0.36, 0.3)), width=0.008))
+        leaf_hat(f, locks, hat, (0.5, 0.36, 0.3))
     if sandal:
         soles, thick = things.sandals(f.bare, *sandal)
         f.add(*soles)
@@ -919,48 +658,48 @@ FLATS = {"rough": 0.5, "image": file("more/clothes/toigo_ballet_flats/BalletFlat
 
 
 def ped_0():
-    f, _ = walker(Shape(0, 0.52, 0.45, 0.42, 0.56, 0.6), "young_woman", "female_casualsuit01", lambda f: dye_top(f, [tint((0.24, 0.32, 0.42), 1, 0.2)]), "long01", (0.21, 0.165, 0.145), ("shoes05", (0.74, 0.73, 0.7), TRAINERS), dyed=1.0, long=0.6)
-    return finish(f, 512, *crowd_budget("female_casualsuit01", "long01"))
+    f, _ = walker(Shape(0, 0.52, 0.45, 0.42, 0.56, 0.6), "Sports_Female_02", LIGHT, "female_casualsuit01", lambda f: dye_top(f, [tint((0.24, 0.32, 0.42), 1, 0.2)]), ("shoes05", (0.74, 0.73, 0.7), TRAINERS), dyed=1.0)
+    return finish(f, 1024, *crowd("female_casualsuit01"))
 
 
 def ped_1():
     tile = flowers((0.20, 0.30, 0.42), [(0.80, 0.78, 0.70), (0.64, 0.74, 0.80)], (0.28, 0.42, 0.40), seed=15)
-    f, _ = walker(Shape(0, 0.72, 0.45, 0.62, 0.46), "woman", "female_casualsuit01", lambda f: [(always, [plainly(0.3), printed(tile, 0.15), soil(0.04)])], "ponytail01", BLACK, sandal=((0.3, 0.26, 0.24), (0.2, 0.2, 0.25)), skin_tone=TAN, hat=8)
-    return finish(f, 512, *crowd_budget("female_casualsuit01", "ponytail01"))
+    f, _ = walker(Shape(0, 0.72, 0.45, 0.62, 0.46), "Female_Adult_11", TAN, "female_casualsuit01", lambda f: [(always, [plainly(0.3), printed(tile, 0.15), soil(0.04)])], sandal=((0.3, 0.26, 0.24), (0.2, 0.2, 0.25)), hat=8, mix=("Business_Female_03", 0.45), old=0.45)
+    return finish(f, 1024, *crowd("female_casualsuit01"))
 
 
 def ped_2():
-    f, _ = walker(Shape(1, 0.52, 0.5, 0.42, 0.6, 0.6), "young_man", "male_casualsuit06", lambda f: dye_top(f, [tint((0.20, 0.22, 0.25), 1, 0.1)]), "short04", BLACK, ("shoes05", (0.5, 0.5, 0.5), TRAINERS), dyed=1.0)
-    return finish(f, 512, *crowd_budget("male_casualsuit06", "short04"))
+    f, _ = walker(Shape(1, 0.52, 0.5, 0.42, 0.6, 0.6), "Business_Male_02", LIGHT, "male_casualsuit06", lambda f: dye_top(f, [tint((0.20, 0.22, 0.25), 1, 0.1)]), ("shoes05", (0.5, 0.5, 0.5), TRAINERS), dyed=1.0, mix=("Male_Adult_09", 0.55))
+    return finish(f, 1024, *crowd("male_casualsuit06"))
 
 
 def ped_3():
     rules = lambda f: [(bottoms(f.top, f.waist), [tint((0.27, 0.24, 0.20), 0.7), soil()]), (always, [even(), tint((0.86, 0.86, 0.85), 0.7), soil(0.05)])]
-    f, _ = walker(Shape(1, 0.88, 0.42, 0.5, 0.48), "old_man", "male_casualsuit03", rules, "short01", (0.46, 0.45, 0.44), sandal=((0.2, 0.15, 0.12), (0.12, 0.1, 0.09)), skin_tone=TAN, dyed=1.0, brows=(0.3, 0.29, 0.28))
-    return finish(f, 512, *crowd_budget("male_casualsuit03", "short01"))
+    f, _ = walker(Shape(1, 0.88, 0.42, 0.5, 0.48), "Business_Male_02", TAN, "male_casualsuit03", rules, sandal=((0.2, 0.15, 0.12), (0.12, 0.1, 0.09)), dyed=1.0, hair=(0.36, 0.35, 0.34), mix=("Business_Male_07", 0.8))
+    return finish(f, 1024, *crowd("male_casualsuit03"))
 
 
 def ped_4():
     rules = lambda f: [(bottoms(f.top, f.waist), [tint((0.10, 0.105, 0.13), 0.8)]), (always, [even(), tint((0.88, 0.88, 0.87), 0.6)])]
-    f, top = walker(Shape(0, 0.58, 0.45, 0.46, 0.54, 0.6), "young_woman", "female_elegantsuit01", rules, "ponytail01", BLACK, ("toigo_ballet_flats", (0.10, 0.09, 0.09), FLATS), dyed=1.0)
-    return finish(f, 512, *crowd_budget("female_elegantsuit01", "ponytail01"))
+    f, _ = walker(Shape(0, 0.58, 0.45, 0.46, 0.54, 0.6), "Female_Adult_03", FAIR, "female_elegantsuit01", rules, ("toigo_ballet_flats", (0.10, 0.09, 0.09), FLATS), dyed=1.0)
+    return finish(f, 1024, *crowd("female_elegantsuit01"))
 
 
 def ped_5():
-    f, _ = walker(Shape(0, 0.5, 0.5, 0.4, 0.55, 0.6), "young_woman", "female_casualsuit02", lambda f: dye_top(f, [tint((0.42, 0.50, 0.60), 1, 0.2)]), "braid01", (0.27, 0.195, 0.155), ("shoes05", (0.76, 0.74, 0.72), TRAINERS), dyed=1.0)
-    return finish(f, 512, *crowd_budget("female_casualsuit02", "braid01"))
+    f, _ = walker(Shape(0, 0.5, 0.5, 0.4, 0.55, 0.6, asian=0), "Female_Adult_01", (0.80, 0.62, 0.53), "female_casualsuit02", lambda f: dye_top(f, [tint((0.42, 0.50, 0.60), 1, 0.2)]), ("shoes05", (0.76, 0.74, 0.72), TRAINERS), dyed=1.0, sight="Female_Adult_01")
+    return finish(f, 1024, *crowd("female_casualsuit02"))
 
 
 def cyclist():
     rules = lambda f: [(bottoms(f.top, f.waist), [tint((0.20, 0.21, 0.20), 0.7), soil()]), (always, [even(), tint((0.40, 0.46, 0.50), 0.7), soil(0.1)])]
-    f, _ = walker(Shape(1, 0.86, 0.55, 0.36, 0.5), "old_man", "male_casualsuit03", rules, "short01", (0.4, 0.39, 0.38), sandal=((0.2, 0.15, 0.12), (0.12, 0.1, 0.09)), skin_tone=WEATHERED, hat=3, brows=(0.25, 0.24, 0.23))
-    return finish(f, 512, *crowd_budget("male_casualsuit03", "short01"))
+    f, _ = walker(Shape(1, 0.86, 0.55, 0.36, 0.5), "Business_Male_07", WEATHERED, "male_casualsuit03", rules, sandal=((0.2, 0.15, 0.12), (0.12, 0.1, 0.09)), hat=3, hair=(0.4, 0.39, 0.38), mix=("Male_Adult_10", 0.3))
+    return finish(f, 1024, *crowd("male_casualsuit03"))
 
 
 def fare():
     rules = lambda f: [(bottoms(f.top, f.waist), [tint((0.34, 0.30, 0.27), 0.8)]), (always, [even(), tint((0.88, 0.88, 0.87), 0.6)])]
-    f, _ = walker(Shape(0, 0.62, 0.45, 0.5, 0.55, 0.5), "woman", "female_elegantsuit01", rules, "long01", (0.23, 0.17, 0.14), ("toigo_ballet_flats", (0.35, 0.22, 0.15), FLATS), dyed=1.0, long=0.42)
-    return finish(f, 512, *crowd_budget("female_elegantsuit01", "long01"))
+    f, _ = walker(Shape(0, 0.62, 0.45, 0.5, 0.55, 0.5), "Female_Adult_11", LIGHT, "female_elegantsuit01", rules, ("toigo_ballet_flats", (0.35, 0.22, 0.15), FLATS), dyed=1.0, mix=("Female_Adult_03", 0.35))
+    return finish(f, 1024, *crowd("female_elegantsuit01"))
 
 
 FIST = {"curl": 1.05, "thumb": 0.75}
@@ -977,25 +716,24 @@ def troupe_print():
     return art
 
 
-def troupe(shape, skin, hair, band, **looks):
+def troupe(shape, face, tone, band, **looks):
     """A lion dancer: the troupe's red shirt, a sash, and satin trousers that take each person's own colour."""
     high = lambda f: f.joints["UpperArmL"][1]
     rules = lambda f: [(bottoms(f.top, f.waist), [even(0.03), tint((0.90, 0.90, 0.88), 0.35)]), (always, [tint((0.52, 0.036, 0.04), 0), badge(troupe_print(), (0, high(f) - 0.15), 0.27), badge(troupe_print(), (0, high(f) - 0.14), 0.21, front=True), soil(0.04)])]
-    f, top = walker(shape, skin, "male_casualsuit06", rules, hair, BLACK, ("shoes05", (0.72, 0.70, 0.67), TRAINERS), **FIST, **looks)
+    f, top = walker(shape, face, tone, "male_casualsuit06", rules, ("shoes05", (0.72, 0.70, 0.67), TRAINERS), **FIST, **looks)
     legs = below(top, f.waist)
     top.dye, top.rough = legs * 1.0, np.where(legs, 0.42, 0.86)
-    things.tuck(f.parts[[p.name for p in f.parts].index(hair)], f.head, 0.006, lambda p: f.head.centre[1] - 0.012)
-    f.add(*things.headband(f.head, things.plain(band)))
+    f.add(*things.headband(f.real.egg(), things.plain(band), grow=0.004))
     f.add(things.wrap([top], f.waist - 0.075, f.waist - 0.135, np.pi, things.plain((0.80, 0.52, 0.10), 0.06), rows=4, cols=33, gap=0.010, name="sash", rough=0.6, density=0.7))
-    return finish(f, 512, *crowd_budget("male_casualsuit06", hair, suit_near=2800))
+    return finish(f, 1024, *crowd("male_casualsuit06"))
 
 
 def troupe_0():
-    return troupe(Shape(1, 0.5, 0.62, 0.42, 0.55, 0.62), "young_man", "short02", (0.80, 0.52, 0.10), skin_tone=TAN)
+    return troupe(Shape(1, 0.5, 0.62, 0.42, 0.55, 0.62), "Business_Male_02", TAN, (0.80, 0.52, 0.10), mix=("Male_Adult_10", 0.7))
 
 
 def troupe_1():
-    return troupe(Shape(0, 0.5, 0.55, 0.42, 0.55, 0.6), "young_woman", "ponytail01", (0.80, 0.52, 0.10))
+    return troupe(Shape(0, 0.5, 0.55, 0.42, 0.55, 0.6), "Female_Adult_11", LIGHT, (0.80, 0.52, 0.10), mix=("Sports_Female_02", 0.5))
 
 
 SAND, NEON, SILVER = (0.49, 0.40, 0.26), (0.54, 0.68, 0.06), (0.70, 0.72, 0.73)
@@ -1034,17 +772,14 @@ def vest(f):
     return on, paint
 
 
-def police(shape, skin, hair, tone=LIGHT):
+def police(shape, face, tone, **looks):
     """A traffic officer: sand-coloured uniform, white belt, safety vest and cap."""
-    f = Figure(shape, skin, **FIST)
+    f = Figure(shape, "young_man" if shape.gender > 0.5 else "young_woman", **FIST)
     top = f.top = f.wear("clothes/male_casualsuit01", rough=0.84, flaps=True)
     shoes = f.wear("clothes/shoes03", rough=0.3)
-    locks = f.grow(hair)
-    f.face()
     f.settle()
+    locks = f.meet(face, tone, **looks)
     hide_socks(shoes, f.joints)
-    f.body.paint = complexion(f, ([hair], BLACK), skin=tone)
-    locks.paint = hair_colour(BLACK)
     trousers = lambda u: (u > 0.35) & (u < 0.715)
     legs = whole(lambda c: trousers((c.box[0] + c.box[2]) / 2))
     belt = top.points[[k[0] for face in top.faces for k in face if trousers(top.uvs[k[1], 0])]][:, 1].max()
@@ -1057,17 +792,17 @@ def police(shape, skin, hair, tone=LIGHT):
         (always, [plainly(0.3), tint(SAND, 0.9), soil(0.04)]),
         relief=1.5,
     )
-    things.tuck(locks, f.head, 0.006, lambda p: f.head.centre[1] - 0.004)
+    under_hat(f, locks, line=0.0, grow=0.007)
     f.add(*things.cap(f.head, things.plain(SAND, 0.05), things.plain((0.60, 0.05, 0.05), 0.03)))
-    return finish(f, 1024, *crowd_budget("male_casualsuit01", hair, suit_near=3200))
+    return finish(f, 1024, *crowd("male_casualsuit01", 3200))
 
 
 def police_0():
-    return police(Shape(1, 0.6, 0.55, 0.5, 0.56, 0.5), "man", "short02", TAN)
+    return police(Shape(1, 0.6, 0.55, 0.5, 0.56, 0.5), "Male_Adult_09", TAN, mix=("Business_Male_02", 0.5))
 
 
 def police_1():
-    return police(Shape(0, 0.53, 0.5, 0.42, 0.56, 0.55), "young_woman", "ponytail01")
+    return police(Shape(0, 0.53, 0.5, 0.42, 0.56, 0.55), "Sports_Female_02", LIGHT, mix=("Female_Adult_11", 0.5))
 
 
 CAST = {f.__name__: f for f in (driver, student, business, aunty, grandma, tourist, chef, rider_0, rider_1, rider_2, rider_3, rider_4, ped_0, ped_1, ped_2, ped_3, ped_4, ped_5, cyclist, fare, troupe_0, troupe_1, police_0, police_1)}

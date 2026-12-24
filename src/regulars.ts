@@ -1,4 +1,5 @@
 import { PERSONAS, STAGE_RIDES, type Effects, type PersonaId } from './personas';
+import { forget, keep, recall } from './saved';
 
 export interface Memory {
   rides: number;
@@ -18,7 +19,7 @@ const byId = (id: PersonaId) => PERSONAS.find((p) => p.id === id)!;
 function read(): Record<PersonaId, Memory> {
   const out = Object.fromEntries(PERSONAS.map((p) => [p.id, blank()])) as Record<PersonaId, Memory>;
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Record<PersonaId, Partial<Memory>>>;
+    const saved = JSON.parse(recall(KEY) ?? '{}') as Partial<Record<PersonaId, Partial<Memory>>>;
     for (const p of PERSONAS) Object.assign(out[p.id], saved[p.id]);
   } catch {
     return out;
@@ -92,18 +93,10 @@ export class Regulars {
 
   clear() {
     for (const p of PERSONAS) this.data[p.id] = blank();
-    try {
-      localStorage.removeItem(KEY);
-    } catch {
-      return;
-    }
+    forget(KEY);
   }
 
   private save() {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(this.data));
-    } catch {
-      return;
-    }
+    keep(KEY, JSON.stringify(this.data));
   }
 }

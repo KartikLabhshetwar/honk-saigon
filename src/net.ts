@@ -1,3 +1,5 @@
+import { forget, keep, recall } from './saved';
+
 export interface User {
   handle: string;
   name: string;
@@ -68,20 +70,16 @@ export class Net {
 
   /** Keeps the finished shift through the trip to X and back, then starts the sign-in. */
   signIn(ticket?: string) {
-    try {
-      if (ticket) localStorage.setItem(TICKET_KEY, ticket);
-    } catch {
-      return void (location.href = '/auth/x');
-    }
+    if (ticket) keep(TICKET_KEY, ticket);
     location.href = '/auth/x';
   }
 
   /** Saves the shift that was waiting for a sign-in, if there is one. */
   async claim() {
-    const ticket = localStorage.getItem(TICKET_KEY);
+    const ticket = recall(TICKET_KEY);
     if (!ticket || !this.account.user) return null;
     const saved = await call<Saved & { board: string }>('/api/claim', { ticket });
-    if (saved) localStorage.removeItem(TICKET_KEY);
+    if (saved) forget(TICKET_KEY);
     return saved?.kind === 'saved' ? saved : null;
   }
 

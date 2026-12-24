@@ -339,5 +339,46 @@ def flag(rng):
     return [p.turned(pitch=-38).moved(0, 2.75, 0.55) for p in (*out, stick)] + [bar(0.05, 0.12, 0.06, IRON, 0, 2.4, 0.05)]
 
 
+def ramp(rng):
+    """A jump that the street has built from old boards, drinks crates and bricks in the middle of the road; it rises from both ends along z."""
+    run, top, wide, high, thick = 2.6, 0.6, 1.6, 0.6, 0.03
+    lean, long = float(np.degrees(np.arctan2(high, run))), float(np.hypot(run, high))
+    red, chalk, gold = Stuff((0.62, 0.03, 0.02), 0.75), Stuff((0.85, 0.83, 0.76), 0.8), Stuff((1.0, 0.56, 0.03), 0.8)
+    wood = lambda: Stuff(tuple(np.array([1.0, 0.94, 0.84]) * rng.uniform(0.72, 1.0)), 0.95)
+    lie = lambda piece, s: piece.turned(pitch=s * lean).moved(0, high, s * top / 2)
+    plank = lambda w, d, k: clad(bar(d, thick, w, BARE), "ply", 1.7, wood(), k).turned(yaw=90 + rng.uniform(-0.7, 0.7))
+    out = [plank(wide, top / 3 - 0.008, k).moved(0, high - thick / 2, (k - 1) * top / 3) for k in range(3)]
+    n, rail = few(12, 0.4), few(9, 0.5)
+    for s in (1, -1):
+        step = long / n
+        out += [lie(plank(wide + rng.uniform(-0.05, 0.03), step - 0.01, 5 + k).moved(rng.uniform(-0.012, 0.012), -thick / 2 - rng.uniform(0, 0.004), s * (k + 0.5) * step), s) for k in range(n)]
+        out += [lie(clad(bar(0.06, 0.08, long - 0.25, BARE, x, -thick - 0.04, s * long / 2), "boards", 2.7, Stuff((0.5, 0.42, 0.34), 1.0), 3), s) for x in (-0.68, 0, 0.68)]
+        for side in (1, -1):
+            out += [lie(bar(0.055, 0.06, long / rail - 0.004, red if k % 2 else chalk, side * (wide / 2 - 0.02), 0.028, s * (k + 0.5) * long / rail), s) for k in range(rail)]
+        for down in (0.75, 1.45):
+            out += [lie(bar(0.62, 0.004, 0.13, gold, side * 0.27, 0.003, s * (down + 0.16), side * s * -32), s) for side in (1, -1)]
+        for x in (-0.55, 0.55):
+            brick = lambda: Stuff(tuple(np.array([0.62, 0.24, 0.14]) * rng.uniform(0.7, 1.2)), 1.0)
+            if lite():
+                out.append(bar(0.24, 0.2, 0.24, Stuff((0.2, 0.08, 0.05), 0.9), x, 0.1, s * 1.45))
+                continue
+            for level in range(3):
+                turn = 90 * (level % 2) + rng.uniform(-6, 6)
+                out += [clad(bar(0.22, 0.063, 0.105, BARE), "concrete", 1.2, brick(), level * 2 + k).moved(0, 0, (k - 0.5) * 0.115).turned(yaw=turn).moved(x, 0.032 + level * 0.066, s * 1.45) for k in range(2)]
+    for side in (1, -1):
+        out += [bar(0.055, 0.06, top / 2 - 0.004, chalk if k else red, side * (wide / 2 - 0.02), high + 0.028, (k - 0.5) * top / 2) for k in range(2)]
+    for k, x in enumerate((-0.5, 0.0, 0.5)):
+        out += crate(k + 1, x, 0, 0.02, 90 + rng.uniform(-5, 5), 0.84) + crate(k, x + 0.02, 0.246, -0.01, 90 + rng.uniform(-5, 5), 0.84)
+    cane, bulb = Stuff((0.50, 0.38, 0.17), 0.7), Stuff((1.0, 0.62, 0.22), 0.35, 0.0, 0.0, 1.0)
+    for side in (1, -1):
+        x = side * (wide / 2 + 0.05)
+        out.append(cyl(0.017, 1.85, cane, x, 0, 0, 7, 0.013))
+        flap = np.linspace(0, 1, 2 if lite() else 6)
+        grid = np.array([[(x + side * (0.02 + 0.36 * a), 1.83 - 0.05 * a - (0.25 - 0.17 * a) * b - 0.04 * a * a, 0.035 * np.sin(a * 6 + side)) for a in flap] for b in (0.0, 0.5, 1.0)])
+        out.append(shell(grid, 0.004, red, 80))
+        out += [lathe([(0, 0), (0.035, 0.02), (0.042, 0.055), (0.025, 0.095), (0, 0.1)], bulb, few(10, 0.6), axis="y", crease=80).moved(x - side * 0.05, 1.12, 0.03), cyl(0.024, 0.05, BLACK, x - side * 0.05, 1.215, 0.03, 7)]
+    return out, [(side * 0.72, 1.16, 0.03, 0.55) for side in (1, -1)]
+
+
 OUTSIDE = {"pole": pole, "polebig": lambda rng: pole(rng, True), "cables": cables, "drops": drops, "lamp": lamp, "blind": awning_cloth, "canopy": awning_tin, "tarp": awning_tarp, "cartbread": cart_bread, "cartfruit": cart_fruit,
-           "seats": seats, "pots": pots, "junk": junk, "box": box, "car": car, "tank": tank, "shed": shed, "garden": garden, "festoon": festoon, "flag": flag}
+           "seats": seats, "pots": pots, "junk": junk, "box": box, "car": car, "tank": tank, "shed": shed, "garden": garden, "festoon": festoon, "flag": flag, "ramp": ramp}

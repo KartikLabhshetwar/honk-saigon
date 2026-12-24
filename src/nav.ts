@@ -1,28 +1,57 @@
-import { CELL, GRID, ORIGIN } from './city';
+import { CELL, GRID, ORIGIN, ROAD } from './city';
 
 export interface Place {
   x: number;
   z: number;
 }
 
+/** What a driver has to do next. */
+export type Move = 'straight' | 'left' | 'right' | 'around' | 'here';
+
+export interface Step {
+  move: Move;
+  /** Metres until it has to be done. */
+  far: number;
+  /** The street it leads to. */
+  street: string;
+  /** Where the goal lies, in radians to the left. */
+  turn: number;
+}
+
+export interface Bend {
+  at: Place;
+  /** Metres of riding up to it. */
+  far: number;
+  side: 'left' | 'right';
+  /** The heading it is reached with. */
+  yaw: number;
+  street: string;
+}
+
+const NORTH = ['Nguyễn Trung Trực', 'Nam Kỳ Khởi Nghĩa', 'Pasteur', 'Nguyễn Huệ', 'Đồng Khởi', 'Hai Bà Trưng', 'Thi Sách', 'Chu Mạnh Trinh', 'Tôn Đức Thắng'];
+const EAST = ['Nguyễn Du', 'Lý Tự Trọng', 'Lê Thánh Tôn', 'Lê Lợi', 'Mạc Thị Bưởi', 'Huỳnh Thúc Kháng', 'Ngô Đức Kế', 'Hải Triều', 'Hàm Nghi'];
+const ARRIVING = 18;
+
 const line = (i: number) => ORIGIN + i * CELL;
 const nearest = (v: number) => Math.min(GRID, Math.max(0, Math.round((v - ORIGIN) / CELL)));
 const before = (v: number) => Math.min(GRID - 1, Math.max(0, Math.floor((v - ORIGIN) / CELL)));
 export const walk = (a: Place, b: Place) => Math.abs(a.x - b.x) + Math.abs(a.z - b.z);
 
-/** The street under a place: the axis it runs along, the spot on its centre line and the crossings at both ends. */
-function street(p: Place) {
+/** The street under a place: the axis it runs along, the spot on its centre line and the crossings at both ends. Whoever stands on a crossing goes on from its middle, first of all the way they look. */
+function street(p: Place, yaw = 0) {
   const x = line(nearest(p.x));
   const z = line(nearest(p.z));
-  const along: keyof Place = Math.abs(p.x - x) <= Math.abs(p.z - z) ? 'z' : 'x';
+  const [dx, dz] = [Math.abs(p.x - x), Math.abs(p.z - z)];
+  if (Math.max(dx, dz) < ROAD / 2) return { along: (Math.abs(Math.sin(yaw)) > Math.SQRT1_2 ? 'x' : 'z') as keyof Place, spot: { x, z }, ends: [{ x, z }] };
+  const along: keyof Place = dx <= dz ? 'z' : 'x';
   const put = (v: number): Place => (along === 'z' ? { x, z: v } : { x: v, z });
   const i = before(p[along]);
   return { along, spot: put(p[along]), ends: [put(line(i)), put(line(i + 1))] };
 }
 
 /** Shortest way through the streets between two places, as the points where it bends. */
-export function route(from: Place, to: Place): Place[] {
-  const a = street(from);
+export function route(from: Place, to: Place, yaw = 0): Place[] {
+  const a = street(from, yaw);
   const b = street(to);
   const across: keyof Place = a.along === 'z' ? 'x' : 'z';
   if (a.along === b.along && a.spot[across] === b.spot[across]) return [a.spot, b.spot];
@@ -39,19 +68,39 @@ export function route(from: Place, to: Place): Place[] {
   return best.filter((p, i) => i === 0 || walk(p, best[i - 1]) > 0.01);
 }
 
-/** The place some way further along a route, or its end. */
-export function ahead(way: Place[], far: number): Place {
-  for (let i = 1; i < way.length; i++) {
-    const [a, b] = [way[i - 1], way[i]];
-    const leg = walk(a, b);
-    if (leg >= far) return { x: a.x + ((b.x - a.x) * far) / leg, z: a.z + ((b.z - a.z) * far) / leg };
-    far -= leg;
-  }
-  return way[way.length - 1];
-}
-
 /** How far to turn from a heading to face a place, in radians; positive is to the left. */
 export function bearing(from: Place, yaw: number, to: Place) {
   const turn = Math.atan2(to.x - from.x, to.z - from.z) - yaw;
   return Math.atan2(Math.sin(turn), Math.cos(turn));
+}
+
+const heading = (a: Place, b: Place) => Math.atan2(b.x - a.x, b.z - a.z);
+const named = (a: Place, b: Place) => (Math.abs(b.x - a.x) < Math.abs(b.z - a.z) ? NORTH[nearest(a.x)] : EAST[nearest(a.z)]);
+
+/** The corners of a route in the order they are reached. */
+export function bends(way: Place[]): Bend[] {
+  const found: Bend[] = [];
+  let far = 0;
+  for (let i = 1; i < way.length - 1; i++) {
+    const [a, b, c] = [way[i - 1], way[i], way[i + 1]];
+    const yaw = heading(a, b);
+    const turn = bearing(b, yaw, c);
+    far += walk(a, b);
+    if (Math.abs(turn) > 0.1) found.push({ at: b, far, side: turn > 0 ? 'left' : 'right', yaw, street: named(b, c) });
+  }
+  return found;
+}
+
+/** The next thing to do on a route. A corner counts only once no other crossing lies before it. */
+export function nextStep(from: Place, yaw: number, way: Place[], to: Place): Step {
+  const turn = bearing(from, yaw, to);
+  const left = Math.hypot(to.x - from.x, to.z - from.z);
+  if (left < ARRIVING || way.length < 2) return { move: 'here', far: left, street: '', turn };
+  const off = bearing(way[0], yaw, way[1]);
+  const street = named(way[0], way[1]);
+  if (Math.abs(off) > 2.1) return { move: 'around', far: 0, street, turn };
+  if (Math.abs(off) > 0.75) return { move: off > 0 ? 'left' : 'right', far: 0, street, turn };
+  const [bend] = bends(way);
+  if (bend && bend.far < CELL - ROAD / 2 - 2) return { move: bend.side, far: Math.max(0, bend.far - ROAD / 2), street: bend.street, turn };
+  return { move: 'straight', far: bend ? bend.far - ROAD / 2 : left, street, turn };
 }

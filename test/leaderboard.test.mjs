@@ -143,7 +143,7 @@ test('a daily board keeps the first score and only opens for today and yesterday
   assert.equal(again.data.best, 150000);
   assert.equal(again.data.improved, false);
   assert.equal((await call('POST', '/api/run', { body: { board: 'd3' } })).status, 200);
-  for (const board of ['d2', 'd5', 'd0', 'l9', 'x', '']) assert.equal((await call('POST', '/api/run', { body: { board } })).status, 400, board);
+  for (const board of ['d2', 'd5', 'd0', `l${LEVELS.length}`, 'x', '']) assert.equal((await call('POST', '/api/run', { body: { board } })).status, 400, board);
 });
 
 test('a signed-out shift becomes a ticket that one player can claim, once', async () => {

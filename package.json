@@ -8,7 +8,7 @@
     "build": "tsc && node tools/blog/build.mjs && vite build",
     "preview": "vite preview",
     "blog": "node tools/blog/build.mjs",
-    "check": "node tools/check/pileup.mjs && node tools/check/timebonus.mjs && node tools/check/chain.mjs && node tools/check/goals.mjs && node tools/check/daily.mjs && node tools/check/regulars.mjs && node tools/check/garage.mjs && node tools/check/variety.mjs && node tools/check/shows.mjs && node tools/check/motion.mjs && node tools/check/effects.mjs && node tools/check/engine.mjs && node tools/check/streets.mjs && node tools/check/models.mjs",
+    "check": "node tools/check/pileup.mjs && node tools/check/timebonus.mjs && node tools/check/chain.mjs && node tools/check/goals.mjs && node tools/check/daily.mjs && node tools/check/regulars.mjs && node tools/check/garage.mjs && node tools/check/variety.mjs && node tools/check/jump.mjs && node tools/check/shows.mjs && node tools/check/motion.mjs && node tools/check/effects.mjs && node tools/check/engine.mjs && node tools/check/streets.mjs && node tools/check/models.mjs",
     "deploy": "npm run build && npx wrangler deploy && npx wrangler d1 migrations apply DB --remote && npx wrangler deploy -c redirect/wrangler.jsonc",
     "assets": "python3 tools/models/fetch.py && python3 tools/models/people.py && python3 tools/models/vehicles.py && python3 tools/models/street.py && python3 tools/models/events.py && python3 tools/art/skies.py && python3 tools/art/surfaces.py",
     "test": "node --test 'test/*.test.mjs'"

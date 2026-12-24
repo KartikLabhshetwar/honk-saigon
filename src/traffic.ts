@@ -3,6 +3,7 @@ import { GRID, LIMIT, nodePos } from './city';
 import type { Bike } from './bike';
 import { COATS, joined, type Assets, type Machine } from './assets';
 import { Herd, recast } from './cast';
+import { passRamp } from './ramps';
 import { CUB_SEAT, CYCLIST_SEAT, FARE_SEAT, SCOOTER_SEAT, Seated, Spring, type Drive, type Seat } from './motion';
 import { bake, DYES, present, Rig, type Person } from './rig';
 import { Sight } from './scenery';
@@ -15,6 +16,9 @@ const RECAST = 0.25;
 const PACE_MAX = 16;
 const GEARING = 1.6;
 const ALERT = 1.2;
+/** From how high up a bike clears the others, and how close below it they count as flown over. */
+const CLEAR = 0.85;
+const UNDER = 1.7;
 const PARKED_LEAN = 0.075;
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
@@ -65,6 +69,8 @@ interface Vehicle {
   spin: number;
   crank: number;
   alert: number;
+  /** The player is flying over it just now. */
+  under: boolean;
 }
 
 export class Traffic {
@@ -109,7 +115,7 @@ export class Traffic {
       const cyclo = i >= scooters;
       const slot = cyclo ? i - scooters : i;
       const v = {
-        cyclo, slot, stuck: 0, ghost: 0, nearCd: 0, crew: null, spin: 0, crank: Math.random() * 6, alert: 0,
+        cyclo, slot, stuck: 0, ghost: 0, nearCd: 0, crew: null, spin: 0, crank: Math.random() * 6, alert: 0, under: false,
         kind: cyclo ? trikes : styles[slot % n],
         fleet: this.fleets[cyclo ? models : modelOf(slot)],
         coat: cyclo ? FRAMES[slot % FRAMES.length] : COATS[(slot * 7) % COATS.length],
@@ -244,6 +250,7 @@ export class Traffic {
       v.speed += THREE.MathUtils.clamp(target - v.speed, -14 * dt, 5 * dt);
       v.p.x += fx * v.speed * dt;
       v.p.z += fz * v.speed * dt;
+      passRamp(v.p, dt);
       v.nudge = Math.max(0, v.nudge - dt * 0.5);
       v.ghost = Math.max(0, v.ghost - dt);
       v.nearCd = Math.max(0, v.nearCd - dt);
@@ -334,14 +341,20 @@ export class Traffic {
     return n;
   }
 
+  /** What happens between the player and everyone close by: a crash, how many were passed by a hair, and how many were flown over. */
   collide(bike: Bike) {
     let crashed = false;
     let near = 0;
+    let over = 0;
+    const above = bike.flight.high > CLEAR;
     for (const v of this.list) {
-      if (v.ghost > 0) continue;
       const ox = bike.pos.x - v.p.x;
       const oz = bike.pos.z - v.p.z;
       const d = Math.hypot(ox, oz);
+      const under = above && d < UNDER;
+      if (under && !v.under) over++;
+      v.under = under;
+      if (v.ghost > 0 || above) continue;
       const min = v.cyclo ? 1.6 : 1.2;
       if (d < min && d > 0.001) {
         bike.pos.x = v.p.x + (ox / d) * min;
@@ -361,7 +374,7 @@ export class Traffic {
         near++;
       }
     }
-    return { crashed, near };
+    return { crashed, near, over };
   }
 
   /** Draws the vehicles that the camera can see, those further away than `plain` metres as one simple shape. */

@@ -8,6 +8,7 @@ import { Flood, FLOOD_SPEED } from './flood';
 import type { Track } from './levels';
 import { LionDance, LION_SPEED } from './liondance';
 import { mood } from './look';
+import { rampOn } from './ramps';
 import { present } from './rig';
 import { steady, type Show } from './show';
 import type { Traffic } from './traffic';
@@ -15,7 +16,7 @@ import type { Traffic } from './traffic';
 export type StreetKind = 'flood' | 'lion' | 'checkpoint';
 export type StreetEvent = 'crash' | 'warning' | 'fine' | null;
 
-const KIND_OF: Partial<Record<Track, StreetKind>> = { monsoon: 'flood', festival: 'lion', night: 'checkpoint' };
+const KIND_OF: Partial<Record<Track, StreetKind>> = { monsoon: 'flood', storm: 'flood', festival: 'lion', night: 'checkpoint' };
 const FIRST = 12;
 const GAP = 18;
 const RETRY = 3;
@@ -126,7 +127,7 @@ export class StreetEvents {
           const m = nodePos(i, j, this.v).add(nodePos(i + di, j + dj, this.w)).multiplyScalar(0.5);
           const d = m.distanceTo(bike);
           const t = m.distanceTo(target);
-          if (d < 40 || d > 140 || t < 30) continue;
+          if (d < 40 || d > 140 || t < 30 || rampOn(m.x, m.z)) continue;
           const score = d + t + Math.random() * 40;
           if (score < best) {
             best = score;

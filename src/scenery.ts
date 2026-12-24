@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { CELL, LOT, ORIGIN } from './city';
+import type { Decor } from './levels';
 
 /** What is stored for every copy: where it stands and its turn, its size, its dye and the colour of its lamps. */
 const FIELDS = { place: 4, size: 3, dye: 3, lamp: 3 };
@@ -23,8 +24,8 @@ export interface Spot {
   x: number;
   z: number;
   copies: Copy[];
-  /** Only out during the festival. */
-  festive?: boolean;
+  /** Only out for this occasion. */
+  decor?: Decor;
   /** From how far away the simple shapes will do, when not the usual distance. */
   near?: number;
   /** Closes the view down a street, so it is drawn from any distance. */
@@ -140,7 +141,7 @@ export class Sight {
 
 /** Draws what can be seen from the camera: close things in full, the others as simple shapes. */
 export class Scenery {
-  festival = false;
+  decor?: Decor;
   private spots: Spot[];
   private near: number;
   private racks: Record<string, Map<string, Rack>>;
@@ -148,7 +149,7 @@ export class Scenery {
   private sight = new Sight();
   private eye = new THREE.Vector3();
   private way = new THREE.Vector3();
-  private lastFestival = false;
+  private lastDecor?: Decor;
 
   constructor(scene: THREE.Scene, { parts, solid, leaf, own, shade }: Kit, spots: Spot[], near: number) {
     this.spots = spots;
@@ -166,14 +167,14 @@ export class Scenery {
     const { sight } = this;
     camera.getWorldPosition(this.eye);
     camera.getWorldDirection(this.way);
-    if (--this.wait > 0 && this.eye.distanceTo(sight.eye) < JUMP && this.way.dot(sight.way) > 0.97 && this.festival === this.lastFestival) return;
+    if (--this.wait > 0 && this.eye.distanceTo(sight.eye) < JUMP && this.way.dot(sight.way) > 0.97 && this.decor === this.lastDecor) return;
     this.wait = EVERY;
-    this.lastFestival = this.festival;
+    this.lastDecor = this.decor;
     sight.aim(camera);
     for (const level of LEVELS) for (const rack of this.racks[level].values()) rack.clear();
     const behind: [Copy, Rack][] = [];
     for (const spot of this.spots) {
-      if (spot.festive && !this.festival) continue;
+      if (spot.decor && spot.decor !== this.decor) continue;
       const d = sight.to(spot.x, spot.z, spot.end ? Infinity : reach);
       if (d === Infinity) continue;
       const racks = this.racks[d < (spot.near ?? this.near) ? 'near' : 'far'];
