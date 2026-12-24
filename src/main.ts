@@ -43,6 +43,13 @@ import { Spots } from './spots';
 
 type State = 'menu' | 'countdown' | 'play' | 'pause' | 'result';
 
+declare global {
+  interface Window {
+    /** Shows the page of index.html that says why the game cannot go on. */
+    stuck: (why: 'graphics' | 'lost') => void;
+  }
+}
+
 const seen = signs();
 const pace = new Pace(seen);
 /** Whether fewer people are about and simpler shapes stand in, which cannot change any more once the city is built. */
@@ -499,7 +506,13 @@ window.addEventListener('keydown', (e) => {
   else if (hud.on === 'start' && (e.code === 'ArrowDown' || e.code === 'ArrowLeft')) step(-1);
   else hud.arrow(e.code);
 });
-document.addEventListener('visibilitychange', () => document.hidden && pause());
+/** When the page came back into sight, and for how many milliseconds after that a graphics chip that gives up does so because the page was away. */
+let back = -Infinity;
+const AWAY = 5000;
+document.addEventListener('visibilitychange', () => {
+  back = performance.now();
+  if (document.hidden) pause();
+});
 
 watchPads(hud.touchPad, (pad, on) => {
   if (pad === 'honk') input.honkQueued ||= on;
@@ -795,7 +808,21 @@ boot.classList.add('open');
 document.body.classList.add('loading');
 
 const cargo = Promise.all([loadAssets(), skyPhoto(level.sky.picture)]);
-await renderer.init();
+/** What older versions of Chrome draw with when there is no graphics chip. It gets the light of most shaders wrong. */
+const MISREADS = 'Google SwiftShader';
+await (seen.chip === MISREADS ? Promise.reject() : renderer.init()).catch(() => {
+  window.stuck('graphics');
+  return new Promise(() => {});
+});
+const { onDeviceLost } = renderer;
+renderer.onDeviceLost = (info) => {
+  onDeviceLost.call(renderer, info);
+  if (state !== 'menu' && state !== 'result') save();
+  if (!document.hidden && performance.now() - back > AWAY) pace.flee();
+  renderer.setAnimationLoop(null);
+  sfx.hold(true);
+  window.stuck('lost');
+};
 const brewing = patient(renderer);
 const [assets] = await cargo;
 loading(0.85);
@@ -949,7 +976,7 @@ function unveil() {
   ready = true;
   document.body.classList.remove('loading');
   boot.classList.add('done');
-  setTimeout(() => boot.remove(), 1500);
+  setTimeout(() => boot.classList.contains('done') && boot.remove(), 1500);
   if (wish) onAction(...wish);
   else if (seen.software) hud.note('Slow? Turn on hardware acceleration in your browser.');
   catchUp();
