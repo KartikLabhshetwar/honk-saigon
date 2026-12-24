@@ -82,6 +82,8 @@ let late = 0;
 let beat = 1 / 60;
 const COUNTDOWN = 3;
 const LOOK_AHEAD = 24;
+/** Below this strength the moon, or the sun behind rain, casts shadows so faint that every other frame is enough for them. */
+const FAINT = 0.3;
 const ARRIVING = 18;
 const DIP_MS = 260;
 const LEGEND_KEY = 'honk-saigon-seen-controls';
@@ -656,6 +658,7 @@ renderer.setAnimationLoop((time) => {
   weather(dt);
   sun.target.position.copy(bike.pos).addScaledVector(bike.forward(rel), 22);
   sun.position.copy(sun.target.position).addScaledVector(mood.sunDir.value, 160);
+  sun.shadow.autoUpdate = sun.intensity >= FAINT || !sun.shadow.autoUpdate;
   heavens.follow(camera.position);
   city.look(camera, coarse ? 200 : 300);
   traffic.look(camera, coarse ? 26 : 45);
