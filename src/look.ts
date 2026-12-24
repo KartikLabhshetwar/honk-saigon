@@ -19,6 +19,9 @@ export const mood = {
   density: uniform(0.006),
   sunDir: uniform(new THREE.Vector3(0.2, 0.3, 1).normalize()),
   sunLight: uniform(new THREE.Color()),
+  /** What the colour of the sun does to dust in the air: all around, and right in front of the sun. */
+  dust: uniform(new THREE.Color()),
+  blaze: uniform(new THREE.Color()),
   /** Lamps of the police that light the street around them, and the colour they flash in just now. */
   beacons: [uniform(new THREE.Vector3()), uniform(new THREE.Vector3())],
   flash: uniform(new THREE.Color(0, 0, 0)),
@@ -616,8 +619,10 @@ const SKY_TALL = 0.56;
 const SKY_WIDE = 4096;
 const skyPicture = texture(new THREE.DataTexture(new Uint8Array([90, 90, 90, 255]), 1, 1));
 const skyView = { turn: uniform(0), lift: uniform(1), light: uniform(1), rain: uniform(new THREE.Color()), seen: uniform(1), halved: uniform(0) };
-/** How much of the sky's light reaches the lens, as through a graduated filter, so that clouds keep their shape above a shaded street. */
-const FILTER = 0.55;
+/** How much of the sky's light reaches the lens by day and by night, as through a graduated filter, so that clouds keep their shape above a shaded street. */
+const FILTER = [0.8, 0.55];
+/** The paint of an average house front. */
+const FRONT = new THREE.Vector3(0.5, 0.47, 0.38);
 skyPicture.value.needsUpdate = true;
 
 /** The light that comes from one direction of the photographed sky; `blur` picks a softer copy. */
@@ -635,8 +640,8 @@ export function air(dir: any) {
   const day: any = mood.night.oneMinus();
   const toward: any = dir.dot(mood.sunDir).max(0);
   const sky: any = skyLight(vec3(dir.x, 0.05, dir.z).normalize(), 5).mul(skyView.seen);
-  const dusty = mix(sky, vec3(sky.dot(vec3(0.3, 0.5, 0.2))).mul(vec3(1.04, 1, 0.95)), day.mul(0.55));
-  return dusty.mul(mix(mix(vec3(0.92, 0.97, 1.05), vec3(1), day), vec3(1, 0.8, 0.52), toward.pow(6).mul(day)));
+  const dusty = mix(sky, vec3(sky.dot(vec3(0.3, 0.5, 0.2))).mul(mood.dust), day.mul(0.55));
+  return dusty.mul(mix(mix(vec3(0.92, 0.97, 1.05), vec3(1), day), mood.blaze, toward.pow(3).mul(day)));
 }
 
 /** Stands two rows of far towers in the haze at the foot of the sky, with some windows lit at night. */
@@ -672,6 +677,9 @@ export class Sky {
   private dome: THREE.Mesh;
   private room = new THREE.Scene();
   private calm = uniform(SKY_TOP);
+  private fronts = uniform(0);
+  private town = uniform(0);
+  private seen = FILTER[0];
   private baker: THREE.PMREMGenerator;
   private baked: THREE.CubeRenderTarget | null = null;
   private bakedWet = 0;
@@ -683,7 +691,10 @@ export class Sky {
     this.scene = scene;
     this.baker = new THREE.PMREMGenerator(renderer);
     const dir: any = positionLocal.normalize();
-    const above = skyline(dir, skyLight(dir, 0).min(this.calm).mul(skyView.seen));
+    const flat: any = vec3(dir.x, 0, dir.z).normalize();
+    const sunny: any = flat.dot(mood.sunDir).negate().max(0);
+    const front: any = (mood.sunLight as any).mul(sunny).mul(this.fronts).div(Math.PI).add(skyLight(vec3(0, 0.8, 0).sub(flat).normalize(), 7).mul(0.7)).mul(FRONT);
+    const above = mix(skyline(dir, skyLight(dir, 0).min(this.calm).mul(skyView.seen)), front, smoothstep(0.62, 0.38, dir.y).mul(this.town));
     const ground = mood.sunLight.mul(mood.sunDir.y.max(0)).mul(0.055).add(skyLight(vec3(dir.x, 0.4, dir.z).normalize(), 7).mul(0.2));
     const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
     m.colorNode = mix(ground, above, smoothstep(-0.04, 0.004, dir.y));
@@ -711,7 +722,10 @@ export class Sky {
     if (this.shown !== level.sky.picture) return;
     const [turn, height] = level.sunAt.map(THREE.MathUtils.degToRad);
     mood.sunDir.value.set(Math.sin(turn) * Math.cos(height), Math.sin(height), Math.cos(turn) * Math.cos(height));
-    mood.sunLight.value.setHex(level.sun).multiplyScalar(level.sunIntensity);
+    const { r, g, b } = mood.sunLight.value.setHex(level.sun);
+    mood.dust.value.setRGB((r / g) ** 0.4, 1, (b / g) ** 0.4);
+    mood.blaze.value.setRGB(1, (g / r) ** 0.6, (b / r) ** 0.6);
+    mood.sunLight.value.multiplyScalar(level.sunIntensity);
     mood.density.value = level.haze;
     skyPicture.value = picture;
     skyView.halved.value = Math.log2(SKY_WIDE / (picture.image as HTMLImageElement).width);
@@ -720,6 +734,8 @@ export class Sky {
     skyView.light.value = level.sky.light;
     skyView.rain.value.setHex(level.wetSky);
     mood.wet.value = Math.max(wet, level.damp);
+    this.fronts.value = level.fronts;
+    this.seen = FILTER[+level.night];
     this.bake(wet);
   }
 
@@ -727,12 +743,14 @@ export class Sky {
     this.bakedWet = mood.rain.value = wet;
     this.calm.value = 5;
     skyView.seen.value = 1;
+    this.town.value = Math.sign(this.fronts.value);
     this.room.add(this.dome);
     this.dome.position.set(0, 0, 0);
     this.baked = this.baker.fromScene(this.room, 0.02, 1, 900, { renderTarget: this.baked });
     this.scene.add(this.dome);
     this.calm.value = SKY_TOP;
-    skyView.seen.value = FILTER;
+    skyView.seen.value = this.seen;
+    this.town.value = 0;
     this.scene.environment = this.baked.texture;
   }
 
@@ -790,7 +808,7 @@ export class Petals {
   }
 }
 
-/** Falling rain: thin streaks around the camera, and splashes where drops hit the ground. */
+/** Falling rain: thin streaks around the camera, and where drops hit the ground either a ring that spreads over it or a few flecks that jump up. */
 export class Rain {
   private meshes: THREE.InstancedMesh[];
   private rush = uniform(new THREE.Vector3());
@@ -825,18 +843,24 @@ export class Rain {
     const floorAt: any = select(max(abs(off.x), abs(off.y)).lessThan(LOT + 3), float(0.23), float(0.012));
     const toEye: any = cameraPosition.sub(vec3(spot.x, floorAt, spot.y));
     const right: any = vec3(toEye.z, 0, toEye.x.negate()).normalize();
-    const size: any = age.mul(0.09).add(0.03);
-    splash.positionNode = vec3(spot.x, floorAt, spot.y).add(right.mul((positionGeometry as any).x.mul(size))).add(vec3(0, (positionGeometry as any).y.add(0.5).mul(size).mul(0.8), 0));
-    const c: any = uv().sub(vec2(0.5, 0));
-    const crown = smoothstep(0.12, 0, abs(c.length().sub(0.42))).mul(smoothstep(0.1, 0.3, abs(sin(atan(c.x, c.y).mul(5)))));
+    const ring: any = (mod as any)(i, 2).lessThan(1);
+    const corner: any = positionGeometry;
+    const wide: any = select(ring, age.sqrt().mul(0.15).add(0.02), float(0.12));
+    splash.positionNode = vec3(spot.x, floorAt, spot.y).add(select(ring, vec3(corner.x, 0, corner.y), right.mul(corner.x).add(vec3(0, corner.y.add(0.5), 0))).mul(wide));
+    const at: any = uv().sub(0.5);
+    const wave = smoothstep(0.009, 0.001, abs(at.length().sub(0.46)).mul(wide)).mul(age.oneMinus()).mul(0.32);
+    const flecks = [0, 1, 2, 3].map((k) => {
+      const [out, up]: any[] = [hash(i.add(turn.mul(211)).add(k * 37)).sub(0.5), hash(i.add(turn.mul(157)).add(k * 59 + 11))];
+      return smoothstep(0.055, 0.02, at.sub(vec2(out.mul(age).mul(0.9), up.mul(0.7).add(0.5).mul(age).sub(age.mul(age).mul(0.9)).sub(0.45))).length());
+    }).reduce((a: any, b: any) => a.max(b));
     splash.colorNode = light(positionWorld);
-    splash.opacityNode = crown.mul(age.oneMinus().pow(1.5)).mul(mood.rain).mul(0.55);
+    splash.opacityNode = select(ring, wave, (flecks as any).mul(age.oneMinus()).mul(0.9)).mul(mood.rain);
 
     for (const m of [streak, splash]) fleeting(m);
 
     const quad = new THREE.PlaneGeometry(1, 1);
     const still = new THREE.Matrix4();
-    this.meshes = ([[streak, count], [splash, count / 4]] as const).map(([material, n]) => {
+    this.meshes = ([[streak, count], [splash, count / 2]] as const).map(([material, n]) => {
       const mesh = new THREE.InstancedMesh(quad, material, n);
       for (let k = 0; k < n; k++) mesh.setMatrixAt(k, still);
       mesh.frustumCulled = false;
@@ -1016,11 +1040,19 @@ function inside(renderer: THREE.WebGPURenderer) {
   };
 }
 
-/** Final image, as if filmed: contact shadow, a lens that can focus, motion blur, glow around bright light, film curve, grain and a soft vignette. */
+/** How far the lens follows a street that gets darker or brighter, from 0 to 1, and how bright a street in the sun is, as a power of two. */
+const EAGER = 0.45;
+const IN_SUN = -2.4;
+
+/** Final image, as if filmed: contact shadow, a lens that can focus, gets used to the light and takes blue out of the shade, motion blur, glow around bright light, film curve, grain and a soft vignette. */
 export class Finish {
   private glare = uniform(0.2);
   private glareFrom = uniform(3);
   private exposure = uniform(1);
+  /** How bright the street is, as a power of two on one single point, and how fast the lens follows it. */
+  private light = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+  private haste = uniform(1);
+  private sunny = uniform(0);
   private colour = uniform(1.12);
   private punch = uniform(0.4);
   private shutter = uniform(SHUTTER);
@@ -1029,8 +1061,8 @@ export class Finish {
   private sight = new THREE.Vector3();
   private camera: THREE.Camera;
   private pipeline: THREE.RenderPipeline;
-  /** Keeps the finished frame for the wet ground of the next one to mirror. */
-  private keep: () => void;
+  /** Meters the finished frame, and keeps it for wet ground to mirror in the next one. */
+  private after: (mirrored: boolean) => void;
   /** Draws the street anew with only this share of the picture's points across, from 0.5 to 1. The rest comes from the frames before. */
   draw: (share: number) => void = () => {};
 
@@ -1075,10 +1107,27 @@ export class Finish {
       node.value = target.texture;
       return { target, quad, halved };
     });
-    this.keep = () => {
+    const metering = new THREE.NodeMaterial();
+    metering.transparent = true;
+    metering.fragmentNode = Fn(() => {
+      const sum: any = vec2(0).toVar();
+      Loop({ start: int(0), end: int(64), type: 'int', condition: '<' }, ({ i }: any) => {
+        const at: any = vec2(0.7549, 0.5698).mul(float(i).add(hash(frameId).mul(64))).fract();
+        const grey: any = last.sample(at).rgb.dot(vec3(0.2126, 0.7152, 0.0722)).clamp(0.001, 60);
+        const counts = smoothstep(0.25, 0.55, at.y).mul(0.7).add(0.3);
+        sum.addAssign(vec2(log2(grey), 1).mul(counts));
+      });
+      return vec4(sum.x.div(sum.y).clamp(-6, -1), 0, 0, this.haste);
+    })() as any;
+    const metered = new THREE.QuadMesh(metering);
+    this.after = (mirrored) => {
       renderer.getDrawingBufferSize(size);
       last.value = whole.value;
-      for (const { target, quad, halved } of copies) {
+      renderer.autoClear = false;
+      renderer.setRenderTarget(this.light);
+      metered.render(renderer);
+      renderer.autoClear = true;
+      if (mirrored) for (const { target, quad, halved } of copies) {
         target.setSize(size.x >> halved, size.y >> halved);
         renderer.setRenderTarget(target);
         quad.render(renderer);
@@ -1102,7 +1151,9 @@ export class Finish {
     const filmed = smear(convertToTexture(smear(image, 1)), 1 / taps);
     let color: any = filmed.rgb;
     if (!coarse) color = color.add(bloom(image, this.glare as any, 0.75, this.glareFrom as any).rgb);
-    const film: any = renderOutput(vec4(color.mul(this.exposure), 1), THREE.ACESFilmicToneMapping, THREE.SRGBColorSpace);
+    const opened: any = exp2((texture(this.light.texture, vec2(0.5) as any) as any).r.mul(-EAGER)).toVar();
+    const balance = vec3(0.2, 0, -0.3).mul(opened.div(2 ** (-IN_SUN * EAGER)).sub(1).clamp(0, 0.7)).mul(this.sunny).add(1);
+    const film: any = renderOutput(vec4(color.mul(balance).mul(opened).mul(this.exposure), 1), THREE.ACESFilmicToneMapping, THREE.SRGBColorSpace);
     const grey = film.rgb.dot(vec3(0.3, 0.59, 0.11));
     let graded: any = mix(vec3(grey), film.rgb, this.colour);
     graded = mix(graded, graded.mul(graded).mul(graded.mul(-2).add(3)), this.punch);
@@ -1121,6 +1172,7 @@ export class Finish {
     this.glare.value = level.night ? 0.4 : 0.06;
     this.glareFrom.value = level.night ? 1 : 3;
     this.exposure.value = level.exposure;
+    this.sunny.value = Math.sign(level.fronts);
   }
 
   /** Focuses the lens on a place; the street behind it is soft at 1 and sharp at 0. */
@@ -1130,12 +1182,14 @@ export class Finish {
     this.open.value = soft;
   }
 
-  render(dt: number) {
+  /** Draws one frame. While the screen is `dark` anyway the lens gets used to the light at once. */
+  render(dt: number, dark = false) {
+    this.haste.value = dark ? 1 : 1 - Math.exp(dt * -2.2);
     this.camera.updateMatrixWorld();
     seenBefore.value.copy(seenNow.value);
     seenNow.value.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
     this.shutter.value = dt > 0 ? SHUTTER * Math.min(2, 1 / 60 / dt) : 0;
     this.pipeline.render();
-    if (mood.wet.value > 0.01) this.keep();
+    this.after(mood.wet.value > 0.01);
   }
 }

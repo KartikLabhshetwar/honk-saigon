@@ -20,7 +20,10 @@ export interface Level {
   /** Where the sun or moon stands: degrees round from the way every shift starts, and degrees up. */
   sunAt: [number, number];
   haze: number;
+  /** How bright the picture comes out. */
   exposure: number;
+  /** How much of the house fronts stands in the sun and throws its light back into the street. */
+  fronts: number;
   night: boolean;
   track: Track;
   patience: number;
@@ -42,8 +45,9 @@ export const LEVELS: Level[] = [
     sun: 0xffd6a6,
     sunIntensity: 10,
     sunAt: [8, 13],
-    haze: 0.0014,
-    exposure: 1.05,
+    haze: 0.0018,
+    exposure: 0.48,
+    fronts: 0.7,
     night: false,
     track: 'morning',
     patience: 1.25,
@@ -63,8 +67,9 @@ export const LEVELS: Level[] = [
     sun: 0xfff1dc,
     sunIntensity: 8.5,
     sunAt: [-24, 46],
-    haze: 0.0009,
-    exposure: 0.98,
+    haze: 0.0014,
+    exposure: 0.48,
+    fronts: 0.8,
     night: false,
     track: 'noon',
     patience: 1.05,
@@ -85,7 +90,8 @@ export const LEVELS: Level[] = [
     sunIntensity: 0.9,
     sunAt: [18, 40],
     haze: 0.003,
-    exposure: 2.6,
+    exposure: 0.82,
+    fronts: 0,
     night: false,
     track: 'monsoon',
     patience: 1.1,
@@ -106,7 +112,8 @@ export const LEVELS: Level[] = [
     sunIntensity: 0.22,
     sunAt: [34, 42],
     haze: 0.0018,
-    exposure: 1.3,
+    exposure: 0.27,
+    fronts: 0,
     night: true,
     track: 'night',
     patience: 1.0,
@@ -127,7 +134,8 @@ export const LEVELS: Level[] = [
     sunIntensity: 0.25,
     sunAt: [-26, 38],
     haze: 0.0034,
-    exposure: 1.2,
+    exposure: 0.3,
+    fronts: 0,
     night: true,
     track: 'festival',
     patience: 0.95,
@@ -150,7 +158,8 @@ export const NIGHT_SHIFT: Level = {
   sunIntensity: 0.2,
   sunAt: [16, 24],
   haze: 0.002,
-  exposure: 1.4,
+  exposure: 0.25,
+  fronts: 0,
   night: true,
   track: 'night',
   patience: 1.05,

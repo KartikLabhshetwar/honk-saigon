@@ -662,7 +662,7 @@ renderer.setAnimationLoop((time) => {
   heavens.follow(camera.position);
   city.look(camera, coarse ? 200 : 300);
   traffic.look(camera, coarse ? 26 : 45);
-  if (rehearsed) view.render(state === 'pause' ? 0 : dt);
+  if (rehearsed) view.render(state === 'pause' ? 0 : dt, shutter.busy || dipping || !boot.classList.contains('done'));
   else drawAll();
 });
 
