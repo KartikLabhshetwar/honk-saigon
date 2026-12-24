@@ -39,7 +39,7 @@ const STREETS: Record<Track, Scene> = {
   festival: { beds: [['crowd', 0.66], ['bazaar', 0.3]], bustle: 1.2 },
   sunset: { beds: [['road', 0.44], ['birds', 0.26], ['crowd', 0.36]], bustle: 1.2 },
   flowers: { beds: [['bazaar', 0.6], ['birds', 0.36]], bustle: 1.3 },
-  storm: { beds: [['storm', 0.66]], bustle: 0.5 },
+  storm: { beds: [['storm', 0.5]], bustle: 0.5 },
   match: { beds: [['victory', 0.66], ['crowd', 0.36]], bustle: 3, also: { sounds: ['airHorn', 'vuvuzela', 'cheerSmall', 'vuvuzela', 'roar'], gap: [1.5, 5], vol: 0.3 } },
   blackout: { beds: [['insects', 0.46], ['crowd', 0.2]], bustle: 0.4, also: { sounds: ['dog1', 'dog2'], gap: [5, 14], vol: 0.2 } },
 };
@@ -74,8 +74,9 @@ const SORRY: Tune = [[3, 0, 0.46], [0, 0.17, 0.5]];
 const CASHED: Tune = [[5, 0, 0.32], [7, 0.07, 0.36]];
 const STARS: Tune = [[5, 0.6, 0.42], [7, 0.82, 0.44], [9, 1.04, 0.46]];
 
-/** How loud people are in each mood. */
-const MOODS: Record<Mood, number> = { happy: 0.9, scared: 1, angry: 1, neutral: 0.8 };
+/** How loud people are in each mood, and how much louder in the rain. */
+const MOODS: Record<Mood, number> = { happy: 0.9, scared: 1, angry: 1, neutral: 0.85 };
+const LOUDER = 1.25;
 /** How loud the music is beside the quiet street of the start screen, and under a ride. */
 const HOME = 0.48;
 const RIDE = 0.3;
@@ -253,7 +254,7 @@ export class Sfx {
   setRain(on: boolean) {
     this.raining = on;
     this.loop('rainLight', on ? (this.pouring ? 0.3 : 0.6) : 0, on ? 3 : 1.5);
-    this.loop('rainHeavy', this.pouring ? 0.95 : 0, on ? 4 : 1.5);
+    this.loop('rainHeavy', this.pouring ? 0.8 : 0, on ? 4 : 1.5);
     this.lay();
     this.wind(this.gale);
     if (this.mix) this.nextThunder = this.mix.now + 1.5;
@@ -416,8 +417,8 @@ export class Sfx {
     if (!mix) return;
     const [from, len] = fresh(takes[id][mood]);
     this.speech?.gain.setTargetAtTime(0, mix.now, 0.03);
-    this.speech = mix.play(id, mix.voice, { vol: MOODS[mood], rate: between(0.98, 1.02), from, len, echo: 0.1 }) ?? undefined;
-    if (this.speech) mix.duck(len, { world: 0.75, bed: 0.65, music: 0.5 });
+    this.speech = mix.play(id, mix.voice, { vol: MOODS[mood] * (this.raining ? LOUDER : 1), rate: between(0.98, 1.02), from, len, echo: 0.1 }) ?? undefined;
+    if (this.speech) mix.duck(len, { world: 0.85, bed: 0.8, music: 0.6, words: -6 });
   }
 
   private cue(name: Sound, cue: Cue) {

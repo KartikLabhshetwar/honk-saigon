@@ -36,8 +36,9 @@ export interface Cue {
   echo?: number;
 }
 
-/** What gives way to a voice or a result: the share of its loudness that is left. */
-export type Dip = Partial<Record<'world' | 'bed' | 'music', number>>;
+/** What gives way to a voice or a result: the share of its loudness that is left, or decibels for the tones that carry words. */
+const FULL = { world: 1, bed: 1, music: 1, words: 0 };
+export type Dip = Partial<typeof FULL>;
 
 /** A sound parameter that is only touched when its goal moves enough to hear. */
 export class Dial {
@@ -137,12 +138,14 @@ export class Mixer {
   /** The left and the right half of the bed. */
   readonly sides: readonly AudioNode[];
   readonly music: GainNode;
+  /** The tones that carry words, in everything but the voices. */
+  readonly words: BiquadFilterNode;
   readonly ui: GainNode;
   muted: boolean;
   private echo: ConvolverNode;
   private game: GainNode;
   private out: GainNode;
-  private dips = { world: 1, bed: 1, music: 1, until: 0 };
+  private dips = { ...FULL, until: 0 };
   /** Until when the pause screen covers every fade. */
   private covered = 0;
 
@@ -164,9 +167,11 @@ export class Mixer {
     this.game = bus(desk);
     this.ui = bus(desk);
     this.voice = bus(this.game);
-    this.world = bus(this.game);
-    this.bed = bus(this.game);
-    this.music = bus(this.game);
+    this.words = new BiquadFilterNode(ctx, { type: 'peaking', frequency: 2000, Q: 0.5 });
+    this.words.connect(this.game);
+    this.world = bus(this.words);
+    this.bed = bus(this.words);
+    this.music = bus(this.words);
     this.sides = [-WIDTH, WIDTH].map((pan) => {
       const side = new StereoPannerNode(ctx, { pan });
       side.connect(this.bed);
@@ -213,12 +218,12 @@ export class Mixer {
     const { now, dips } = this;
     const running = now < dips.until;
     dips.until = Math.max(running ? dips.until : 0, now + time);
-    for (const name of ['world', 'bed', 'music'] as const) {
+    for (const name of ['world', 'bed', 'music', 'words'] as const) {
       const { gain } = this[name];
-      dips[name] = Math.min(running ? dips[name] : 1, to[name] ?? 1);
+      dips[name] = Math.min(running ? dips[name] : FULL[name], to[name] ?? FULL[name]);
       gain.cancelScheduledValues(now);
       gain.setTargetAtTime(dips[name], now, 0.04);
-      gain.setTargetAtTime(1, dips.until, 0.25);
+      gain.setTargetAtTime(FULL[name], dips.until, 0.25);
     }
   }
 
