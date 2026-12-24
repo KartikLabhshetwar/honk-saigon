@@ -3,7 +3,7 @@ import { createServer } from 'vite';
 
 const vite = await createServer({ logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
 try {
-  const { ahead, bearing, route, walk } = await vite.ssrLoadModule('/src/nav.ts');
+  const { bearing, bends, nextStep, route, walk } = await vite.ssrLoadModule('/src/nav.ts');
   const { hidden } = await vite.ssrLoadModule('/src/scenery.ts');
   const { CELL, GRID, ORIGIN, ROAD, makeRng, nodePos, randomSpot } = await vite.ssrLoadModule('/src/city.ts');
   const rng = makeRng(11);
@@ -19,7 +19,8 @@ try {
   for (let i = 0; i < 4000; i++) {
     const from = onRoad();
     const to = randomSpot(rng).curb;
-    const way = route(from, to);
+    const yaw = rng() * Math.PI * 2;
+    const way = route(from, to, yaw);
     let length = 0;
     for (let k = 1; k < way.length; k++) {
       const [a, b] = [way[k - 1], way[k]];
@@ -29,13 +30,10 @@ try {
     assert.ok(walk(way[0], from) <= ROAD && walk(way.at(-1), to) <= ROAD, 'the route starts at the bike and ends at the kerb');
     assert.ok(length <= walk(from, to) + CELL + ROAD, `the route takes no detour (${length.toFixed(0)} m for ${walk(from, to).toFixed(0)} m)`);
     longest = Math.max(longest, length);
-    const part = length * rng();
-    let before = 0;
-    const mark = ahead(way, part);
-    for (let k = 1; k < way.length && before < part; k++) before += Math.min(walk(way[k - 1], way[k]), part - before);
-    assert.ok(onLine(mark.x) || onLine(mark.z), 'the arrow points at a spot on the route');
-    assert.ok(near(before, part), 'the spot lies as far along as asked');
-    assert.deepEqual(ahead(way, 1e6), way.at(-1), 'looking past the end finds the end');
+    assert.ok(bends(way).length <= 3, 'no route needs more than three corners');
+    const step = nextStep(from, yaw, way, to);
+    assert.ok(step.far >= 0 && Number.isFinite(step.turn), 'every step has a distance');
+    if (step.move !== 'here') assert.ok(step.street, 'every step names a street');
   }
 
   const here = { x: 0, z: 0 };
@@ -43,6 +41,33 @@ try {
   assert.ok(near(bearing(here, 0, { x: 9, z: 0 }), Math.PI / 2), 'left is positive');
   assert.ok(near(bearing(here, Math.PI / 2, { x: 0, z: 9 }), -Math.PI / 2), 'right is negative');
   assert.ok(Math.abs(bearing(here, 31, { x: -4, z: -7 })) <= Math.PI, 'never more than half a turn');
+
+  const at = (x, z) => ({ x, z });
+  const go = (from, yaw, to) => nextStep(from, yaw, route(from, to, yaw), to);
+  const north = 0;
+  const south = Math.PI;
+
+  const straight = go(at(-2.4, 10), north, at(3.6, 150));
+  assert.equal(straight.move, 'straight', 'a goal up the same street needs no turn');
+  assert.equal(straight.street, 'Đồng Khởi');
+
+  const early = go(at(-2.4, 10), north, at(60, 99.6));
+  assert.equal(early.move, 'straight', 'a turn stays hidden while another crossing lies before it');
+  const soon = go(at(-2.4, 60), north, at(60, 99.6));
+  assert.equal(soon.move, 'left', '+x lies to the left of somebody who rides towards +z');
+  assert.equal(soon.street, 'Ngô Đức Kế');
+  assert.ok(Math.abs(soon.far - 30) < 0.01, 'the distance ends where the crossing begins');
+  assert.equal(go(at(-2.4, 60), north, at(-60, 99.6)).move, 'right');
+  assert.equal(go(at(2.4, 60), south, at(60, 99.6)).move, 'around', 'the way back starts with a turn round');
+  assert.equal(go(at(1, 96), 0.2, at(60, 99.6)).move, 'left', 'inside the crossing the turn is due now');
+  assert.equal(go(at(1, 96), 0.2, at(60, 99.6)).far, 0);
+
+  const across = [-7, -5, 0, 5, 9].map((x) => go(at(48 + x, 2.3), Math.PI / 2, at(99, -20)).move);
+  assert.deepEqual(across, ['straight', 'straight', 'straight', 'straight', 'left'], 'the way straight over a crossing stays the same on it');
+
+  const close = go(at(-2.4, 60), north, at(3.6, 70));
+  assert.equal(close.move, 'here');
+  assert.ok(close.turn > 0 && close.turn < Math.PI / 2, 'near the goal the arrow points straight at it');
 
   const [a, b, c] = [nodePos(2, 2), nodePos(2, 5), nodePos(3, 3)];
   assert.ok(!hidden(a.x, a.z, b.x, b.z), 'the whole length of a street is in view');

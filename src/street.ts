@@ -122,8 +122,8 @@ function kerbs(photo: Surface) {
   return m;
 }
 
-/** Road paint that lies in the grain of the road, grey with dirt and rubbed through where the wheels run. */
-function roadPaint(photo: Surface, dirt: Surface) {
+/** Road paint that lies in the grain of the road, grey with dirt and rubbed through where the wheels run, unless it is fresh. */
+function roadPaint(photo: Surface, dirt: Surface, fresh = 0) {
   const m = drenched(solid());
   const p: any = positionWorld;
   const near = lay(photo, TAR, 1.6);
@@ -131,9 +131,9 @@ function roadPaint(photo: Surface, dirt: Surface) {
   const worn = rubbed(at.x, soft(p.mul(0.43)));
   const patches: any = soft(p.mul(1.1)).mul(0.34).add(soft(p.mul(5)).mul(0.2));
   const rubber: any = smoothstep(-0.1, 0.5, soft(vec3(at.x.mul(4.5), at.y.mul(0.3), at.z))).mul(worn.mul(0.3).add(0.14));
-  const left = near.tone.mul(0.42).add(patches).sub(worn.mul(0.16));
+  const left = near.tone.mul(0.42).add(patches).sub(worn.mul(0.16)).add(fresh);
   const grey = lay(dirt, 5).tone.mul(0.45).add(0.55).min(1).mul(rubber.oneMinus());
-  m.colorNode = vec4(vec3(0.47, 0.455, 0.415).mul(near.tone.mul(0.6).add(0.4)).mul(grey).mul(mix(float(1), float(0.55), mood.wet)), smoothstep(0.1, 0.26, left));
+  m.colorNode = vec4(vec3(0.47, 0.455, 0.415).mul(near.tone.mul(0.6).add(0.4)).mul(grey).mul(mix(float(1), float(0.55), mood.wet)).mul(1 + fresh), smoothstep(0.1, 0.26, left));
   m.alphaTest = 0.5;
   m.normalNode = near.normal;
   const shine = mirrored(mood.wet);
@@ -312,6 +312,7 @@ export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: bool
   const crowd = new Crowd(scene, passers, assets, coarse);
   return {
     crowd,
+    paint: roadPaint(tar, dirt, 0.3),
     setFestival: (on: boolean) => (scenery.festival = on),
     look: (camera: THREE.PerspectiveCamera, reach: number) => {
       scenery.update(camera, reach);

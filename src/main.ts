@@ -10,7 +10,8 @@ import { Hud, type Errand } from './hud';
 import { Sfx } from './audio';
 import { LEVELS, NIGHT_INDEX, NIGHT_SHIFT, loadNightBest, loadProgress, nightRamp, nightUnlocked, saveNightBest, saveProgress, starsFor, timeBonus } from './levels';
 import { loadAssets } from './assets';
-import { ahead, bearing, route } from './nav';
+import { nextStep, route } from './nav';
+import { Lanes } from './lanes';
 import { Cruise } from './cruise';
 import { Chain } from './chain';
 import { Run, loadGoals } from './goals';
@@ -57,6 +58,7 @@ scene.add(sun, sun.target);
 const [assets] = await Promise.all([loadAssets(), renderer.init()]);
 loading(0.85);
 const city = await buildCity(scene, assets, coarse);
+const lanes = new Lanes(scene, city.paint);
 loading(0.92);
 const heavens = new Sky(scene, renderer);
 const petals = new Petals(scene, coarse ? 90 : 220);
@@ -81,10 +83,8 @@ let grade = 0;
 let late = 0;
 let beat = 1 / 60;
 const COUNTDOWN = 3;
-const LOOK_AHEAD = 24;
 /** Below this strength the moon, or the sun behind rain, casts shadows so faint that every other frame is enough for them. */
 const FAINT = 0.3;
-const ARRIVING = 18;
 const DIP_MS = 260;
 const LEGEND_KEY = 'honk-saigon-seen-controls';
 let legendT = 0;
@@ -195,6 +195,7 @@ function openStart() {
 function showMenu() {
   state = 'menu';
   fares.hideMarkers();
+  lanes.show([]);
   hud.showHud(false);
   setTouch(false);
   sfx.setEngine(0, false);
@@ -431,14 +432,14 @@ hud.touchPad.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
 function guide(dt: number) {
   const to = fares.target();
   const dist = rel.subVectors(to, bike.pos).length();
-  const way = route(bike.pos, to);
+  const way = route(bike.pos, to, bike.yaw);
   const riding = fares.phase === 'riding';
   const errand: Errand = riding ? 'drop' : fares.requested ? 'call' : 'pickup';
   const state = {
     errand,
     dist,
     goal: riding ? fares.rideGoal : errand === 'call' ? `${fares.name} called you` : `Pick up ${fares.name}`,
-    turn: bearing(bike.pos, bike.yaw, dist < ARRIVING ? to : ahead(way, LOOK_AHEAD)),
+    step: nextStep(bike.pos, bike.yaw, way, to),
     clock,
     speed: bike.speed,
     cash: fares.cash,
@@ -454,6 +455,7 @@ function guide(dt: number) {
     portrait: fares.portrait,
     stage: fares.stageLabel,
   };
+  lanes.show(way);
   hud.update(state, way, bike.pos, bike.yaw, to, dt);
 }
 

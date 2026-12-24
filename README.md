@@ -4,7 +4,7 @@
 
 A browser arcade game about driving a motorbike taxi (called a "xe om" in Vietnam) through rush-hour Saigon. Pick up customers waving from the sidewalk, weave through swarms of scooters and cyclos, and drop them off before their patience runs out. Clear five shifts across a day and night in the city, earning as much Vietnamese dong (VND) as you can. Money is shown as "12,000 VND"; 1,000 VND is roughly 3 Indian rupees.
 
-The city is procedural. People, motorbikes, houses, shops and street life are 3D models that the scripts in `tools/models/` build from public-domain sources: MakeHuman bodies and clothes, and photo scans, photo surfaces and photo skies from Poly Haven. The portraits are stills of those models. All sound and music come from the Web Audio API.
+The city is procedural. People, motorbikes, houses, shops and street life are 3D models that the scripts in `tools/models/` build from openly licensed sources: photographed heads from Microsoft Rocketbox, MakeHuman bodies and clothes, and photo scans, photo surfaces and photo skies from Poly Haven. The portraits are stills of those models. All sound and music come from the Web Audio API.
 
 ## Controls
 
@@ -25,7 +25,7 @@ The game plays in landscape or portrait on phones. Touch controls with icons and
 
 - Five levels: Morning Commute, Lunch Rush, Monsoon Hour, Neon Night and Festival Eve. Each has its own time limit, earnings goal, traffic density, weather and music.
 - Reach the goal to clear a level and unlock the next one. 1.5x the goal earns 2 stars, 2x earns 3 stars. Progress and best scores are saved in `localStorage`.
-- An arrow at the top of the screen points at the target and shows the distance: orange for the next customer, pink for a regular who called you, green for the drop-off. Stop inside the orange ring to pick up, then follow the green arrow, mini-map and beacon and stop inside the green ring.
+- A road sign at the top of the screen says where to turn, into which street and how far it is: amber on the way to a customer, blue on the way to a regular who called you, green on the way to the drop-off. White arrows on the road mark the lane before each corner. Stop inside the ring to pick up or drop off.
 - Your driver waits while a customer climbs on or off. The shift clock stands still for that moment.
 - The meter grows with distance. Arrive early for a bigger tip. Crashes cut the tip and break your combo; clean rides in a row raise the combo multiplier.
 - Pass close to traffic at speed for Near Miss cash. Near misses within about 2 seconds chain up to x5 into a pot that pays out when the chain ends; a crash loses the pot.
@@ -65,8 +65,8 @@ npm run build
 
 | Script | What it does |
 | --- | --- |
-| `tools/models/fetch.py` | Downloads the public-domain sources into `tools/models/source` (about 550 MB, not committed) |
-| `tools/models/people.py` | The driver, the six regulars, traffic riders, pedestrians, the police and the festival band |
+| `tools/models/fetch.py` | Downloads the openly licensed sources into `tools/models/source` (about 900 MB, not committed) and takes the photographed heads apart in Blender |
+| `tools/models/people.py` | The driver, the six regulars, traffic riders, pedestrians, the police and the festival band. `cast.py` says who wears what and whose face they have, `heads.py` sews the heads on |
 | `tools/models/vehicles.py` | The motorbikes, the scooter and the cyclo |
 | `tools/models/street.py` | House fronts and side walls, shops, trees, cables and street furniture |
 | `tools/models/events.py` | The lions with their band, and the police checkpoint |

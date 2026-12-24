@@ -29,7 +29,7 @@ const THOUGHT_GAP = 14;
 const FAST = 14;
 const DAWDLE = 4;
 const CALL_TIP = 1.5;
-const CALL_COLOR = 0xff6fa8;
+const CALL_COLOR = 0x5fa8ff;
 const PICK_COLOR = 0xffab3d;
 const DROP_COLOR = 0x4fe39a;
 
@@ -40,6 +40,8 @@ const pick = <T,>(a: T[], rand = Math.random) => a[Math.floor(rand() * a.length)
 const tier = <T,>(a: T[], stage: number) => a[Math.min(stage, a.length - 1)];
 const hurry = (bike: Bike) => 1 + Math.max(0, Math.abs(bike.speed) - 1) * 0.4;
 const manhattan = (a: THREE.Vector3, b: THREE.Vector3) => Math.abs(a.x - b.x) + Math.abs(a.z - b.z);
+/** The heading of the traffic that passes a spot on its own side of the street. */
+const inFlow = (s: Spot) => s.facing - Math.PI / 2;
 
 export class Fares {
   phase: 'waiting' | 'riding' = 'waiting';
@@ -173,7 +175,7 @@ export class Fares {
     this.board = this.leave = this.moodTime = this.thoughtIn = 0;
     this.pendingThought = this.ping = '';
     this.leaver.group.visible = false;
-    this.spawnCustomer(from);
+    this.spawnCustomer(from, 0);
     this.think(DRIVER.thoughts.start, true);
   }
 
@@ -255,9 +257,18 @@ export class Fares {
     this.talk(lines, 2.4);
   }
 
-  private spawnCustomer(from: THREE.Vector3) {
-    do this.pickup = randomSpot(this.rand);
-    while (this.pickup.pos.distanceTo(from) < 50 || this.pickup.pos.distanceTo(from) > 170);
+  /** A random spot some way off, further along the street for somebody with this heading wherever there is one. */
+  private spotAhead(from: THREE.Vector3, yaw: number, near: number, far: number) {
+    for (let k = 0; ; k++) {
+      const spot = randomSpot(this.rand);
+      const way = this.v1.subVectors(spot.curb, from);
+      const fits = way.length() >= near && way.length() <= far;
+      if (fits && (k > 60 || way.x * Math.sin(yaw) + way.z * Math.cos(yaw) > 25)) return spot;
+    }
+  }
+
+  private spawnCustomer(from: THREE.Vector3, yaw: number) {
+    this.pickup = this.spotAhead(from, yaw, 50, 170);
     this.phase = 'waiting';
     const prev = PERSONAS.indexOf(this.persona);
     const index = (prev + 1 + Math.floor(this.rand() * (PERSONAS.length - 1))) % PERSONAS.length;
@@ -444,8 +455,7 @@ export class Fares {
     this.phase = 'riding';
     this.board = BOARD_T;
     this.promoted = false;
-    do this.dest = randomSpot(this.rand);
-    while (this.dest.curb.distanceTo(this.pickup.curb) < 110 || this.dest.curb.distanceTo(this.pickup.curb) > 280);
+    this.dest = this.spotAhead(this.pickup.curb, inFlow(this.pickup), 110, 280);
     this.place = pick(PLACES, this.rand);
     this.fx = this.regulars.effects();
     this.modifier = rollModifier(this.rand());
@@ -603,7 +613,8 @@ export class Fares {
       this.lastPay = { fare: 0, tip: 0 };
       this.finishRide(bike, false);
       this.say(`Too slow! ${this.name} walked off. No fare`);
-      this.spawnCustomer(this.rand === Math.random ? bike.pos : this.dest.curb);
+      if (this.rand === Math.random) this.spawnCustomer(bike.pos, bike.yaw);
+      else this.spawnCustomer(this.dest.curb, inFlow(this.dest));
       return 'fail';
     }
     if (this.stop && bike.pos.distanceTo(this.stop.curb) < 5.5 && slow && this.board === 0) {
@@ -626,7 +637,8 @@ export class Fares {
       this.lastPay = { fare, tip };
       this.finishRide(bike, true);
       this.say(`+${vnd(fare)} fare  +${vnd(tip)} tip${this.requested ? '  call bonus' : ''}${extra}${this.combo > 1 ? `  combo x${this.combo}` : ''}${this.promoted ? `  ${p.name}: ${p.stages[this.stage]}!` : ''}`, 3.2);
-      this.spawnCustomer(this.rand === Math.random ? bike.pos : this.dest.curb);
+      if (this.rand === Math.random) this.spawnCustomer(bike.pos, bike.yaw);
+      else this.spawnCustomer(this.dest.curb, inFlow(this.dest));
       return 'drop';
     }
     return null;

@@ -7,7 +7,8 @@ import type { Regulars } from './regulars';
 import { Counter } from './ui/counter';
 import { journey, type Shift } from './ui/journey';
 import { StreetMap } from './ui/map';
-import type { Place } from './nav';
+import { Sign } from './ui/sign';
+import type { Place, Step } from './nav';
 import { CHAIN_COMBO_AT } from './chain';
 import { CHALLENGES, isDone, nextStar, type Goals, type Run } from './goals';
 import { MAX_TIER, PAINTS, UPGRADES, nextPrice, type Garage } from './garage';
@@ -58,9 +59,7 @@ const html = `
     <small data-k="levelname"></small>
   </div>
   <div class="way">
-    <svg class="arrow" data-k="arrow" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4 41 43 24 34 7 43Z"/></svg>
-    <b data-k="goal"></b>
-    <span data-k="goaldist"></span>
+    <div class="sign" data-k="sign"></div>
     <p class="toast" data-k="toast" role="status"></p>
   </div>
   <button class="halt" data-action="pause" aria-label="Pause">${ICON.pause}</button>
@@ -100,14 +99,13 @@ const html = `
 `;
 
 export type Errand = 'pickup' | 'call' | 'drop';
-const ERRAND_COLOR: Record<Errand, string> = { pickup: '#ffc163', call: '#ff9fc4', drop: '#8be8b4' };
-const CLOSE = 14;
+const ERRAND_COLOR: Record<Errand, string> = { pickup: '#ffc163', call: '#8fc4ff', drop: '#8be8b4' };
 
 export interface HudState {
   errand: Errand;
   goal: string;
   dist: number;
-  turn: number;
+  step: Step;
   clock: number;
   speed: number;
   cash: number;
@@ -169,14 +167,15 @@ export class Hud {
   private cash = new Counter(' VND');
   private map: StreetMap;
   private endless = false;
+  private sign: Sign;
   private chainPot = 0;
-  private turn = 0;
 
   constructor(root: HTMLElement, onAction: (action: string, arg?: string) => void) {
     root.insertAdjacentHTML('beforeend', html);
     root.querySelectorAll<HTMLElement>('[data-k]').forEach((e) => (this.el[e.dataset.k!] = e));
     this.el.cash.append(this.cash.el);
     this.map = new StreetMap(this.el.map as HTMLCanvasElement);
+    this.sign = new Sign(this.el.sign);
     root.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
       if (b && !b.hasAttribute('disabled')) onAction(b.dataset.action!, b.dataset.arg);
@@ -321,8 +320,8 @@ export class Hud {
       'howto',
       'How to play',
       `<ol class="rules">
-        <li>The arrow at the top shows the way. Follow the <b class="pickup">amber arrow</b> to the waving customer and stop inside the ring.</li>
-        <li>The arrow turns <b class="drop">green</b>. Follow it to the drop-off and stop inside the ring.</li>
+        <li>The road sign at the top shows your next turn, and arrows on the road mark the corner. While it is <b class="pickup">amber</b> it leads to a waving customer. Stop inside the ring.</li>
+        <li>Then the sign turns <b class="drop">green</b> and leads to the drop-off. Stop inside the ring there too.</li>
         <li>The meter grows with distance. Arrive early for a bigger tip and extra shift time. Crashes cut the tip.</li>
         <li>Clean rides in a row build a combo. Pass close to traffic at speed for Near Miss cash.</li>
         <li>Earn the goal before the shift ends to clear the level. Double it for 3 stars.</li>
@@ -383,7 +382,8 @@ export class Hud {
       `<dl class="credits">
         <div><dt>Game and code</dt><dd>Kartik Labhshetwar, ${out('https://x.com/code_kartik', '@code_kartik')} on X, ${out('https://github.com/KartikLabhshetwar', 'GitHub')}</dd></div>
         <div><dt>Film look and movement</dt><dd>Inspired by ${out('https://claude.ai/artifact/Ad1AgixsAzWAp4y6p6zkCA', 'Low Sun')} by ${out('https://x.com/brandongalang', '@brandongalang')}. No code or pictures of it are used here.</dd></div>
-        <div><dt>People</dt><dd>Built from the CC0 bodies, clothes and hair of ${out('https://static.makehumancommunity.org/', 'MakeHuman')} and its community.</dd></div>
+        <div><dt>Faces</dt><dd>Photographed heads from ${out('https://github.com/microsoft/Microsoft-Rocketbox', 'Microsoft Rocketbox')}, Copyright 2020 Microsoft, ${out('/models/people/LICENSE-rocketbox.txt', 'MIT license')}.</dd></div>
+        <div><dt>Bodies and clothes</dt><dd>CC0 models from ${out('https://static.makehumancommunity.org/', 'MakeHuman')} and its community.</dd></div>
         <div><dt>Skies, surfaces and street props</dt><dd>CC0 photographs and scans from ${out('https://polyhaven.com', 'Poly Haven')}.</dd></div>
         <div><dt>Lettering</dt><dd>Be Vietnam Pro by the Be Vietnam Pro authors, SIL Open Font License.</dd></div>
         <div><dt>Rolling counter</dt><dd>Ported from ${out('https://rareui.com', 'Rare UI')} by Swami Malode.</dd></div>
@@ -485,7 +485,7 @@ export class Hud {
     this.chainPot = pot;
     if (pot === 0) return;
     this.set('chainstep', `x${step}`);
-    this.set('chainpot', `+${vnd(pot)}`);
+    this.set('chainpot', `+${pot.toLocaleString('en-US')}`);
     this.el.chain.className = 'chain';
     void this.el.chain.offsetWidth;
     this.el.chain.className = `chain on${step >= CHAIN_COMBO_AT ? ' hot' : ''}`;
@@ -516,12 +516,8 @@ export class Hud {
     const riding = s.errand === 'drop';
     const left = Math.max(0, Math.ceil(s.clock));
     this.el.hud.dataset.errand = s.errand;
-    const swing = s.turn - this.turn;
-    this.turn += Math.atan2(Math.sin(swing), Math.cos(swing)) * (dt > 0 ? 1 - Math.exp(-dt * 8) : 1);
-    this.el.arrow.style.transform = `rotate(${(-this.turn).toFixed(3)}rad)`;
+    this.sign.update(s.step, s.goal, s.dist, dt);
     this.map.draw(me, yaw, way, to, ERRAND_COLOR[s.errand], dt);
-    this.set('goal', s.goal);
-    this.set('goaldist', s.dist < CLOSE ? 'Stop in the ring' : `${Math.round(s.dist)} m`);
     this.set('clock', clockText(left));
     this.el.clock.classList.toggle('low', left <= 15);
     this.set('speed', String(Math.round(Math.abs(s.speed) * 3.6)));

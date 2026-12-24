@@ -13,7 +13,8 @@ try {
   const { Sight } = await vite.ssrLoadModule('/src/scenery.ts');
   const { Bike } = await vite.ssrLoadModule('/src/bike.ts');
   const { Fares } = await vite.ssrLoadModule('/src/fares.ts');
-  const { HALF_BLOCK, LOT, blockCenter } = await vite.ssrLoadModule('/src/city.ts');
+  const { HALF_BLOCK, LOT, blockCenter, makeRng } = await vite.ssrLoadModule('/src/city.ts');
+  Math.random = makeRng(3);
   const assets = await testAssets(vite);
   const copies = [];
   const scene = { add: (...things) => copies.push(...things.filter((o) => o.isInstancedMesh)) };
