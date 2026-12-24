@@ -260,7 +260,7 @@ export class Bike {
 
   reset(pos: THREE.Vector3, yaw: number) {
     this.pos.copy(pos);
-    this.yaw = yaw;
+    this.yaw = this.group.rotation.y = yaw;
     this.speed = 0;
     this.steer = 0;
     this.vel.set(0, 0, 0);
