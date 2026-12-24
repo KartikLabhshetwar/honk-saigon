@@ -443,7 +443,7 @@ body:has(#overlay[data-on~="sheet"]) #hud { visibility: hidden; }
 #overlay[data-on~="pause"] { background: linear-gradient(0deg, rgb(var(--film) / 0.78), rgb(var(--film) / 0.3) 60%); }
 .card.pause { display: flex; flex-direction: column; justify-content: flex-end; }
 .card.pause .buttons { margin-top: 1.1em; }
-.card.result::before { content: ""; position: absolute; z-index: -1; inset: 0 0 0 -11em; background: linear-gradient(90deg, transparent, rgb(var(--film) / 0.7) 12em, rgb(var(--film) / 0.84)); }
+.card.result::before { content: ""; position: absolute; z-index: -1; inset: 0 0 0 -18vw; background: linear-gradient(90deg, transparent, rgb(var(--film) / 0.08) 4vw, rgb(var(--film) / 0.26) 8vw, rgb(var(--film) / 0.5) 13vw, rgb(var(--film) / 0.7) 18vw, rgb(var(--film) / 0.84)); }
 .card.result { isolation: isolate; display: flex; flex-direction: column; justify-content: center; margin-left: auto; width: max(46%, min(100%, 34em)); }
 .result .goals { max-width: 30em; margin: 0.2em 1.2em 0.3em 0; }
 .result .goals::after { animation: run 1.3s var(--ease) 0.2s backwards; }
@@ -584,7 +584,7 @@ body:has(#overlay[data-on~="sheet"]) #hud { visibility: hidden; }
   .result .facts, .rank { margin-top: 0; }
   .result .challenges { margin-top: 0.2em; }
   .result .challenges li { line-height: 1.4; }
-  .buttons { margin-top: 0.7em; }
+  .buttons { gap: 0.5em 1.4em; margin-top: 0.7em; }
 }
 
 @media (max-width: 600px) {
