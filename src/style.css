@@ -510,6 +510,7 @@ body:has(#overlay[data-on~="sheet"]) #hud { visibility: hidden; }
 @media (max-aspect-ratio: 1/1) {
   html, body { font-size: clamp(13px, 3.7vw, 17px); }
   .when small { display: none; }
+  .when p { flex-direction: column; gap: 0.25em; }
   #hud[data-mode="free"] .when b { width: min-content; font-size: 0.8em; }
   .way { top: calc(var(--t) - 0.3em); width: 61vw; margin-left: -25vw; }
   .sign { gap: 0.7em; padding: 0.5em 0.9em 0.55em 0.7em; }

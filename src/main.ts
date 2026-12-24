@@ -402,6 +402,7 @@ function save() {
 function finish() {
   state = 'result';
   fares.cash += chain.end();
+  fares.waypoint.hide();
   save();
   setTouch(false);
   hud.showHud(false);

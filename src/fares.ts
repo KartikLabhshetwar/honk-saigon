@@ -108,7 +108,7 @@ export class Fares {
   private customer = new THREE.Group();
   private figure: Figure;
   private leaver: Figure;
-  private waypoint: Waypoint;
+  readonly waypoint: Waypoint;
   private bike: Bike | null = null;
   private clock = 0;
   private hintCooldown = 0;
