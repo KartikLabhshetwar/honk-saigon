@@ -1,6 +1,6 @@
 # Honk Saigon
 
-> Honk Saigon is a free 3D browser game about driving a motorbike taxi (xe om) through rush-hour Saigon. Players pick up passengers, weave through scooters and cyclos, and earn tips across five levels (105 to 155 seconds each), an endless Night Shift and a seeded Daily Shift that is the same for every player. It needs no download or account and runs in any modern browser with WebGPU or WebGL 2, with keyboard and touch controls. Made by Kartik Labhshetwar, open source under Apache-2.0. Last updated 2026-12-23.
+> Honk Saigon is a free 3D browser game about driving a motorbike taxi (xe om) through rush-hour Saigon. Players pick up passengers, weave through scooters and cyclos, jump over ramps, fill a boost and earn tips on ten levels (105 to 165 seconds on the clock each), plus an endless Night Shift, a Daily Shift that is the same for every player and a Free Ride without a clock. It needs no download or account and runs in any modern browser with WebGPU or WebGL 2, with keyboard and touch controls. Made by Kartik Labhshetwar, open source under Apache-2.0. Last updated 2026-12-24.
 
 The game is the homepage at https://honksaigon.fun/, and a blog with guides and tips lives at https://honksaigon.fun/blog/. Request the homepage with `Accept: text/markdown` to get a Markdown description instead of the HTML game shell.
 
@@ -21,4 +21,4 @@ The game is the homepage at https://honksaigon.fun/, and a blog with guides and 
 ## Optional
 
 - [Source code](https://github.com/KartikLabhshetwar/honk-saigon): Vite, TypeScript and Three.js source, Apache-2.0 license
-- [Credits](https://raw.githubusercontent.com/KartikLabhshetwar/honk-saigon/main/CREDITS.md): authors and licenses for music, sound and UI components
+- [Credits](https://raw.githubusercontent.com/KartikLabhshetwar/honk-saigon/main/CREDITS.md): authors and licenses for models, pictures, music, sound and UI components

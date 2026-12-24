@@ -17,7 +17,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
     <title>Honk Saigon: Motorbike Taxi Browser Game</title>
-    <meta name="description" content="A browser arcade game about driving a motorbike taxi through rush-hour Saigon. Weave through the scooter swarm and get your rider there before their patience runs out." />
+    <meta name="description" content="Drive a motorbike taxi through rush-hour Saigon in a free browser game. Ten levels, from monsoon rain to a city-wide blackout. No download, no account." />
     <meta name="theme-color" content="#14100c" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -44,6 +44,17 @@
       }
       @media (scripting: none) {
         #boot { display: none; }
+        html:root, html:root body { height: auto; overflow: auto; font-size: 17px; line-height: 1.6; user-select: auto; -webkit-user-select: auto; touch-action: auto; }
+        .about { max-width: 44rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+        .about h1 { font-size: 2.4rem; line-height: 1.05; letter-spacing: -0.04em; }
+        .about h2 { margin: 2.4em 0 0.5em; line-height: 1.2; }
+        .about h3 { margin: 1.5em 0 0.2em; }
+        .about p, .about ul, .about table, .about img { margin: 0 0 1em; }
+        .about ul { padding-left: 1.2em; list-style: disc; }
+        .about a { color: #ffc163; }
+        .about img { width: 100%; height: auto; }
+        .about table { display: block; overflow-x: auto; border-collapse: collapse; }
+        .about th, .about td { padding: 0.5em 1.2em 0.5em 0; border-bottom: 1px solid rgb(255 247 232 / 0.16); text-align: left; }
       }
       #boot { --p: 0; --edge: clamp(18px, 3.1vw, 64px); position: fixed; inset: 0; z-index: 100; background: #14100c; color: #fff7e8; font: 500 clamp(13px, 0.55vw + 0.62vh + 2px, 19px)/1.4 "Be Vietnam Pro", system-ui, sans-serif; transition: opacity 0.9s ease 0.15s; }
       #boot > * { position: absolute; margin: 0; left: calc(var(--edge) + env(safe-area-inset-left, 0px)); }
@@ -59,16 +70,16 @@
         "@type": "VideoGame",
         "name": "Honk Saigon",
         "alternateName": "Honk Saigon motorbike taxi game",
-        "description": "A free 3D browser game about driving a motorbike taxi (xe om) through rush-hour Saigon. Pick up passengers, weave through scooters and cyclos, and drop riders off before their patience runs out across five levels, an endless Night Shift and a seeded Daily Shift.",
+        "description": "A free 3D browser game about driving a motorbike taxi (xe om) through rush-hour Saigon. Pick up passengers, weave through scooters and cyclos, and drop riders off before their patience runs out. The game has ten levels, an endless Night Shift, a Daily Shift that is the same for every player and a Free Ride without a clock.",
         "datePublished": "2026-12-22",
-        "dateModified": "2026-12-23",
+        "dateModified": "2026-12-24",
         "url": "https://honksaigon.fun/",
         "image": "https://honksaigon.fun/og.png",
         "screenshot": [
-          "https://honksaigon.fun/screenshots/morning-commute.jpg",
-          "https://honksaigon.fun/screenshots/monsoon-hour.jpg",
-          "https://honksaigon.fun/screenshots/neon-night.jpg",
-          "https://honksaigon.fun/screenshots/festival-eve.jpg"
+          "https://honksaigon.fun/screenshots/golden-hour.jpg",
+          "https://honksaigon.fun/screenshots/festival-eve.jpg",
+          "https://honksaigon.fun/screenshots/typhoon-warning.jpg",
+          "https://honksaigon.fun/screenshots/blackout.jpg"
         ],
         "applicationCategory": "GameApplication",
         "operatingSystem": "Any (web browser)",
@@ -112,56 +123,92 @@
     </script>
     <main class="about">
       <h1>Honk Saigon: a motorbike taxi game</h1>
-      <p>Honk Saigon is a free 3D browser game about driving a motorbike taxi, called a "xe om" in Vietnam, through rush-hour Saigon. Pick up customers waving from the sidewalk, weave through swarms of scooters and cyclos, and drop them off before their patience runs out. Clear five shifts across a day and night in the city and earn as much Vietnamese dong (VND) as you can. Each shift lasts under three minutes. There is nothing to download and no account needed: the game runs in any modern browser with WebGPU or WebGL 2, on desktop or phone.</p>
+      <h2>What is Honk Saigon?</h2>
+      <p>Honk Saigon is a free 3D browser game about driving a motorbike taxi, called a "xe om" in Vietnam, through rush-hour Saigon. You pick up customers who wave from the sidewalk, weave through swarms of scooters and cyclos, and drop them off before their patience runs out. It is an arcade driving game for one player, with ten levels, an endless Night Shift, a Daily Shift that is the same for every player and a Free Ride without a clock. You play it at honksaigon.fun on a computer, a phone or a tablet, with nothing to download and no account.</p>
       <h2>How do you play Honk Saigon?</h2>
       <ul>
-        <li>Stop inside the orange ring to pick up a customer, then follow the green arrow, mini-map and beacon to the drop-off.</li>
+        <li>Follow the road sign at the top of the screen. It names the next street, the turn and the distance. Amber leads to a customer, blue to a regular who phoned you and green to the drop-off. White arrows on the road mark the lane before a corner.</li>
+        <li>Stop inside the ring to pick up a customer, and inside the next ring to drop them off. A stop right in the middle is a perfect stop and pays 3,000 VND extra.</li>
         <li>The meter grows with distance. Arrive early for a bigger tip and 5 to 15 extra seconds on the clock. Crashes cut the tip and break your combo.</li>
         <li>Pass close to traffic at speed for Near Miss cash. Near misses within about 2 seconds chain up to x5, and a crash loses the pot.</li>
-        <li>Honk so nearby scooters move aside.</li>
-        <li>Reach the earnings goal to clear a level. 1.5x the goal earns 2 stars and 2x earns 3 stars.</li>
+        <li>Near misses, perfect stops, jumps and drop-offs fill the boost. A full boost is good for almost 3 seconds of extra speed.</li>
+        <li>Ride over a ramp at speed and you jump over the traffic. A jump pays cash, and more for every rider you fly over.</li>
+        <li>Honk, and the scooters ahead of you move aside.</li>
+        <li>Earn the level's goal in Vietnamese dong (VND) before the clock runs out. 1.5 times the goal earns 2 stars and twice the goal earns 3 stars.</li>
       </ul>
-      <h2>What levels and modes are there?</h2>
-      <p>Five levels, each with its own time limit, earnings goal, traffic, weather and music. Each level also has three challenges.</p>
+      <h2>What levels are there?</h2>
+      <p>Honk Saigon has ten levels. Each has its own clock, earnings goal, traffic, sky and music, and three challenges. The last five also have a rule that no other level has. The time below is what the clock shows at the start, and early drop-offs add to it.</p>
       <table>
-        <thead><tr><th>Level</th><th>Time limit</th><th>Earnings goal</th><th>Street event</th></tr></thead>
+        <thead><tr><th>Level</th><th>Time</th><th>Goal</th><th>What is special</th></tr></thead>
         <tbody>
-          <tr><td>Morning Commute</td><td>105 seconds</td><td>75,000 VND</td><td>None</td></tr>
-          <tr><td>Lunch Rush</td><td>130 seconds</td><td>145,000 VND</td><td>None</td></tr>
-          <tr><td>Monsoon Hour</td><td>130 seconds</td><td>140,000 VND</td><td>Flooded street</td></tr>
-          <tr><td>Neon Night</td><td>155 seconds</td><td>210,000 VND</td><td>Police checkpoint</td></tr>
-          <tr><td>Festival Eve</td><td>155 seconds</td><td>255,000 VND</td><td>Lion dance</td></tr>
+          <tr><td>Morning Commute</td><td>1:45</td><td>75,000 VND</td><td>Light traffic and patient customers</td></tr>
+          <tr><td>Lunch Rush</td><td>2:10</td><td>145,000 VND</td><td>Dense midday traffic</td></tr>
+          <tr><td>Monsoon Hour</td><td>2:10</td><td>140,000 VND</td><td>Rain, slippery roads and a flooded street</td></tr>
+          <tr><td>Neon Night</td><td>2:35</td><td>210,000 VND</td><td>Wet roads at night and a police checkpoint</td></tr>
+          <tr><td>Festival Eve</td><td>2:35</td><td>255,000 VND</td><td>A lion dance and a storm in the middle of the shift</td></tr>
+          <tr><td>Golden Hour</td><td>2:30</td><td>230,000 VND</td><td>Khoa, a rival, rides for the same customers</td></tr>
+          <tr><td>Flower Market</td><td>2:30</td><td>270,000 VND</td><td>Red envelopes with lucky money hang along your way</td></tr>
+          <tr><td>Typhoon Warning</td><td>2:30</td><td>220,000 VND</td><td>Gusts push everybody across the street</td></tr>
+          <tr><td>Football Night</td><td>2:40</td><td>330,000 VND</td><td>Fans pay for your honk, and fares pay double after a goal</td></tr>
+          <tr><td>Blackout</td><td>2:45</td><td>280,000 VND</td><td>No street lamps until you reach the goal</td></tr>
         </tbody>
       </table>
-      <img src="/screenshots/festival-eve.jpg" width="1600" height="900" loading="lazy" alt="Honk Saigon gameplay on Festival Eve: a motorbike taxi takes Aunty Lan past two dancing lions and their flag bearers under strings of red lanterns" />
-      <p>Night Shift is an endless mode that unlocks after Festival Eve: traffic and impatience keep rising, and you play to beat your best. Daily Shift is one seeded shift per day, the same for every player. Only your first run counts, and a Share button copies your result and streak.</p>
+      <img src="/screenshots/golden-hour.jpg" width="1600" height="900" loading="lazy" alt="Golden Hour in Honk Saigon: riding into the low sun behind Khoa, the rival in the orange jacket" />
+      <img src="/screenshots/typhoon-warning.jpg" width="1600" height="900" loading="lazy" alt="Typhoon Warning in Honk Saigon: bent trees and slanting rain while a gust pushes the motorbike taxi across the street" />
+      <h2>What modes are there besides the levels?</h2>
+      <ul>
+        <li>Night Shift is an endless mode that opens after Festival Eve. It has no goal. Early drop-offs buy you more time, while traffic and impatience keep rising.</li>
+        <li>Daily Shift is one shift a day with the same customers and destinations for every player. It takes turns through the ten levels, with a goal 20% higher. Only your first run counts, and a Share button copies your result and streak.</li>
+        <li>Free Ride is the second button on every level you have opened. The street, the weather, the traffic and the rule of that level stay, but there is no clock and no goal.</li>
+      </ul>
       <h2>What are the controls?</h2>
-      <p>Keyboard: W or Up to throttle, A and D or Left and Right to steer, S or Down to brake and reverse, H to honk, Esc or P to pause, M to mute. On phones and tablets, touch controls appear automatically, in landscape or portrait.</p>
+      <p>On a keyboard, press W or Up for gas, A and D or Left and Right to steer, S or Down to brake and then reverse, Space to brake hard, Shift for the boost, H to honk, Esc or P to pause and M to turn the sound on or off.</p>
+      <p>On a phone or tablet, the left thumb steers and the right thumb has Gas, Brake, Honk and Boost. Pause is at the top right. The buttons appear by themselves, in landscape and in portrait.</p>
       <h2>Who are the passengers?</h2>
-      <p>Six regular customers, each with a face, a personality and their own lines: Aunty Lan the street-food vendor, Minh the late student, Mr. Hoang the office manager, Grandma Tu, Priya the backpacker from Pune and Chef Bao with a pot of pho. Each regular has a 5-chapter story in your contacts book, told one chapter per ride. Some rides come with a twist: Rush (half the time, double tip), Fragile (a crash ruins the tip) or Two stops.</p>
+      <p>Six regulars ride with you: Aunty Lan the street-food vendor, Minh the late student, Mr. Hoang the office manager, Grandma Tu the retired teacher, Priya the backpacker from Pune and Chef Bao the pho cook. Each has a photographed face, an opinion about your riding and a 5-chapter story, told one chapter per ride and kept in your contacts.</p>
+      <p>After a first ride, a regular may phone you, and a called ride tips 1.5 times as much. About two rides in five come with a wish: rush (about half the time, double tip), fragile (a crash ruins the tip), two stops, thrill (three near misses or jumps for a double tip) or quiet (no honking, for a bigger tip).</p>
+      <img src="/screenshots/festival-eve.jpg" width="1600" height="900" loading="lazy" alt="Festival Eve in Honk Saigon: a motorbike taxi with a passenger passes a lion dance under strings of red lanterns" />
       <h2>What is the garage?</h2>
-      <p>Every shift's earnings go into savings. In the garage you spend them on a louder horn, rain tires, a comfy seat, a tuned engine and paint colours.</p>
+      <p>The garage is where you spend your savings on a louder horn, rain tires, a comfy seat, a tuned engine and four more paint colours. Everything you earn goes into the savings, also when you miss the goal.</p>
+      <h2>What does Honk Saigon look and sound like?</h2>
+      <p>Every level has its own photographed sky and light: a low morning sun with long shadows, grey monsoon rain, shop signs mirrored in wet roads, or a blackout with nothing but headlights. The engines, horns, rain and thunder are recordings, and the daytime streets and the market were recorded in Ho Chi Minh City. A Vietnamese zither plays when you earn something, and each level has its own music by Komiku.</p>
+      <img src="/screenshots/blackout.jpg" width="1600" height="900" loading="lazy" alt="Blackout in Honk Saigon: a dark street, lit only by the headlights of the traffic" />
       <h2>Guides and stories</h2>
       <ul>
-        <li><a href="/blog/why-play-honk-saigon/">Why you should play Honk Saigon</a>: nine reasons it is worth a coffee break.</li>
         <li><a href="/blog/how-to-play-honk-saigon/">How to play Honk Saigon</a>: a beginner's guide to your first shift.</li>
-        <li><a href="/blog/honk-saigon-three-star-guide/">How to get 3 stars on every level</a>: tips, combos, riders and garage upgrades.</li>
+        <li><a href="/blog/honk-saigon-levels/">All ten levels and how to beat them</a>: the rule and the three challenges of every level.</li>
+        <li><a href="/blog/honk-saigon-three-star-guide/">How to get 3 stars on every level</a>: star targets, tips, combos, boost and garage upgrades.</li>
+        <li><a href="/blog/why-play-honk-saigon/">Why you should play Honk Saigon</a>: nine reasons it is worth a coffee break.</li>
         <li><a href="/blog/what-is-a-xe-om/">What is a xe om?</a> Saigon's motorbike taxis, explained.</li>
       </ul>
       <h2>Frequently asked questions</h2>
       <h3>Is Honk Saigon free?</h3>
-      <p>Yes. Honk Saigon is free to play in the browser, with no download, sign-up or account. The source code is open under the Apache-2.0 license.</p>
-      <h3>What do I need to play?</h3>
-      <p>A modern browser with JavaScript and WebGPU or WebGL 2. The game uses WebGPU when the browser supports it and falls back to WebGL 2 automatically.</p>
-      <h3>Does Honk Saigon work on phones?</h3>
-      <p>Yes. Touch controls with icons and labels appear automatically on touch screens, and the game plays in landscape or portrait.</p>
+      <p>Yes, Honk Saigon is free to play. There are no ads before a shift and no levels to pay for. The source code is open under the Apache-2.0 license.</p>
+      <h3>Do I need a download or an account?</h3>
+      <p>No, Honk Saigon runs in the browser at honksaigon.fun, with nothing to install and no account. Only the leaderboard asks you to connect an X account, and only if you want your own scores on it.</p>
+      <h3>Which browsers and phones can run Honk Saigon?</h3>
+      <p>Honk Saigon runs in current versions of Chrome, Edge, Firefox and Safari on computers, phones and tablets. The browser needs JavaScript and WebGPU or WebGL 2. The game uses WebGPU when the browser has it and falls back to WebGL 2 by itself.</p>
+      <h3>How many levels does Honk Saigon have?</h3>
+      <p>Honk Saigon has ten levels: Morning Commute, Lunch Rush, Monsoon Hour, Neon Night, Festival Eve, Golden Hour, Flower Market, Typhoon Warning, Football Night and Blackout. Night Shift, Daily Shift and Free Ride come on top.</p>
+      <h3>How do I unlock the next level in Honk Saigon?</h3>
+      <p>Earn the goal of a level before its clock runs out, because one star opens the next level. The Night Shift opens with a star on Festival Eve. The Daily Shift is open from the start.</p>
+      <h3>How do I turn on the boost?</h3>
+      <p>Press Shift on a keyboard or tap Boost on a touch screen when the boost is full. It is full at the start of every shift and lasts almost 3 seconds. Near misses, perfect stops, jumps and drop-offs fill it again, and a crash ends it early.</p>
+      <h3>How do I beat Khoa in Golden Hour?</h3>
+      <p>Stop at the customer before Khoa does. Khoa is the rival in the orange jacket, and the note under the road sign says how many metres he has left. Keep your boost for that stretch. Beating him pays 4,000 VND and fills a quarter of the boost.</p>
+      <h3>What is Free Ride?</h3>
+      <p>Free Ride is Honk Saigon without a clock and without a goal, on any level you have opened. Customers wait longer, and what you earn goes into your garage savings. It does not count for stars, challenges, best scores or the leaderboard.</p>
       <h3>What is a xe om?</h3>
-      <p>A xe om is a motorbike taxi in Vietnam: the passenger rides on the back seat behind the driver. The name means "hug bike". In Honk Saigon you are the xe om driver.</p>
+      <p>A xe om is a motorbike taxi in Vietnam: the passenger rides on the back seat behind the driver. "Xe" means vehicle and "om" means to hug, because the passenger holds on to the driver. In Honk Saigon you are the xe om driver.</p>
       <h3>Is my progress saved?</h3>
-      <p>Yes. Unlocked levels, stars, best scores, garage savings and your Daily Shift streak are saved in your browser's local storage.</p>
+      <p>Yes, your browser keeps your open levels, stars, best scores, challenges, savings, story chapters and Daily Shift streak on your device. They do not move to another browser or phone.</p>
+      <h3>Does Honk Saigon have a leaderboard?</h3>
+      <p>Yes, every level, the Night Shift and each Daily Shift has a leaderboard that anyone can read. To put your own score on it, you connect an X account.</p>
+      <h3>Is the art in Honk Saigon AI-generated?</h3>
+      <p>No, no picture in the game was made by an image generator. The faces come from the photographed heads of Microsoft Rocketbox (MIT license), the bodies and clothes come from MakeHuman (CC0), and the skies, road surfaces and many street props are photographs and scans from Poly Haven (CC0).</p>
       <h3>Who made Honk Saigon?</h3>
-      <p>Honk Saigon was made by <a href="https://x.com/code_kartik">Kartik Labhshetwar</a>. The source code is on <a href="https://github.com/KartikLabhshetwar/honk-saigon">GitHub</a> under the Apache-2.0 license. The music is by Komiku and the sounds are from Freesound, all CC0.</p>
-      <p>Last updated <time datetime="2026-12-23">23 December 2026</time>. A Markdown version of this page is at <a href="/index.md">/index.md</a> and a site summary for AI agents is at <a href="/llms.txt">/llms.txt</a>.</p>
+      <p>Honk Saigon was made by <a href="https://x.com/code_kartik">Kartik Labhshetwar</a>. The source code is on <a href="https://github.com/KartikLabhshetwar/honk-saigon">GitHub</a> under the Apache-2.0 license. The music is by Komiku, and the sounds are recordings from Freesound and the Versilian Community Sample Library. Music and sounds are all CC0.</p>
+      <p>First published <time datetime="2026-12-22">22 December 2026</time>, last updated <time datetime="2026-12-24">24 December 2026</time>. A Markdown version of this page is at <a href="/index.md">/index.md</a> and a site summary for AI agents is at <a href="/llms.txt">/llms.txt</a>.</p>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
