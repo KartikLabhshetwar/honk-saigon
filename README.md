@@ -75,6 +75,12 @@ There is no background music. You hear the street. The sound effects, street rec
 
 There is no UI framework. `src/hud.ts` draws the HUD, and every page is a small module in `src/ui/` that returns its HTML as a template string. Buttons carry `data-action`, and `onAction` in `src/main.ts` handles them. All of it is written for this game.
 
+- **Pages.** `page()` in `src/ui/parts.ts` gives a page its back button, its title and one section that scrolls below them.
+- **Garage and Contacts.** The bike, or the chosen regular, stands in the live street. `src/studio.ts` finds a free spot there and moves the camera to it. `npm run check` fails when something stands between the camera and them.
+- **Keyboard.** Escape goes back. A row of buttons with `data-keys` also answers the arrow keys (`arrow()` in `src/hud.ts`). When a page is drawn again, the focus stays on the same control.
+- **Credits.** `npm run check` fails when the author of a sound is in `CREDITS.md` but not on the Credits page.
+- **Contrast.** Text on the street needs 4.5:1 against the real picture. Look at new text in Morning Commute, Golden Hour and Flower Market, the brightest levels.
+
 ## Development
 
 ```bash
