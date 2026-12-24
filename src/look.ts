@@ -59,8 +59,8 @@ export const finer: any = uniform(0);
 
 const photo = (map: THREE.Texture, at?: any): any => texture(map, at).bias(finer);
 
-/** Whether this is a browser from 2023 or later: older ones get colours or edges wrong when they read a picture away from the main thread. */
-const NEW = 'popover' in (globalThis.HTMLElement?.prototype ?? {});
+/** Whether this is a browser from 2023 or later. Older ones get colours or edges wrong when they read a picture away from the main thread. */
+export const NEW = 'popover' in (globalThis.HTMLElement?.prototype ?? {});
 let told: (webgpu: boolean) => void;
 const webgpu = new Promise<boolean>((r) => (told = r));
 

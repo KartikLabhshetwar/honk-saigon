@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import './style.css';
 import { makeRng, nodePos } from './city';
 import { buildCity } from './street';
-import { Finish, Petals, Rain, Sky, blow, haze, idle, mood, patient, pictures, skyPhoto, soften } from './look';
+import { Finish, NEW, Petals, Rain, Sky, blow, haze, idle, mood, patient, pictures, skyPhoto, soften } from './look';
 import { Bike, Input } from './bike';
 import { Traffic } from './traffic';
 import { Fares, vnd } from './fares';
@@ -49,6 +49,8 @@ declare global {
     stuck: (why: 'graphics' | 'lost') => void;
   }
 }
+
+if (!NEW) await import('./older');
 
 const seen = signs();
 const pace = new Pace(seen);
