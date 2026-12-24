@@ -6,6 +6,7 @@ import type { Fares } from './fares';
 import type { Run } from './goals';
 import type { Litter } from './look';
 import type { Place } from './nav';
+import type { Party } from './party';
 import type { Traffic } from './traffic';
 
 /** What the rule of a level can see and change. */
@@ -14,6 +15,7 @@ export interface Stage {
   readonly fares: Fares;
   readonly traffic: Traffic;
   readonly boost: Boost;
+  readonly party: Party;
   readonly sfx: Sfx;
   readonly camera: THREE.PerspectiveCamera;
   readonly run: Run;

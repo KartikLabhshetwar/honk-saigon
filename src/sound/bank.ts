@@ -69,6 +69,8 @@ const RARE = {
   roar: ['sfx/roar.mp3'],
   airHorn: ['sfx/air-horn.mp3'],
   vuvuzela: ['sfx/vuvuzela.mp3'],
+  firework1: ['sfx/firework-1.mp3'],
+  firework2: ['sfx/firework-2.mp3'],
   dog1: ['sfx/dog-1.mp3'],
   dog2: ['sfx/dog-2.mp3'],
 } as const;

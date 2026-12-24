@@ -63,7 +63,9 @@ try {
   const heard = [];
   const sfx = new Proxy({}, { get: (_, name) => (...args) => void heard.push([name, ...args]) });
   const feats = {};
-  const stage = { bike, fares, traffic, boost: new Boost(), sfx, camera, run: { feat: (kind, n = 1) => (feats[kind] = (feats[kind] ?? 0) + n) }, clock: 60, goal: 100000, rand: rng };
+  const { Party } = await load('party');
+  const party = new Party(scene, true);
+  const stage = { bike, fares, traffic, boost: new Boost(), party, sfx, camera, run: { feat: (kind, n = 1) => (feats[kind] = (feats[kind] ?? 0) + n) }, clock: 60, goal: 100000, rand: rng };
   const level = (name) => LEVELS.find((l) => l.twist === name);
   const open = (rule, name, yaw = 0) => {
     const { traffic: scooters, cyclos } = level(name);
@@ -150,13 +152,19 @@ try {
   assert.ok(red.length > 30 && red.length < traffic.list.length * 0.6, `many ride with a flag, but not all (${red.length} of ${traffic.list.length})`);
   let doubled = 0;
   let goals = 0;
+  let showers = 0;
   for (let t = 0, was = 1; t < 160 || fares.bonus > 1; t += 1 / FPS) {
     tick(fans);
+    party.update(1 / FPS, bike, sfx);
     if (fares.bonus > was) goals++;
+    if (fares.bonus > 1) showers = Math.max(showers, party.confetti);
+    else if (t > 1) assert.equal(party.confetti, 0, 'the streets are clean again when the party is over');
     was = fares.bonus;
     doubled += (fares.bonus === 2) / FPS;
   }
   assert.ok(goals >= 2 && goals <= 5 && Math.abs(doubled / goals - 15) < 0.5, `Vietnam scores a few times and every goal is a party (${goals} goals, ${doubled.toFixed(0)} s)`);
+  const bangs = heard.filter(([name]) => name === 'firework').length / goals;
+  assert.ok(showers > 0.9 && bangs > 12 && bangs < 42, `every goal brings confetti and fireworks (${showers.toFixed(2)}, ${bangs.toFixed(0)} bursts)`);
   for (const v of traffic.list) v.p.set(bike.pos.x + 60, 0, bike.pos.z);
   red.slice(0, 3).forEach((v, k) => v.p.set(bike.pos.x + 2 + k, 0, bike.pos.z + 3));
   for (const fan of fans.fans) fan.tired = 0;

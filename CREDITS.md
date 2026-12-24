@@ -74,6 +74,8 @@ Every sound effect and voice in `public/audio/` is derived from recordings relea
 | `public/audio/sfx/roar.mp3` | 528799 | 19 Football Crowd - Reaction To Goal.flac | D.jones | CC0 1.0 | https://freesound.org/people/D.jones/sounds/528799/ |
 | `public/audio/sfx/air-horn.mp3` | 131930 | Industrial Air Horn | mcpable | CC0 1.0 | https://freesound.org/people/mcpable/sounds/131930/ |
 | `public/audio/sfx/vuvuzela.mp3` | 557276 | Vuvuzela | nomerodin1 | CC0 1.0 | https://freesound.org/people/nomerodin1/sounds/557276/ |
+| `public/audio/sfx/firework-1.mp3` | 552699 | FRWKRec_Single Firework With City Reverb_Jaku5.wav | jakubp.jp | CC0 1.0 | https://freesound.org/people/jakubp.jp/sounds/552699/ |
+| `public/audio/sfx/firework-2.mp3` | 455453 | Single Firework | richwise | CC0 1.0 | https://freesound.org/people/richwise/sounds/455453/ |
 | `public/audio/sfx/dog-1.mp3` | 883754 | Chó Sủa - Dog Bark | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/883754/ |
 | `public/audio/sfx/dog-2.mp3` | 883754 | Chó Sủa - Dog Bark | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/883754/ |
 

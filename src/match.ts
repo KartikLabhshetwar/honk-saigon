@@ -18,7 +18,8 @@ const AGAIN = 12;
 const FIRST = [22, 40];
 const NEXT = [36, 55];
 const PARTY = 15;
-const CONFETTI = 9;
+/** How long the confetti and the fireworks of a goal last. */
+const SHOW = 9;
 /** The flag: how long and how high it is, and where its pole stands on a scooter. */
 const FLAG = { long: 1.08, high: 0.72 };
 const POLE = { x: -0.2, z: -0.72, low: 0.62, high: 2.5, tilt: 0.16 };
@@ -68,14 +69,11 @@ function flagged(): [THREE.BufferGeometry, THREE.Material][] {
 
 /** The night of a match: fans with flags ride through the city, and every goal is a party. */
 export class Fans extends Twist {
-  litter = 'confetti' as const;
-  fill = 0;
   private flags: Herd<Vehicle>;
   private fans: { v: Vehicle; dyes: THREE.Color[]; tired: number }[] = [];
   private goals = 0;
   private next = 0;
   private party = 0;
-  private rain = 0;
   private news = 0;
 
   constructor(scene: THREE.Scene, room: number) {
@@ -86,7 +84,7 @@ export class Fans extends Twist {
   enter({ traffic }: Stage) {
     this.fans = traffic.list.filter((v) => !v.cyclo && PLAIN.includes(v.slot % KINDS)).map((v) => ({ v, dyes: v.dyes, tired: 0 }));
     for (const { v } of this.fans) traffic.dress(v, [RED]);
-    this.party = this.rain = 0;
+    this.party = 0;
     this.tell('');
   }
 
@@ -103,12 +101,11 @@ export class Fans extends Twist {
     }
     this.flags.settle();
     this.fans = [];
-    this.fill = 0;
     fares.bonus = 1;
     this.tell('');
   }
 
-  update(dt: number, { fares, sfx, rand }: Stage) {
+  update(dt: number, { fares, party, sfx, rand }: Stage) {
     for (const fan of this.fans) fan.tired = Math.max(0, fan.tired - dt);
     this.news = Math.max(0, this.news - dt);
     if (this.party > 0) {
@@ -118,7 +115,7 @@ export class Fans extends Twist {
       this.goals++;
       this.next = between(NEXT, rand());
       this.party = PARTY;
-      this.rain = CONFETTI;
+      party.start(SHOW, true);
       fares.bonus = 2;
       for (const { v } of this.fans) v.cheer = 3.5 + rand() * 3;
       sfx.cheer();
@@ -142,10 +139,7 @@ export class Fans extends Twist {
     this.news = 2;
   }
 
-  look(dt: number) {
-    this.rain = Math.max(0, this.rain - dt);
-    this.fill += (Math.min(1, this.rain) - this.fill) * Math.min(1, dt * 2.5);
-    if (this.fill < 0.01) this.fill = 0;
+  look() {
     for (const { v } of this.fans) {
       if (v.seen) this.flags.show(v, [v.place], [RED]);
       else this.flags.hide(v);

@@ -11,6 +11,9 @@ import { CELL, LOT, ORIGIN } from './city';
 import type { Level } from './levels';
 import { dice, soft } from './noise';
 
+/** Whether the player asked for a calm picture, without flashes. */
+export const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 export const mood = {
   wet: uniform(0),
   rain: uniform(0),

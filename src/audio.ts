@@ -48,14 +48,15 @@ const STREETS: Record<Place, { vol: number; bustle: number; also?: { sounds: Sou
 };
 
 const WET: Sound[] = ['rainLight', 'rainHeavy', 'spray', 'splash1', 'splash2', 'wade', 'windHowl', 'thunderNear1', 'thunderNear2', 'thunderFar1', 'thunderFar2'];
+const BANGS: Sound[] = ['firework1', 'firework2'];
 /** The sounds that belong to single shifts. */
 const NEEDS: Partial<Record<Track, Sound[]>> = {
   monsoon: WET,
   storm: WET,
-  night: ['whistleLong', 'whistleShort', ...WET],
-  festival: ['lionDrums', ...WET],
-  match: ['airHorn', 'vuvuzela', 'cheerSmall', 'roar'],
-  blackout: ['dog1', 'dog2'],
+  night: ['whistleLong', 'whistleShort', ...BANGS, ...WET],
+  festival: ['lionDrums', ...BANGS, ...WET],
+  match: ['airHorn', 'vuvuzela', 'cheerSmall', 'roar', ...BANGS],
+  blackout: ['dog1', 'dog2', ...BANGS],
 };
 const DOWNPOURS: Track[] = ['monsoon', 'storm'];
 
@@ -387,6 +388,11 @@ export class Sfx {
   /** One note for each star as it lands. */
   stars(count: number) {
     this.tune(STARS.slice(0, count));
+  }
+
+  /** A burst of fireworks over the roofs, `at` seconds from now. */
+  firework(at: number) {
+    this.mix?.play(pick(BANGS), this.mix.world, { vol: between(0.3, 0.55), rate: between(0.8, 1.12), at });
   }
 
   cheer() {

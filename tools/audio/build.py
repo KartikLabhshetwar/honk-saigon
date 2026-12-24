@@ -103,6 +103,8 @@ SHOTS = {
     "sfx/roar.mp3": Shot("528799", 3.6, 8.0, 150, 3.0, True),
     "sfx/air-horn.mp3": Shot("131930", 0.36, 1.9, 200, 0.1),
     "sfx/vuvuzela.mp3": Shot("557276", 0.36, 1.05, 200, 0.05),
+    "sfx/firework-1.mp3": Shot("552699", 0.02, 3.0, 40, 1.6, True),
+    "sfx/firework-2.mp3": Shot("455453", 3.5, 2.0, 40, 1.0, True),
     "sfx/dog-1.mp3": Shot("883754", 8.9, 0.85, 250, 0.1),
     "sfx/dog-2.mp3": Shot("883754", 13.4, 1.2, 250, 0.1),
     "sfx/coins.mp3": Shot("223341", 0.33, 0.94, 200),
@@ -411,7 +413,7 @@ def main(raw: Path, only: list[str]) -> None:
         for dest in pool.map(partial(make, raw), want):
             print(f"{dest} {(OUT / dest).stat().st_size / 1e3:.0f} KB")
     total = sum(p.stat().st_size for p in OUT.rglob("*.mp3"))
-    assert total < 21e6, total
+    assert total < 21.5e6, total
     print(f"total {total / 1e6:.2f} MB")
 
 

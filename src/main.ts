@@ -24,6 +24,7 @@ import { BEAT } from './liondance';
 import { steady } from './show';
 import { Effects } from './effects';
 import { Twist, type Stage } from './twist';
+import { Party } from './party';
 import { Rival } from './rival';
 import { Gifts } from './gifts';
 import { Gusts } from './gusts';
@@ -80,6 +81,7 @@ const traffic = new Traffic(scene, Math.max(...LEVELS.map((l) => l.traffic)), Ma
 const fares = new Fares(scene, assets);
 const chain = new Chain();
 const boost = new Boost();
+const party = new Party(scene, coarse);
 const sfx = new Sfx(coarse);
 const hud = new Hud(root, onAction);
 const shutter = new Shutter(root);
@@ -145,6 +147,8 @@ let endless = false;
 let free = false;
 /** How much of the cash is in the savings already. */
 let kept = 0;
+/** How many stars this shift has celebrated. */
+let stars = 0;
 let nightBest = loadNightBest();
 let rampTraffic = 0;
 let daily: { day: number; scored: boolean } | null = null;
@@ -156,6 +160,7 @@ const stage: Stage = {
   fares,
   traffic,
   boost,
+  party,
   sfx,
   camera,
   get run() {
@@ -302,7 +307,8 @@ function ride() {
   fares.reset(bike.pos, level.patience * perk.patience * (free ? EASY : 1), daily ? dailyRng(daily.day) : undefined);
   chain.end();
   boost.reset();
-  over = kept = 0;
+  over = kept = stars = 0;
+  party.stop();
   run = new Run(goals, daily || free ? -1 : levelIndex);
   hud.ghost(null);
   clock = free ? Infinity : level.time;
@@ -554,7 +560,7 @@ function weather(dt: number) {
   if (state !== 'pause') wet += ((raining ? 1 : 0) - wet) * Math.min(1, dt * 0.7);
   heavens.weather(level, wet);
   blow(twist.air, dt);
-  petals.set(twist.litter, twist.fill, wet);
+  petals.set(party.confetti > 0 ? 'confetti' : twist.litter, party.confetti || twist.fill, wet);
   sun.intensity = level.sunIntensity * (1 - 0.8 * wet) + mood.bolt.value * STRIKE;
   rain.update(camera, state === 'pause' ? 0 : dt);
 }
@@ -681,6 +687,7 @@ function play(dt: number) {
       traffic.setDensity(ramp.traffic, ramp.cyclos, bike, true);
     }
   }
+  celebrate();
   run.sample(elapsed, fares.cash);
   hud.ghost(run.pace(elapsed, fares.cash));
   for (const c of run.completed()) fares.say(`Challenge done: ${c.text}`, 2.6);
@@ -688,6 +695,18 @@ function play(dt: number) {
     clock = 0;
     finish();
   }
+}
+
+/** Throws a party in the middle of the ride for every star that the shift earns, or for the best night so far. */
+function celebrate() {
+  const earned = free ? 0 : endless ? +(nightBest > 0 && fares.cash > nightBest) : starsFor(fares.cash, level.goal);
+  if (earned <= stars) return;
+  stars = earned;
+  party.start(4 + 2 * earned, level.night);
+  sfx.cheer();
+  hud.countdown('★'.repeat(earned));
+  const { goal } = level;
+  fares.say(endless ? 'Your best night so far!' : [`Goal reached! Two stars at ${vnd(goal * 1.5)}`, `Two stars! Three at ${vnd(goal * 2)}`, 'Three stars! The city loves you'][earned - 1], 3.4);
 }
 
 /** Draws the game more or less finely. */
@@ -797,6 +816,7 @@ renderer.setAnimationLoop((time) => {
   city.look(camera, coarse ? 200 : 300);
   traffic.look(camera, coarse ? 26 : 45);
   twist.look(state === 'pause' ? 0 : dt, stage);
+  party.update(state === 'pause' ? 0 : dt, bike, sfx);
   if (rehearsed) view.render(state === 'pause' ? 0 : dt, shutter.busy || dipping || !boot.classList.contains('done'));
   else drawAll();
 });

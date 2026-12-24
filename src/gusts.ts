@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { vnd } from './fares';
-import { mood } from './look';
+import { calm, mood } from './look';
 import { Twist, type Stage } from './twist';
 
 /** The wind of the storm in m/s, and how much a gust adds to it. */
@@ -23,7 +23,6 @@ const STRIKES = [11, 20];
 const DELAY = [0.4, 2.7];
 /** How bright a strike is at which second. */
 const FLASH = [[0, 1], [0.07, 0.12], [0.15, 0.8], [0.24, 0.3], [0.6, 0]];
-const steady = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const between = ([from, to]: number[], chance: number) => from + (to - from) * chance;
 
 /** A typhoon: gusts that push everybody across the street, and lightning. */
@@ -138,7 +137,7 @@ export class Gusts extends Twist {
       sfx.thunder(0.35 + 0.65 * rand());
     }
     this.flash += dt;
-    mood.bolt.value = steady ? 0 : glare(this.flash);
+    mood.bolt.value = calm ? 0 : glare(this.flash);
   }
 }
 
