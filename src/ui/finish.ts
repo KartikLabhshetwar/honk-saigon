@@ -3,7 +3,7 @@ import { vnd } from '../fares';
 import { nextStar, type Run } from '../goals';
 import { LEVELS, NIGHT_SHIFT, type Level } from '../levels';
 import type { Saved } from '../net';
-import { ICON, challengeList, esc, goalLine, plural } from './parts';
+import { challengeList, goalLine, plural, signUp } from './parts';
 
 /** What was earned beside the driver. The sum itself is counted up in `.total`, the line below it leads over the goal to three stars. */
 const finish = (shift: string, title: string, share: number | null, body: string, buttons: string) =>
@@ -55,9 +55,9 @@ export const dailyResult = (day: number, l: Level, cash: number, rides: number, 
 
 /** Where the shift stands on its leaderboard, or nothing when it cannot be saved. */
 export function rank(saved: Saved, signIn: boolean, boardId: string) {
-  if (saved.kind === 'offline' || (saved.kind === 'ticket' && !signIn)) return null;
+  if (saved.kind === 'offline') return null;
   const place = `<b class="place">#${saved.rank}</b>`;
   return saved.kind === 'saved'
     ? `${place}<p>${saved.improved ? `of ${plural(saved.total, 'driver')} on the leaderboard` : `Your best still stands: ${vnd(saved.best)}`}</p><button class="text" data-action="board" data-arg="${boardId}">See the board</button>`
-    : `${place}<p>Connect X to put your name here</p><button class="text" data-action="connect" data-arg="${esc(saved.ticket)}">${ICON.x}Save my score</button>`;
+    : `${place}<p>on the leaderboard</p>${signUp(signIn)}`;
 }

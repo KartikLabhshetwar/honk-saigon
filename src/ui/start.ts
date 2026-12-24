@@ -16,10 +16,12 @@ export interface StartState {
   muted: boolean;
   music: boolean;
   account: Account;
+  /** The board of a finished shift that waits for a name. */
+  waiting: string;
 }
 
 /** The chosen shift over the live street, with the route of every shift beside it. */
-export function start({ pick, level, progress, goals, nightBest, daily, muted, music, account }: StartState) {
+export function start({ pick, level, progress, goals, nightBest, daily, muted, music, account, waiting }: StartState) {
   const night = pick === NIGHT_INDEX;
   const day = dayNumber();
   const played = pick === 'daily' && daily.last === day;
@@ -31,8 +33,15 @@ export function start({ pick, level, progress, goals, nightBest, daily, muted, m
       ? `<p class="tip">${played ? 'You already rode today. This run is practice.' : 'Your first run today counts. Later runs are practice.'} Streak: ${plural(liveStreak(daily, day), 'day')}.</p>`
       : `<p class="tip">${level.tip}</p>${night ? '' : challengeList(pick, goals)}`;
   const link = (action: string, label: string, extra = '') => `<button class="text" data-action="${action}" ${extra}>${label}</button>`;
-  const who = account.user ? link('account', `${avatar(account.user)}@${esc(account.user.handle)}`) : account.signIn ? link('connect', `${ICON.x}Connect X`) : '';
-  const board = who ? link('board', 'Leaderboard', `data-arg="${pick === 'daily' ? `d${day}` : night ? 'night' : `l${pick}`}"`) : '';
+  const { user } = account;
+  const who = user
+    ? link('account', `${avatar(user)}${user.handle ? `@${esc(user.handle)}` : `<bdi>${esc(user.name)}</bdi>`}`)
+    : waiting
+      ? link('board', 'Put your name on the board', `data-arg="${waiting}"`)
+      : account.signIn
+        ? link('connect', `${ICON.x}Connect X`)
+        : '';
+  const board = account.names ? link('board', 'Leaderboard', `data-arg="${pick === 'daily' ? `d${day}` : night ? 'night' : `l${pick}`}"`) : '';
   return `<header><h1>Honk Saigon</h1><p>Get them there before their patience runs out</p></header>
       <nav class="links" aria-label="Menu">${link('daily', `Daily Shift #${day}`, `aria-pressed="${pick === 'daily'}"`)}${board}${link('contacts', 'Contacts')}${link('garage', 'Garage')}${link('howto', 'How to play')}</nav>
       ${journey(pick, progress)}

@@ -1,4 +1,5 @@
 import { LEVELS, NIGHT_SHIFT } from '../src/levels.ts';
+import { faultOf, keyOf, tidy } from './names.js';
 import { challengeFor, open, randomToken, seal } from './tokens.js';
 
 const LAUNCH = Date.UTC(2026, 11, 22);
@@ -6,7 +7,7 @@ const DAY_MS = 86400000;
 const TOP = 50;
 const SESSION = '__Host-honk';
 const HANDSHAKE = '__Host-honk-x';
-const SESSION_S = 90 * 86400;
+const SESSION_S = 365 * 86400;
 const HANDSHAKE_S = 600;
 const RUN_S = 3 * 3600;
 const TICKET_S = 86400;
@@ -42,6 +43,7 @@ export function shiftSeconds(board) {
 }
 
 const canSignIn = (env) => Boolean(env.X_CLIENT_ID && env.X_CLIENT_SECRET && env.SESSION_SECRET);
+const sessionOf = async (env, player) => cookie(SESSION, await seal(env.SESSION_SECRET, 'session', { player }, SESSION_S), SESSION_S);
 
 async function playerOf(request, env) {
   const session = env.SESSION_SECRET && (await open(env.SESSION_SECRET, 'session', readCookie(request, SESSION)));
@@ -77,9 +79,36 @@ async function save(env, player, { board, nonce, score, rides }) {
   return json({ kind: 'saved', board, rank: place.rank, total: await totalOf(env, board), best: place.score, improved: write.meta.changes > 0 });
 }
 
+/** Opens an account under a free name, with a finished shift as its first score. The browser that asked is its only key. */
+async function join(env, name, shift) {
+  const fault = faultOf(name);
+  if (fault) return refuse(422, fault);
+  const id = `n:${keyOf(name)}`;
+  const { meta } = await env.DB.prepare("INSERT INTO players (id, handle, name, avatar, joined) VALUES (?, '', ?, '', ?) ON CONFLICT DO NOTHING").bind(id, name, Date.now()).run();
+  if (!meta.changes) return refuse(409, 'Somebody already rides under this name.');
+  const saved = await save(env, { id }, shift).catch(() => refuse(500, 'The leaderboard failed. Try again.'));
+  if (saved.ok) saved.headers.append('Set-Cookie', await sessionOf(env, id));
+  else await env.DB.prepare('DELETE FROM players WHERE id = ?').bind(id).run();
+  return saved;
+}
+
+/** Hands what somebody rode under a name over to the X account they sign in with. */
+const moveScores = (env, from, to) =>
+  env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO scores (board, player, score, rides, at) SELECT board, ?1, score, rides, at FROM scores WHERE player = ?2
+       ON CONFLICT (board, player) DO UPDATE SET score = excluded.score, rides = excluded.rides, at = excluded.at
+       WHERE excluded.score > scores.score AND excluded.board NOT LIKE 'd%'`,
+    ).bind(to, from),
+    env.DB.prepare('UPDATE runs SET player = ?1 WHERE player = ?2').bind(to, from),
+    env.DB.prepare('DELETE FROM scores WHERE player = ?').bind(from),
+    env.DB.prepare('DELETE FROM players WHERE id = ?').bind(from),
+  ]);
+
 async function me(request, env) {
   const player = await playerOf(request, env);
-  return json({ signIn: canSignIn(env), user: player && { handle: player.handle, name: player.name, avatar: player.avatar } });
+  const user = player && { handle: player.handle, name: player.name, avatar: player.avatar };
+  return json({ names: Boolean(env.SESSION_SECRET), signIn: canSignIn(env), user }, 200, player ? { 'Set-Cookie': await sessionOf(env, player.id) } : {});
 }
 
 async function board(request, env, url) {
@@ -128,11 +157,12 @@ async function score(request, env, _url, body) {
   return json({ kind: 'ticket', rank: ahead + 1, total: (await totalOf(env, run.board)) + 1, ticket: await seal(env.SESSION_SECRET, 'ticket', shift, TICKET_S) });
 }
 
-async function claim(request, env, _url, body) {
+async function claim(request, env, _url, { ticket, name }) {
   const player = await playerOf(request, env);
-  if (!player) return refuse(401, 'Sign in first.');
-  const shift = await open(env.SESSION_SECRET, 'ticket', String(body.ticket));
-  return shift ? save(env, player, shift) : refuse(400, 'This shift has expired.');
+  if (!player && name === undefined) return refuse(401, 'Sign in first.');
+  const shift = env.SESSION_SECRET && (await open(env.SESSION_SECRET, 'ticket', String(ticket)));
+  if (!shift) return refuse(400, 'This shift is too old to save. Ride another one.');
+  return player ? save(env, player, shift) : join(env, tidy(name), shift);
 }
 
 const signedOut = () => json({ ok: true }, 200, { 'Set-Cookie': cookie(SESSION, '', 0) });
@@ -194,7 +224,9 @@ async function finishSignIn(request, env, url) {
     )
       .bind(String(user.id), String(user.username), String(user.name), avatar.startsWith(AVATARS) ? avatar : '', Date.now())
       .run();
-    return redirect('/?x=ok', [clear, cookie(SESSION, await seal(env.SESSION_SECRET, 'session', { player: String(user.id) }, SESSION_S), SESSION_S)]);
+    const before = await playerOf(request, env);
+    if (before && !before.handle) await moveScores(env, before.id, String(user.id));
+    return redirect('/?x=ok', [clear, await sessionOf(env, String(user.id))]);
   } catch (error) {
     console.error('X sign-in failed', error);
     return redirect('/?x=denied', [clear]);

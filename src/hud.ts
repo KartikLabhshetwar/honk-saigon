@@ -142,6 +142,11 @@ export class Hud {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
       if (b && !b.matches(':disabled, [aria-disabled="true"]')) onAction(b.dataset.action!, b.dataset.arg);
     });
+    root.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const form = e.target as HTMLFormElement;
+      onAction('join', form.querySelector('input')!.value);
+    });
   }
 
   get touchPad() {
@@ -238,8 +243,17 @@ export class Hud {
     if (held) stop?.focus({ preventScroll: true });
   }
 
-  board(id: string, data: Board | null | undefined, who: Account, best: Record<string, number>) {
-    this.screen('sheet board', board(id, data, who, best));
+  board(id: string, data: Board | null | undefined, who: Account, best: Record<string, number>, waits: boolean) {
+    this.screen('sheet board', board(id, data, who, best, waits));
+  }
+
+  /** Holds the sign-up form while the server looks at the name, or says what is wrong with it. */
+  joining(fault = '', busy = false) {
+    const form = this.el.card.querySelector<HTMLFormElement>('.join');
+    if (!form) return;
+    form.querySelector('button')!.disabled = busy;
+    form.querySelector('small')!.textContent = fault;
+    if (fault) form.querySelector('input')!.select();
   }
 
   /** Whether a list of choices lies over the page. Escape closes it without our help. */
@@ -247,8 +261,8 @@ export class Hud {
     return 'popover' in HTMLElement.prototype && this.el.card.querySelector(':popover-open') !== null;
   }
 
-  account(user: User, sure: boolean) {
-    this.screen('sheet account', account(user, sure));
+  account(user: User, sure: boolean, signIn: boolean) {
+    this.screen('sheet account', account(user, sure, signIn));
   }
 
   /** Fills the finish screen's leaderboard line once the server answers. */

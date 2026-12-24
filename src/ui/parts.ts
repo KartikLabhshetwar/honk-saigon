@@ -19,7 +19,10 @@ export const ICON = {
 export const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const plural = (n: number, what: string) => `${n.toLocaleString('en-US')} ${what}${n === 1 ? '' : 's'}`;
 export const clockText = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-export const avatar = (u: User) => `<span class="avatar" aria-hidden="true"><i>${esc(u.handle[0] ?? '?')}</i>${u.avatar.startsWith('https://') ? `<img src="${esc(u.avatar)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()"/>` : ''}</span>`;
+export const avatar = (u: User) => `<span class="avatar" aria-hidden="true"><i>${esc([...(u.handle || u.name)][0] ?? '?')}</i>${u.avatar.startsWith('https://') ? `<img src="${esc(u.avatar)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()"/>` : ''}</span>`;
+/** The way onto the leaderboard: a name and, where it is set up, X. */
+export const signUp = (x: boolean) =>
+  `<form class="join"><p><input name="name" aria-label="Your name for the leaderboard" placeholder="Your name" autocomplete="nickname" enterkeyhint="done" spellcheck="false" minlength="2" maxlength="20" required /><button>Save</button></p>${x ? `<button type="button" class="text" data-action="connect">${ICON.x}Or connect X</button>` : ''}<small role="alert"></small></form>`;
 export const stars = (n: number) => `<span class="stars" aria-label="${n} of 3 stars">${[0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}" style="--i:${i}">★</i>`).join('')}</span>`;
 
 /** A thin line with a stop for every step, filled as far as somebody has come. */

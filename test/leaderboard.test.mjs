@@ -74,6 +74,13 @@ async function ride(board, score, { cookie, seconds = 160, rides = 5 } = {}) {
   return call('POST', '/api/score', { cookie, body: { run: data.run, score, rides } });
 }
 
+/** Rides a shift without an account and puts a name under it. */
+async function signUp(name, { board = 'l0', score = 90000, ticket } = {}) {
+  const waiting = ticket ?? (await ride(board, score)).data.ticket;
+  const res = await call('POST', '/api/claim', { body: { ticket: waiting, name } });
+  return { ...res, cookie: cookieFrom(res, '__Host-honk') };
+}
+
 test('signing in follows PKCE and returns the X profile', async () => {
   const { cookie, target, back, calls } = await signIn('7');
   assert.equal(target.origin + target.pathname, 'https://x.com/i/oauth2/authorize');
@@ -84,7 +91,7 @@ test('signing in follows PKCE and returns the X profile', async () => {
   assert.equal(back.location, '/?x=ok');
   for (const c of back.cookies) assert.match(c, /HttpOnly; Secure; SameSite=Lax/);
   const { data } = await call('GET', '/api/me', { cookie });
-  assert.deepEqual(data, { signIn: true, user: { handle: 'rider7', name: 'Rider 7', avatar: 'https://pbs.twimg.com/7.jpg' } });
+  assert.deepEqual(data, { names: true, signIn: true, user: { handle: 'rider7', name: 'Rider 7', avatar: 'https://pbs.twimg.com/7.jpg' } });
 });
 
 test('a callback with the wrong state or without its cookie signs nobody in', async () => {
@@ -108,10 +115,14 @@ test('an avatar that is not hosted by X is dropped', async () => {
   assert.equal((await call('GET', '/api/me', { cookie })).data.user.avatar, '');
 });
 
-test('without X keys the board still answers and offers no sign-in', async () => {
+test('without X keys a name is the only way onto the board, and without any key there is none', async () => {
   delete env.X_CLIENT_SECRET;
-  assert.deepEqual((await call('GET', '/api/me')).data, { signIn: false, user: null });
-  assert.deepEqual((await call('GET', '/api/board?id=l0')).data, { rows: [], total: 0, me: null });
+  assert.deepEqual((await call('GET', '/api/me')).data, { names: true, signIn: false, user: null });
+  assert.equal((await signUp('Tuan')).status, 200);
+  delete env.SESSION_SECRET;
+  assert.deepEqual((await call('GET', '/api/me')).data, { names: false, signIn: false, user: null });
+  assert.equal((await call('POST', '/api/claim', { body: { ticket: 'x', name: 'Lan' } })).status, 400);
+  assert.deepEqual((await call('GET', '/api/board?id=l1')).data, { rows: [], total: 0, me: null });
   assert.equal((await call('GET', '/auth/x')).location, '/?x=denied');
 });
 
@@ -158,6 +169,74 @@ test('a signed-out shift becomes a ticket that one player can claim, once', asyn
   assert.equal((await call('POST', '/api/claim', { cookie: a.cookie, body })).data.kind, 'saved');
   assert.equal((await call('POST', '/api/claim', { cookie: b.cookie, body })).status, 409);
   assert.equal((await call('GET', '/api/board?id=night')).data.total, 1);
+});
+
+test('a finished shift and a name open an account that its browser stays signed in to', async () => {
+  const { data, cookie } = await signUp('  Tuấn   Anh ', { score: 90000 });
+  assert.deepEqual(data, { kind: 'saved', board: 'l0', rank: 1, total: 1, best: 90000, improved: true });
+  const me = await call('GET', '/api/me', { cookie });
+  assert.deepEqual(me.data.user, { handle: '', name: 'Tuấn Anh', avatar: '' });
+  assert.match(me.cookies[0], /HttpOnly; Secure; SameSite=Lax/);
+  assert.equal((await ride('l3', 220000, { cookie })).data.kind, 'saved');
+  wait(364 * 86400);
+  const later = cookieFrom(await call('GET', '/api/me', { cookie }), '__Host-honk');
+  wait(2 * 86400);
+  assert.equal((await call('GET', '/api/me', { cookie })).data.user, null);
+  assert.equal((await call('GET', '/api/me', { cookie: later })).data.user.name, 'Tuấn Anh');
+  assert.equal((await call('GET', '/api/board?id=l3', { cookie: later })).data.me.name, 'Tuấn Anh');
+});
+
+test('nobody gets an account without a shift, or two for one', async () => {
+  assert.equal((await call('POST', '/api/claim', { body: { name: 'Lan' } })).status, 400);
+  const { data } = await ride('l0', 90000);
+  assert.equal((await signUp('Lan', { ticket: data.ticket })).status, 200);
+  const second = await signUp('Minh', { ticket: data.ticket });
+  assert.equal(second.status, 409);
+  assert.equal(second.cookie, undefined);
+  assert.equal((await signUp('Minh')).status, 200);
+});
+
+test('a name is there once, however it is spelled, and free again after its account is deleted', async () => {
+  const { cookie } = await signUp('Chef Bao');
+  for (const name of ['chef bao', 'Chef.Bao', 'CHEF_BAO', 'ChefBao']) assert.equal((await signUp(name)).data.error, 'Somebody already rides under this name.', name);
+  await call('DELETE', '/api/me', { cookie });
+  assert.equal((await signUp('chef bao')).status, 200);
+});
+
+test('a name stays free when the database fails in the middle of a sign-up', async () => {
+  const { ticket } = (await ride('l0', 90000)).data;
+  const { batch } = env.DB;
+  env.DB.batch = async () => {
+    throw new Error('D1 is away');
+  };
+  assert.equal((await signUp('Lan', { ticket })).status, 500);
+  env.DB.batch = batch;
+  assert.equal((await signUp('Lan', { ticket })).status, 200);
+});
+
+test('names that say nothing or insult are refused, and real names that only look like it are not', async () => {
+  for (const name of ['', 'a', '12345', '<b>Lan</b>', 'a'.repeat(21), '-Lan', 'Lan\u202eevil', 'a\u0301\u0301\u0301\u0301\u0301', { a: 1 }, null]) assert.equal((await signUp(name)).status, 422, String(name));
+  for (const name of ['5hit', 'F.u.c.k you', 'Admin', 'Honk Saigon', 'địt mẹ']) assert.equal((await signUp(name)).data.error, 'Please pick another name.', name);
+  for (const name of ['Harshit', 'Nazim', 'Siriporn', 'Hancock', 'Nguyễn Thị Ánh', 'मोहित', 'José', '小明', 'Speedy_99']) assert.equal((await signUp(name)).status, 200, name);
+});
+
+test('connecting X takes along what somebody rode under a name', async () => {
+  const x = await signIn('5');
+  await ride('l0', 80000, { cookie: x.cookie });
+  await ride('l1', 300000, { cookie: x.cookie });
+  await ride('d4', 100000, { cookie: x.cookie });
+  const { cookie } = await signUp('Priya', { score: 120000 });
+  for (const [board, score] of [['l1', 200000], ['l2', 150000], ['d4', 400000]]) await ride(board, score, { cookie });
+  const start = await call('GET', '/auth/x', { cookie });
+  stubX({ id: '5', username: 'rider5', name: 'Rider 5' });
+  const back = await call('GET', `/auth/x/callback?code=abc&state=${new URL(start.location).searchParams.get('state')}`, { cookie: `${cookie}; ${cookieFrom(start, '__Host-honk-x')}` });
+  const mine = cookieFrom(back, '__Host-honk');
+  for (const [board, score] of [['l0', 120000], ['l1', 300000], ['l2', 150000], ['d4', 100000]]) {
+    const { data } = await call('GET', `/api/board?id=${board}`, { cookie: mine });
+    assert.deepEqual([data.total, data.me.handle, data.me.score], [1, 'rider5', score], board);
+  }
+  assert.equal((await call('GET', '/api/me', { cookie })).data.user, null);
+  assert.equal((await signUp('Priya')).status, 200);
 });
 
 test('an expired ticket is refused', async () => {

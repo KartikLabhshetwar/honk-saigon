@@ -34,7 +34,7 @@ import { Gifts } from './gifts';
 import { Gusts } from './gusts';
 import { Fans } from './match';
 import { Blackout } from './blackout';
-import { Net, type Account } from './net';
+import { Net, type Account, type Board } from './net';
 import type { PersonaId } from './personas';
 import { Studio, type Sitting } from './studio';
 import type { Shift } from './ui/journey';
@@ -241,7 +241,7 @@ function setTouch(on: boolean) {
 }
 
 function openStart() {
-  hud.start({ pick, level, progress, goals, nightBest, daily: loadDaily(), muted: sfx.muted, music: sfx.music, account: net.account });
+  hud.start({ pick, level, progress, goals, nightBest, daily: loadDaily(), muted: sfx.muted, music: sfx.music, account: net.account, waiting: net.waiting });
 }
 
 function showMenu() {
@@ -279,18 +279,30 @@ async function openBoard(id: string) {
   boardShown = id;
   const today = loadDaily();
   const best = { ...Object.fromEntries(progress.best.map((cash, i) => [`l${i}`, cash])), night: nightBest, [`d${today.last}`]: today.score };
-  hud.board(id, undefined, net.account, best);
+  const show = (data?: Board | null) => hud.board(id, data, net.account, best, net.waiting !== '');
+  show();
   const data = await net.board(id);
-  if (boardShown === id) hud.board(id, data, net.account, best);
+  if (boardShown === id) show(data);
 }
 
-/** Loads the signed-in player and saves a shift that was waiting for the sign-in. */
+/** Signs up under a name, on the finish screen or on a board, and shows the place that the waiting shift has there. */
+async function join(name: string) {
+  const { on } = hud;
+  hud.joining('', true);
+  const answer = await net.join(name);
+  if (hud.on !== on) return;
+  if (typeof answer === 'string') hud.joining(answer);
+  else if (state === 'result') hud.rank(answer, net.account.signIn, answer.board);
+  else await openBoard(answer.board);
+}
+
+/** Loads the signed-in player and saves the shifts that were waiting for them. */
 async function greet() {
   const back = new URLSearchParams(location.search).get('x');
   if (back) history.replaceState(null, '', location.pathname);
   await account;
-  const saved = back === 'ok' ? await net.claim() : null;
-  if (saved && state === 'menu') await openBoard(saved.board);
+  const saved = await net.claim();
+  if (saved && back === 'ok' && state === 'menu') await openBoard(saved.board);
   else if (hud.on === 'start') openStart();
   if (back === 'denied') hud.note('X did not connect. You can try again.');
 }
@@ -448,8 +460,9 @@ function onAction(action: string, arg?: string) {
     }
     hud.garage(garage, bought ? arg : '');
   } else if (action === 'board') void openBoard(arg!);
-  else if (action === 'connect') net.signIn(arg);
-  else if ((action === 'account' || action === 'forget') && net.account.user) hud.account(net.account.user, action === 'forget');
+  else if (action === 'connect') net.signIn();
+  else if (action === 'join') void join(arg!);
+  else if ((action === 'account' || action === 'forget') && net.account.user) hud.account(net.account.user, action === 'forget', net.account.signIn);
   else if (action === 'signout') void net.signOut().then(left);
   else if (action === 'erase') void net.forget().then(left);
   else if (action === 'back') leave();
@@ -495,6 +508,7 @@ async function share() {
 }
 
 window.addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement) return;
   if (hud.holds(e)) e.preventDefault();
   if (e.repeat || shutter.busy) return;
   if (e.code === 'Enter') {
