@@ -45,9 +45,10 @@ export function shiftSeconds(board) {
 const canSignIn = (env) => Boolean(env.X_CLIENT_ID && env.X_CLIENT_SECRET && env.SESSION_SECRET);
 const sessionOf = async (env, player) => cookie(SESSION, await seal(env.SESSION_SECRET, 'session', { player }, SESSION_S), SESSION_S);
 
+/** Who a request comes from. A session from before the account was opened belongs to whoever had its name earlier. */
 async function playerOf(request, env) {
   const session = env.SESSION_SECRET && (await open(env.SESSION_SECRET, 'session', readCookie(request, SESSION)));
-  return session ? env.DB.prepare('SELECT id, handle, name, avatar FROM players WHERE id = ?').bind(session.player).first() : null;
+  return session ? env.DB.prepare('SELECT id, handle, name, avatar FROM players WHERE id = ? AND joined <= ?').bind(session.player, session.expires - SESSION_S * 1000).first() : null;
 }
 
 async function placeOf(env, board, player) {
@@ -162,7 +163,9 @@ async function claim(request, env, _url, { ticket, name }) {
   if (!player && name === undefined) return refuse(401, 'Sign in first.');
   const shift = env.SESSION_SECRET && (await open(env.SESSION_SECRET, 'ticket', String(ticket)));
   if (!shift) return refuse(400, 'This shift is too old to save. Ride another one.');
-  return player ? save(env, player, shift) : join(env, tidy(name), shift);
+  if (player) return save(env, player, shift);
+  const { success } = await env.SIGN_UPS.limit({ key: request.headers.get('CF-Connecting-IP') ?? '' });
+  return success ? join(env, tidy(name), shift) : refuse(429, 'Too many new names at once. Try again in a minute.');
 }
 
 const signedOut = () => json({ ok: true }, 200, { 'Set-Cookie': cookie(SESSION, '', 0) });

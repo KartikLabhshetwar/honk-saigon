@@ -26,7 +26,7 @@ function fakeD1() {
 let env;
 
 beforeEach(() => {
-  env = { DB: fakeD1(), SESSION_SECRET: 'test-secret', X_CLIENT_ID: 'client', X_CLIENT_SECRET: 'hush' };
+  env = { DB: fakeD1(), SIGN_UPS: { limit: async () => ({ success: true }) }, SESSION_SECRET: 'test-secret', X_CLIENT_ID: 'client', X_CLIENT_SECRET: 'hush' };
   mock.timers.enable({ apis: ['Date'], now: NOON });
 });
 
@@ -201,6 +201,26 @@ test('a name is there once, however it is spelled, and free again after its acco
   for (const name of ['chef bao', 'Chef.Bao', 'CHEF_BAO', 'ChefBao']) assert.equal((await signUp(name)).data.error, 'Somebody already rides under this name.', name);
   await call('DELETE', '/api/me', { cookie });
   assert.equal((await signUp('chef bao')).status, 200);
+});
+
+test('a cookie from a deleted account does not open the next one under its name', async () => {
+  const before = await signUp('Lan');
+  await call('DELETE', '/api/me', { cookie: before.cookie });
+  const after = await signUp('Lan');
+  assert.equal((await call('GET', '/api/me', { cookie: before.cookie })).data.user, null);
+  assert.equal((await call('GET', '/api/me', { cookie: after.cookie })).data.user.name, 'Lan');
+});
+
+test('one network opens only so many accounts at once, and saving more shifts is not held up', async () => {
+  const { cookie } = await signUp('Lan');
+  const { ticket } = (await ride('l0', 90000)).data;
+  const later = (await ride('l3', 220000)).data.ticket;
+  const asked = [];
+  env.SIGN_UPS.limit = async ({ key }) => ({ success: asked.push(key) < 1 });
+  const refused = await call('POST', '/api/claim', { body: { ticket, name: 'Minh' }, headers: { 'CF-Connecting-IP': '192.0.2.7' } });
+  assert.equal(refused.status, 429);
+  assert.deepEqual(asked, ['192.0.2.7']);
+  assert.equal((await call('POST', '/api/claim', { cookie, body: { ticket: later } })).status, 200);
 });
 
 test('a name stays free when the database fails in the middle of a sign-up', async () => {

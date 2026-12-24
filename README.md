@@ -150,7 +150,7 @@ npm run dev
 
 Vite sends `/api` and `/auth` to `wrangler dev` on port 8787. Without it, the game still plays and hides the online parts.
 
-Players sign up with a name after a shift (`worker/names.js` holds the rules for names). The name belongs to the browser that saved it. The game hides the leaderboard until `SESSION_SECRET` is set, and "Connect X" until both X secrets are set too. Put them in `.dev.vars` for local work (not committed). For X, add `ORIGIN=http://127.0.0.1:5173` there so X returns to the dev server, and open the game at that address, because X does not accept `localhost` callbacks:
+Players sign up with a name after a shift (`worker/names.js` holds the rules for names). The name belongs to the browser that saved it. One network can open ten accounts a minute (`ratelimits` in `wrangler.jsonc`). The game hides the leaderboard until `SESSION_SECRET` is set, and "Connect X" until both X secrets are set too. Put them in `.dev.vars` for local work (not committed). For X, add `ORIGIN=http://127.0.0.1:5173` there so X returns to the dev server, and open the game at that address, because X does not accept `localhost` callbacks:
 
 - `SESSION_SECRET`: any long random string, for example from `openssl rand -hex 32`. Changing it signs everyone out.
 - `X_CLIENT_ID` and `X_CLIENT_SECRET` (optional): from an app in the [X Developer Console](https://console.x.com) with OAuth 2.0 turned on, type "Web App", and the callback URLs `https://honksaigon.fun/auth/x/callback` and `http://127.0.0.1:5173/auth/x/callback`. X bills each profile read to the app, so the account needs credits.
