@@ -287,12 +287,12 @@ export class Hud {
     setTimeout(() => total.set(cash), 250);
   }
 
-  result(index: number, cash: number, rides: number, earned: number, best: number, record: boolean, run: Run, banked: number, savings: number) {
-    this.finish(cash, result(index, cash, rides, earned, best, record, run, banked, savings));
+  result(index: number, cash: number, rides: number, best: number, record: boolean, run: Run, savings: number) {
+    this.finish(cash, result(index, cash, rides, best, record, run, savings));
   }
 
-  freeResult(cash: number, rides: number, savings: number) {
-    this.finish(cash, freeResult(rides, savings));
+  freeResult(shift: string, cash: number, rides: number, savings: number) {
+    this.finish(cash, freeResult(shift, rides, savings));
   }
 
   nightResult(cash: number, rides: number, best: number, record: boolean) {

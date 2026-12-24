@@ -1,31 +1,34 @@
 import { liveStreak, type DailyRecord } from '../daily';
 import { vnd } from '../fares';
 import { nextStar, type Run } from '../goals';
-import { LEVELS, starsFor, type Level } from '../levels';
+import { LEVELS, NIGHT_SHIFT, type Level } from '../levels';
 import type { Saved } from '../net';
-import { ICON, challengeList, esc, plural, stars } from './parts';
+import { ICON, challengeList, esc, goalLine, plural } from './parts';
 
-/** What was earned beside the driver. The sum itself is counted up in `.total`. */
-const finish = (title: string, earned: number | null, body: string, buttons: string) =>
-  `<h2>${title}</h2>${earned === null ? '' : stars(earned)}<p class="total"></p>${body}<div class="buttons">${buttons}</div><p class="note" role="status"></p>`;
+/** What was earned beside the driver. The sum itself is counted up in `.total`, the line below it leads over the goal to three stars. */
+const finish = (shift: string, title: string, share: number | null, body: string, buttons: string) =>
+  `<p class="kicker">${shift}</p><h2>${title}</h2><p class="total"></p>${share === null ? '' : goalLine(share)}${body}<div class="buttons">${buttons}</div><p class="note" role="status"></p>`;
 
-export function result(index: number, cash: number, rides: number, earned: number, best: number, record: boolean, run: Run, banked: number, savings: number) {
-  const last = index === LEVELS.length - 1;
-  const win = earned > 0;
-  const next = nextStar(cash, LEVELS[index].goal);
+export function result(index: number, cash: number, rides: number, best: number, record: boolean, run: Run, savings: number) {
+  const { name, goal } = LEVELS[index];
+  const win = cash >= goal;
+  const next = nextStar(cash, goal);
+  const on = win ? LEVELS[index + 1] : undefined;
   return finish(
-    win ? (last ? 'You know every street' : 'Shift complete') : 'Shift over',
-    earned,
-    `${next ? `<i class="line"><i style="width:${(next.frac * 100).toFixed(1)}%"></i></i><p class="quiet">${vnd(next.short)} short of ${next.stars === 1 ? 'the goal' : `${next.stars} stars`}</p>` : ''}
-      <p class="facts"><span>${plural(rides, 'ride')}</span><span>${record ? 'New best' : `Best ${vnd(best)}`}</span><span>Savings ${vnd(savings)}, up ${vnd(banked)}</span></p>
+    name,
+    win ? (on ? 'Shift complete' : 'You know every street') : 'Shift over',
+    cash / goal,
+    `${next ? `<p class="quiet">${vnd(next.short)} short of ${next.stars === 1 ? 'the goal' : `${next.stars} stars`}</p>` : ''}
+      <p class="facts"><span>${plural(rides, 'ride')}</span><span>${record ? 'New best' : `Best ${vnd(best)}`}</span><span>Savings ${vnd(savings)}</span></p>
       <div class="rank" role="status"></div>
       ${challengeList(index, run.goals, run)}`,
-    `<button class="${win && !last ? 'text' : 'primary'}" data-action="retry">Ride again</button>${win && !last ? '<button class="primary" data-action="next">Next level</button>' : ''}<button class="text" data-action="menu">Menu</button>`,
+    `${on ? `<button class="primary" data-action="next">Next: ${on.name}</button>` : ''}<button class="${on ? 'text' : 'primary'}" data-action="retry">Ride again</button><button class="text" data-action="menu">Menu</button>`,
   );
 }
 
-export const freeResult = (rides: number, savings: number) =>
+export const freeResult = (shift: string, rides: number, savings: number) =>
   finish(
+    `${shift}, free ride`,
     'Nice ride',
     null,
     `<p class="facts"><span>${plural(rides, 'ride')}</span><span>Savings ${vnd(savings)}</span></p>`,
@@ -34,6 +37,7 @@ export const freeResult = (rides: number, savings: number) =>
 
 export const nightResult = (rides: number, best: number, record: boolean) =>
   finish(
+    NIGHT_SHIFT.name,
     record ? 'New best' : 'Clock out',
     null,
     `<p class="facts"><span>${plural(rides, 'ride')}</span><span>Best ${vnd(best)}</span></p><div class="rank" role="status"></div>`,
@@ -42,8 +46,9 @@ export const nightResult = (rides: number, best: number, record: boolean) =>
 
 export const dailyResult = (day: number, l: Level, cash: number, rides: number, practice: boolean, d: DailyRecord) =>
   finish(
+    `Daily Shift #${day}`,
     practice ? 'Practice over' : cash >= l.goal ? 'Daily cleared' : 'Daily done',
-    starsFor(cash, l.goal),
+    cash / l.goal,
     `<p class="facts"><span>${plural(rides, 'ride')}</span><span>${practice ? `Today ${vnd(d.score)}` : `Best daily ${vnd(d.best)}`}</span><span>Streak ${plural(liveStreak(d, day), 'day')}</span></p><div class="rank" role="status"></div>`,
     '<button class="primary" data-action="share">Share</button><button class="text" data-action="retry">Practice again</button><button class="text" data-action="menu">Menu</button>',
   );
@@ -53,6 +58,6 @@ export function rank(saved: Saved, signIn: boolean, boardId: string) {
   if (saved.kind === 'offline' || (saved.kind === 'ticket' && !signIn)) return null;
   const place = `<b class="place">#${saved.rank}</b>`;
   return saved.kind === 'saved'
-    ? `${place}<p>${saved.improved ? `On the leaderboard, out of ${plural(saved.total, 'driver')}` : `Your best still stands: ${vnd(saved.best)}`}</p><button class="text" data-action="board" data-arg="${boardId}">See the board</button>`
+    ? `${place}<p>${saved.improved ? `of ${plural(saved.total, 'driver')} on the leaderboard` : `Your best still stands: ${vnd(saved.best)}`}</p><button class="text" data-action="board" data-arg="${boardId}">See the board</button>`
     : `${place}<p>Connect X to put your name here</p><button class="text" data-action="connect" data-arg="${esc(saved.ticket)}">${ICON.x}Save my score</button>`;
 }

@@ -395,31 +395,30 @@ function resume() {
 
 /** Puts what was earned since the last time into the savings. */
 function save() {
-  const banked = bank(garage, fares.cash - kept);
+  bank(garage, fares.cash - kept);
   kept = fares.cash;
   saveGarage(garage);
-  return banked;
 }
 
 function finish() {
   state = 'result';
   fares.cash += chain.end();
-  const banked = save();
+  save();
   setTouch(false);
   hud.showHud(false);
   sfx.setEngine(0, false);
   sfx.setRain(false);
   sfx.setAmbience(false);
   won = free ? fares.rides > 0 : endless ? fares.cash > nightBest : starsFor(fares.cash, level.goal) > 0;
-  showResult(banked);
+  showResult();
   const id = boardId();
   void (counts() ? net.finishRun(fares.cash, fares.rides) : Promise.resolve({ kind: 'offline' } as const)).then((saved) => hud.rank(saved, net.account.signIn, id));
 }
 
-function showResult(banked: number) {
+function showResult() {
   if (free) {
     sfx.levelComplete();
-    hud.freeResult(fares.cash, fares.rides, garage.savings);
+    hud.freeResult(level.name, fares.cash, fares.rides, garage.savings);
     return;
   }
   if (endless) {
@@ -449,7 +448,7 @@ function showResult(banked: number) {
   progress.stars[levelIndex] = Math.max(progress.stars[levelIndex] ?? 0, earned);
   saveProgress(unlock(progress));
   run.finish(fares.cash, earned > 0);
-  hud.result(levelIndex, fares.cash, fares.rides, earned, progress.best[levelIndex], record && earned > 0, run, banked, garage.savings);
+  hud.result(levelIndex, fares.cash, fares.rides, progress.best[levelIndex], record && earned > 0, run, garage.savings);
 }
 
 function onAction(action: string, arg?: string) {
