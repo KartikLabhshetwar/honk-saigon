@@ -222,7 +222,8 @@ button {
 
 #overlay[data-on~="sheet"] { background: linear-gradient(180deg, rgb(var(--film) / 0.56), rgb(var(--film) / 0.86) 40%); }
 #overlay[data-on~="start"], #overlay[data-on~="account"] { background: linear-gradient(90deg, rgb(var(--film) / 0.66), rgb(var(--film) / 0.16) 46%, transparent 62%), linear-gradient(0deg, rgb(var(--film) / 0.62) 3em, transparent 46%), linear-gradient(180deg, rgb(var(--film) / 0.78), rgb(var(--film) / 0.58) 5.5em, transparent 16em); }
-.start { display: grid; grid-template: auto 1fr auto / minmax(0, 1fr) auto; gap: 0 2em; padding-top: var(--t); text-shadow: var(--shade); }
+.start, .account, .garage, .contacts { text-shadow: var(--shade); }
+.start { display: grid; grid-template: auto 1fr auto / minmax(0, 1fr) auto; gap: 0 2em; padding-top: var(--t); }
 .start header { grid-area: 1 / 1; }
 .start .links { grid-area: 1 / 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 1.7em; }
 .start .links.low { grid-area: 3 / 2; align-self: end; }
@@ -326,7 +327,7 @@ kbd { min-width: 1.1em; padding: 0.1em 0.45em 0.14em; border-radius: 0.35em; bac
 .account .blurb { margin-bottom: 0.6em; }
 .account .buttons { margin-top: 1.5em; }
 
-#overlay[data-on~="garage"], #overlay[data-on~="contacts"] { background: linear-gradient(90deg, rgb(var(--film) / 0.84), rgb(var(--film) / 0.72) 34%, rgb(var(--film) / 0.48) 46%, transparent 64%), linear-gradient(180deg, rgb(var(--film) / 0.4), transparent 22%); }
+#overlay[data-on~="garage"], #overlay[data-on~="contacts"] { background: linear-gradient(90deg, rgb(var(--film) / 0.84), rgb(var(--film) / 0.72) 34%, rgb(var(--film) / 0.64) 47%, transparent 66%), linear-gradient(180deg, rgb(var(--film) / 0.4), transparent 22%); }
 .garage > section { grid-template: 1fr / min(40em, 47vw); }
 .sheet .kicker, .person { grid-area: 2 / 1; }
 .sheet .sum, .bond { grid-area: 3 / 1; }
