@@ -80,8 +80,8 @@ const MOODS: Record<Mood, number> = { happy: 0.9, scared: 1, angry: 1, neutral: 
 const HOME = 0.48;
 const RIDE = 0.3;
 
-/** What some browsers tell and take beyond the types: whether to save data, and how the sound of a page gets on with a silent phone. */
-const browser = globalThis.navigator as Navigator & { connection?: { saveData?: boolean }; audioSession?: { type: string } };
+/** Some browsers tell whether to save data. */
+const { connection } = globalThis.navigator as Navigator & { connection?: { saveData?: boolean } };
 
 function read(key: string) {
   try {
@@ -124,7 +124,7 @@ export class Sfx {
   /** The wind a level has asked for. */
   private gale = 0;
   private isMuted = read(MUTE_KEY) === '1';
-  private hasMusic = read(MUSIC_KEY) !== '0' && !browser.connection?.saveData;
+  private hasMusic = read(MUSIC_KEY) !== '0' && !connection?.saveData;
   private horn?: GainNode;
   private guest?: PersonaId;
   private speech?: GainNode;
@@ -138,7 +138,6 @@ export class Sfx {
 
   start() {
     if (this.mix) return this.mix.wake();
-    if (browser.audioSession) browser.audioSession.type = 'ambient';
     const mix = (this.mix = new Mixer(new AudioContext(), this.isMuted));
     this.engine = new Engine(mix);
     this.street = new Street(mix, this.coarse ? 4 : 7);

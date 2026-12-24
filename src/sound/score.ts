@@ -2,91 +2,152 @@ import { Dial, ramp, type Mixer } from './mix';
 import { PIECES, type Theme } from './pieces';
 
 const BASE = `${import.meta.env.BASE_URL}audio/music/`;
-/** How often the music is looked after, in seconds. */
-const TICK = 0.05;
 /** For how many seconds a piece has to be wanted before it is fetched, and after how many milliseconds a failed one is tried again. */
 const SETTLE = 1;
 const RETRY = 8000;
-/** The seconds from one piece to the next, across the place where a piece goes round, to another loudness and to silence. */
+/** The seconds from one piece to the next, to another loudness and to silence. */
 const SWAP = 3;
-const SEAM = 0.06;
 const EASE = 1.5;
 const HUSH = 0.3;
-/** How early the silent copy of a piece is started, how long it runs along to fall into step before it takes over, both in seconds, and how much faster or slower it may go for that. */
-const EARLY = 0.015;
-const MATCH = 0.5;
-const HURRY = 0.25;
 
-/** One of the two players that take turns. Phones let it play later only because it is made and loaded in the first touch. */
-class Deck {
-  readonly el = new Audio();
+/** The samples in a frame of an MP3 and the frames in a part. So many frames are a whole number of samples at every usual rate, and only then do the parts fit together exactly. */
+const FRAME = 1152;
+const FRAMES = 245;
+/** The seconds a part is unpacked ahead of time, those it runs unheard because its first frames need older ones, those in which it takes over, and how many more frames that takes. */
+const AHEAD = 3;
+const LEAD = 0.25;
+const SEAM = 0.06;
+const SPARE = 14;
+/** How many seconds ahead of the first note the order to play goes out. */
+const SOON = 0.1;
+
+const KBPS = [NaN, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
+const HERTZ = [44100, 48000, 32000];
+
+/** A packed piece: its bytes, its sample rate and where every frame begins. The first frame holds no music. */
+interface Tape {
+  data: ArrayBuffer;
+  hz: number;
+  starts: number[];
+}
+
+/** Finds the frames of an MP3. */
+export function wind(data: ArrayBuffer): Tape {
+  const x = new Uint8Array(data);
+  const starts: number[] = [];
+  let hz = 0;
+  let at = x[0] === 0x49 ? 10 + ((x[6] << 21) | (x[7] << 14) | (x[8] << 7) | x[9]) : 0;
+  while (x[at] === 0xff) {
+    hz = HERTZ[(x[at + 2] >> 2) & 3];
+    starts.push(at);
+    at += Math.floor((144000 * KBPS[x[at + 2] >> 4]) / hz) + ((x[at + 2] >> 1) & 1);
+  }
+  if (!starts.length) throw new Error('not an MP3');
+  return { data, hz, starts };
+}
+
+/** A piece that goes round and round. It stays packed, and a few seconds at a time are unpacked and joined on the exact sample. All counts are samples. */
+class Reel {
+  readonly theme: Theme;
   readonly fader: GainNode;
-  theme?: Theme;
-  going = false;
+  private tape: Tape;
+  private parts = new Set<AudioBufferSourceNode>();
+  private busy = false;
+  /** How much is laid out to play, and when it would have begun if it had never stood still. */
+  private laid = 0;
+  private zero = 0;
 
-  constructor(ctx: AudioContext, to: AudioNode) {
-    this.el.preservesPitch = false;
-    this.el.load();
-    this.fader = new GainNode(ctx, { gain: 0 });
-    new MediaElementAudioSourceNode(ctx, { mediaElement: this.el }).connect(this.fader).connect(to);
-  }
-
-  /** Puts a piece on, ready to start. */
-  cue(theme: Theme, file: string) {
-    if (theme === this.theme) return;
+  constructor(theme: Theme, tape: Tape, to: AudioNode) {
     this.theme = theme;
-    this.going = false;
-    this.el.src = file;
+    this.tape = tape;
+    this.fader = new GainNode(to.context, { gain: 0 });
+    this.fader.connect(to);
   }
 
-  /** Goes on where it stands, and tries again if the browser or the phone has stopped it. */
-  run() {
-    this.going = true;
-    if (this.el.paused && !this.el.ended) this.el.play().catch(() => undefined);
+  /** Whether it is time for the next part. */
+  get hungry() {
+    const { currentTime, sampleRate } = this.fader.context;
+    return !this.busy && this.zero + this.laid < (currentTime + AHEAD) * sampleRate;
   }
 
-  /** Stops and goes back to the beginning. */
-  rest() {
-    this.going = false;
-    this.el.pause();
-    this.el.currentTime = 0;
+  /** Unpacks the next part and lays it out behind the last one. One that cannot be unpacked stays silent. */
+  async feed() {
+    const { tape, laid } = this;
+    const { context } = this.fader;
+    const rate = context.sampleRate;
+    const part = Math.round((FRAMES * FRAME * rate) / tape.hz);
+    const loop = Math.round(PIECES[this.theme].loop * rate);
+    const into = laid % loop;
+    const nth = Math.floor(into / part);
+    const skip = into - nth * part;
+    const first = 1 + nth * FRAMES;
+    this.busy = true;
+    const buffer = await context.decodeAudioData(tape.data.slice(tape.starts[first], tape.starts[first + FRAMES + SPARE])).catch(() => context.createBuffer(1, 1, rate));
+    this.busy = false;
+    if (laid !== this.laid) return;
+    this.zero = Math.max(this.zero, Math.round((context.currentTime + SOON) * rate) - laid);
+    this.laid += Math.min(part - skip, loop - into);
+    this.lay(buffer, (this.zero + laid) / rate, (this.zero + this.laid) / rate, skip / rate + LEAD);
+  }
+
+  /** Stands still, to go on from there when it is fed again. */
+  stop() {
+    const { currentTime, sampleRate } = this.fader.context;
+    if (this.parts.size) this.laid = Math.min(this.laid, Math.max(0, Math.round(currentTime * sampleRate) - this.zero));
+    for (const src of this.parts) src.stop();
+    this.parts.clear();
+  }
+
+  /** Plays a part between two times, from a place in it, and lets it fade into its neighbours. */
+  private lay(buffer: AudioBuffer, begin: number, end: number, from: number) {
+    const { context } = this.fader;
+    const src = new AudioBufferSourceNode(context, { buffer });
+    const vol = new GainNode(context, { gain: 0 });
+    vol.gain.setValueAtTime(0, begin);
+    vol.gain.linearRampToValueAtTime(1, begin + SEAM);
+    vol.gain.setValueAtTime(1, end);
+    vol.gain.linearRampToValueAtTime(0, end + SEAM);
+    src.connect(vol).connect(this.fader);
+    src.onended = () => {
+      vol.disconnect();
+      this.parts.delete(src);
+    };
+    src.start(begin, from, end + SEAM - begin);
+    this.parts.add(src);
   }
 }
 
-/** Plays the music, one piece at a time and round and round. The files stay packed in memory and are unpacked while they play. */
+/** Plays the music, one piece at a time. */
 export class Score {
   on: boolean;
   /** How much room the street leaves for the music, from 0 to 1. */
   room = 1;
   private mix: Mixer;
-  /** The one that is heard and the one that waits. */
-  private decks: Deck[];
+  private bus: GainNode;
   private level: Dial;
   private gain = 0;
   private wish?: Theme;
   private since = 0;
-  /** Where the files are, or nothing while they are on their way. */
-  private files = new Map<Theme, string>();
-  private next = 0;
+  /** The files, or nothing while they are on their way. */
+  private tapes = new Map<Theme, Tape | null>();
+  /** The piece that goes out, if there is one, and the piece that is heard. */
+  private reels: Reel[] = [];
+  /** When music was last wanted, and when the change to another piece is over. */
   private heard = 0;
-  /** When the fade that is going on ends. */
-  private fade = 0;
+  private over = 0;
 
   constructor(mix: Mixer, on: boolean) {
     this.mix = mix;
     this.on = on;
-    const level = new GainNode(mix.ctx, { gain: 0 });
-    level.connect(mix.music);
-    this.level = new Dial(level.gain);
-    this.decks = [new Deck(mix.ctx, level), new Deck(mix.ctx, level)];
-    document.addEventListener('visibilitychange', () => document.hidden && this.stop());
-    window.addEventListener('pointerup', () => this.wanted && this.run());
+    this.bus = new GainNode(mix.ctx, { gain: 0 });
+    this.bus.connect(mix.music);
+    this.level = new Dial(this.bus.gain);
   }
 
   /** How many semitones the zither has to go up to fit what is heard. */
   get key() {
-    const { theme } = this.decks[this.fade ? 1 : 0];
-    return this.on && theme ? PIECES[theme].key : 0;
+    const reel = this.reels.at(-1);
+    return this.on && reel ? PIECES[reel.theme].key : 0;
   }
 
   /** Asks for a piece and its loudness. */
@@ -99,73 +160,43 @@ export class Score {
 
   /** Keeps the music going, from frame to frame. */
   tick() {
-    const { wish, wanted } = this;
-    const { now } = this.mix;
-    if (!wish || now < this.next) return;
-    this.next = now + TICK;
+    const { wish, reels, mix } = this;
+    const { now } = mix;
+    if (!wish) return;
+    const wanted = this.on && !mix.muted && !mix.held;
     this.level.to(wanted ? this.gain * this.room : 0, now, wanted ? EASE : HUSH);
-    if (!wanted) {
-      if (now > this.heard + 2 * HUSH) this.stop();
-      return;
+    if (wanted) this.heard = now;
+    else if (now > this.heard + 2 * HUSH) for (const reel of reels) reel.stop();
+    if (!wanted) return;
+    this.load(wish);
+    if (now >= this.over) this.turn(wish);
+    for (const reel of reels) if (reel.hungry) void reel.feed();
+  }
+
+  /** Puts away what has gone out, and fades over to another piece when it is wanted and there. */
+  private turn(theme: Theme) {
+    const { reels, mix } = this;
+    if (reels.length > 1) {
+      const old = reels.shift()!;
+      old.stop();
+      old.fader.disconnect();
     }
-    this.heard = now;
-    this.fetch(wish);
-    this.run();
-    if (this.fade) return now < this.fade ? undefined : this.turn();
-    const [live, spare] = this.decks;
-    if (live.el.ended) live.rest();
-    const theme = this.files.get(wish) ? wish : live.theme;
-    if (!theme) return;
-    const file = this.files.get(theme)!;
-    const over = live.going && theme === live.theme ? live.el.currentTime - PIECES[theme].loop : 0;
-    spare.cue(theme, file);
-    if (over < -2 * TICK) return;
-    this.next = now;
-    if (over < -EARLY) return;
-    spare.run();
-    if (!spare.el.currentTime) return;
-    if (theme !== live.theme || !live.going) return this.cross(SWAP);
-    const late = over - spare.el.currentTime;
-    const left = live.el.duration - live.el.currentTime - SEAM;
-    if (over > MATCH || left < TICK) return this.cross(SEAM);
-    spare.el.playbackRate = 1 + Math.max(-HURRY, Math.min(HURRY, late * 12));
+    const tape = this.tapes.get(theme);
+    if (!tape || reels[0]?.theme === theme) return;
+    const { now } = mix;
+    if (reels.length) ramp(reels[0].fader.gain, 0, now, SWAP);
+    const reel = new Reel(theme, tape, this.bus);
+    ramp(reel.fader.gain, 10 ** (PIECES[theme].trim / 20), now, SWAP);
+    reels.push(reel);
+    this.over = now + SWAP;
   }
 
-  /** Whether music may be heard now. */
-  private get wanted() {
-    return this.on && !this.mix.muted && !this.mix.held;
-  }
-
-  private run() {
-    for (const deck of this.decks) if (deck.going) deck.run();
-  }
-
-  private stop() {
-    for (const { el } of this.decks) el.pause();
-  }
-
-  /** Fades over to the deck that has waited. */
-  private cross(time: number) {
-    const [live, spare] = this.decks;
-    const { now } = this.mix;
-    spare.el.playbackRate = 1;
-    ramp(live.fader.gain, 0, now, time);
-    ramp(spare.fader.gain, 10 ** (PIECES[spare.theme!].trim / 20), now, time);
-    this.fade = now + time;
-  }
-
-  private turn() {
-    this.fade = 0;
-    this.decks.reverse();
-    this.decks[1].rest();
-  }
-
-  private fetch(theme: Theme) {
-    if (this.files.has(theme) || this.mix.now < this.since + SETTLE) return;
-    this.files.set(theme, '');
+  private load(theme: Theme) {
+    if (this.tapes.has(theme) || this.mix.now < this.since + SETTLE) return;
+    this.tapes.set(theme, null);
     fetch(BASE + PIECES[theme].file, { priority: 'low' })
-      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(theme))))
-      .then((data) => this.files.set(theme, URL.createObjectURL(data)))
-      .catch(() => setTimeout(() => this.files.delete(theme), RETRY));
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(theme))))
+      .then((data) => this.tapes.set(theme, wind(data)))
+      .catch(() => setTimeout(() => this.tapes.delete(theme), RETRY));
   }
 }

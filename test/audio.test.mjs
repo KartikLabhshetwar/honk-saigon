@@ -134,92 +134,88 @@ test('the stand-in for the city gives the same people back in the same street', 
   assert.deepEqual(placesAround({ x: 3, y: 0, z: 5 }, 'noon'), once);
 });
 
-/** Browser players and sound parameters that run on one clock. `late` is how long a player takes to start. */
+/** The clock that all simulated sound runs on. */
 const clock = { now: 0 };
+/** A sound parameter that keeps its orders and follows them. */
 class FakeParam {
   constructor(value) {
-    Object.assign(this, { from: value, to: value, start: 0, end: 0 });
+    this.orders = [{ to: value, at: 0 }];
   }
   get value() {
-    return clock.now >= this.end ? this.to : this.from + ((this.to - this.from) * (clock.now - this.start)) / (this.end - this.start);
+    const next = this.orders.findIndex(({ at }) => at > clock.now);
+    const from = this.orders.at(next < 0 ? -1 : next - 1);
+    const to = this.orders[next];
+    return to?.ramp ? from.to + ((to.to - from.to) * (clock.now - from.at)) / (to.at - from.at) : from.to;
   }
-  cancelScheduledValues() {}
-  setValueAtTime(value) {
-    Object.assign(this, { from: value, to: value, end: 0 });
+  cancelScheduledValues() {
+    this.orders = [{ to: this.value, at: 0 }];
   }
-  setTargetAtTime(value) {
-    this.setValueAtTime(value);
+  setValueAtTime(to, at, ramp = false) {
+    this.orders.push({ to, at, ramp });
   }
-  linearRampToValueAtTime(to, end) {
-    Object.assign(this, { from: this.value, to, start: clock.now, end });
+  setTargetAtTime(to, at) {
+    this.setValueAtTime(to, at);
   }
-}
-class FakePlayer {
-  static all = [];
-  static late = 0.03;
-  paused = true;
-  base = 0;
-  since = 0;
-  pace = 1;
-  constructor() {
-    FakePlayer.all.push(this);
-  }
-  load() {}
-  set src(file) {
-    Object.assign(this, { file, paused: true, base: 0, duration: file.length });
-  }
-  get currentTime() {
-    return this.paused ? this.base : Math.min(this.duration, this.base + Math.max(0, clock.now - this.since) * this.pace);
-  }
-  set currentTime(value) {
-    this.base = value;
-  }
-  get ended() {
-    return this.duration > 0 && this.currentTime >= this.duration;
-  }
-  set playbackRate(pace) {
-    if (!this.paused) Object.assign(this, { base: this.currentTime, since: Math.max(clock.now, this.since) });
-    this.pace = pace;
-  }
-  async play() {
-    Object.assign(this, { paused: false, since: clock.now + FakePlayer.late });
-  }
-  pause() {
-    this.base = this.currentTime;
-    this.paused = true;
+  linearRampToValueAtTime(to, at) {
+    this.setValueAtTime(to, at, true);
   }
 }
 
-/** A player for the music on a simulated clock: `run` lets seconds go by, `heard` tells what comes out of it. */
+/** A player for the music on a simulated clock: `run` lets seconds go by, `heard` tells what is playing, and `late` is how many seconds a file and a part take. */
 async function jukebox(on = true) {
+  const { Score, wind } = await vite.ssrLoadModule('/src/sound/score.ts');
+  const { PIECES } = await vite.ssrLoadModule('/src/sound/pieces.ts');
+  const packed = Object.fromEntries(Object.entries(PIECES).map(([theme, { file }]) => [theme, readFileSync(at(`public/audio/music/${file}`))]));
+  const late = { file: 0, part: 0 };
+  const asked = [];
+  const played = [];
+  clock.now = 0;
+  const wait = async (seconds) => {
+    for (const end = clock.now + seconds; clock.now < end; ) await new Promise(setImmediate);
+  };
   const node = class {
-    constructor(_, { gain = 1, mediaElement } = {}) {
-      Object.assign(this, { gain: new FakeParam(gain), el: mediaElement });
+    constructor(context, { gain = 1, buffer } = {}) {
+      Object.assign(this, { context, gain: new FakeParam(gain), buffer });
     }
     connect(to) {
-      if (this.el) this.el.fader = to;
-      return to;
+      return (this.to = to);
+    }
+    disconnect() {
+      this.to = null;
+    }
+    start(at, from, length) {
+      played.push(Object.assign(this, { at, from, end: at + Math.min(length, this.buffer.length - from) }));
+    }
+    stop() {
+      this.end = Math.min(this.end, clock.now);
     }
   };
-  const asked = [];
-  Object.assign(clock, { now: 0 });
-  FakePlayer.all = [];
-  const listen = { addEventListener() {} };
-  const fetched = { wait: 0 };
-  Object.assign(globalThis, { Audio: FakePlayer, GainNode: node, MediaElementAudioSourceNode: node, window: listen, document: listen });
-  URL.createObjectURL = (file) => file;
-  const { Score } = await vite.ssrLoadModule('/src/sound/score.ts');
-  const { PIECES } = await vite.ssrLoadModule('/src/sound/pieces.ts');
+  Object.assign(globalThis, { GainNode: node, AudioBufferSourceNode: node });
   globalThis.fetch = async (url) => {
-    const [theme, { loop }] = Object.entries(PIECES).find(([, { file }]) => url.endsWith(file));
-    const there = clock.now + fetched.wait;
+    const theme = Object.keys(PIECES).find((theme) => url.endsWith(PIECES[theme].file));
     asked.push(theme);
-    while (clock.now < there) await new Promise(setImmediate);
-    return { ok: true, blob: async () => ({ theme, loop, length: loop + 0.35 }) };
+    await wait(late.file);
+    return { ok: true, arrayBuffer: async () => new Uint8Array(packed[theme]).buffer };
   };
-  const mix = { get now() { return clock.now; }, ctx: {}, music: new node(), muted: false, held: false };
+  const ctx = {
+    sampleRate: 44100,
+    get currentTime() {
+      return clock.now;
+    },
+    async decodeAudioData(data) {
+      await wait(late.part);
+      const theme = Object.keys(packed).find((theme) => packed[theme].includes(new Uint8Array(data)));
+      const tape = wind(new Uint8Array(packed[theme]).buffer);
+      const begin = tape.starts.indexOf(packed[theme].indexOf(new Uint8Array(data)));
+      return { theme, begin: ((begin - 1) * 1152) / tape.hz, length: (wind(data).starts.length * 1152) / tape.hz };
+    },
+  };
+  const mix = { ctx, music: new node(ctx), muted: false, held: false, get now() { return clock.now; } };
   const score = new Score(mix, on);
-  const heard = () => FakePlayer.all.filter((el) => !el.paused && !el.ended && el.currentTime > 0 && el.fader.gain.value > 0).map((el) => ({ theme: el.file.theme, vol: el.fader.gain.value, at: el.currentTime, loop: el.file.loop }));
+  const heard = () =>
+    played
+      .filter(({ at, end }) => at <= clock.now && clock.now < end)
+      .map(({ buffer, at, from, to }) => ({ theme: buffer.theme, vol: to.gain.value * to.to.gain.value, at: buffer.begin + from + clock.now - at }));
   const run = async (seconds, look = () => {}) => {
     for (const end = clock.now + seconds; clock.now < end; ) {
       clock.now += 1 / 60;
@@ -228,42 +224,45 @@ async function jukebox(on = true) {
       look(heard());
     }
   };
-  return { score, mix, asked, fetched, heard, run };
+  return { score, mix, asked, late, heard, run, loop: (theme) => PIECES[theme].loop };
 }
 
-test('the music goes round without a hole and stays in step', async () => {
-  const { score, asked, heard, run } = await jukebox();
-  score.play('storm', 0.3);
-  await run(6);
-  const [{ at: first, loop }] = heard();
-  const begin = clock.now;
-  let rounds = 0;
-  let before = first;
-  await run(2.2 * loop, (now) => {
-    assert.ok(Math.abs(now.reduce((sum, { vol }) => sum + vol, 0) - 1) < 0.02, `loudness at ${clock.now} s`);
-    const { at } = now.sort((a, b) => b.vol - a.vol)[0];
-    const off = (((at - first - (clock.now - begin)) % loop) + 1.5 * loop) % loop - loop / 2;
-    assert.ok(Math.abs(off) < 0.012, `${off} s out of step at ${clock.now} s`);
-    if (at < before) rounds++;
-    before = at;
-  });
-  assert.equal(rounds, 2);
-  assert.deepEqual(asked, ['storm']);
+/** How loud the music is altogether. */
+const sum = (now) => now.reduce((total, { vol }) => total + vol, 0);
+
+test('every piece goes round and round, equally loud and in step to the sample', async () => {
+  for (const theme of Object.keys((await vite.ssrLoadModule('/src/sound/pieces.ts')).PIECES)) {
+    const { score, asked, heard, run, loop } = await jukebox();
+    score.play(theme, 0.3);
+    await run(6);
+    const start = heard()[0].at - clock.now;
+    let most = 0;
+    await run(1.3 * loop(theme), (now) => {
+      assert.ok(Math.abs(sum(now) - 1) < 1e-6, `${theme} is ${sum(now)} loud at ${clock.now} s`);
+      for (const { at } of now) {
+        const off = (at - start - clock.now) % loop(theme);
+        assert.ok(Math.min(Math.abs(off), Math.abs(off + loop(theme))) < 3e-5, `${theme} is ${off} s out of step at ${clock.now} s`);
+      }
+      most = Math.max(most, now.length);
+    });
+    assert.equal(most, 2);
+    assert.deepEqual(asked, [theme]);
+  }
 });
 
 test('a piece plays on until the next one is there, and the zither changes its key with it', async () => {
-  const { score, asked, fetched, heard, run } = await jukebox();
+  const { score, asked, late, heard, run } = await jukebox();
   score.play('golden', 0.3);
   await run(6);
-  fetched.wait = 5;
+  late.file = 5;
   score.play('morning', 0.2);
   await run(5);
-  assert.deepEqual(heard().map(({ theme, vol }) => [theme, vol]), [['golden', 1]]);
+  assert.deepEqual([...new Set(heard().map(({ theme }) => theme))], ['golden']);
   assert.equal(score.key, 3);
   let least = 1;
-  await run(6, (now) => (least = Math.min(least, now.reduce((sum, { vol }) => sum + vol, 0))));
-  assert.ok(least > 0.98);
-  assert.deepEqual(heard().map(({ theme, vol }) => [theme, vol]), [['morning', 1]]);
+  await run(6, (now) => (least = Math.min(least, sum(now))));
+  assert.ok(least > 0.95, `only ${least} loud during the change`);
+  assert.deepEqual([...new Set(heard().map(({ theme }) => theme))], ['morning']);
   assert.equal(score.key, 5);
   assert.deepEqual(asked, ['golden', 'morning']);
 });
@@ -272,7 +271,7 @@ test('no music is fetched while it is off, before it is wanted for a while, or d
   const { score, mix, asked, heard, run } = await jukebox(false);
   score.play('night', 0.3);
   await run(3);
-  Object.assign(score, { on: true });
+  score.on = true;
   mix.muted = true;
   await run(3);
   assert.deepEqual(asked, []);
@@ -288,7 +287,28 @@ test('no music is fetched while it is off, before it is wanted for a while, or d
   assert.deepEqual(heard(), []);
   mix.held = false;
   await run(1);
-  assert.ok(heard()[0].at - at > 1 && heard()[0].at - at < 2.2);
+  const on = heard()[0].at - at;
+  assert.ok(on > 1 && on < 2, `${on} s further`);
+});
+
+test('late parts and pauses leave gaps, but nothing of the music is lost or heard twice', async () => {
+  const { score, mix, late, heard, run } = await jukebox();
+  score.play('storm', 0.3);
+  await run(6);
+  let last = heard()[0].at;
+  const look = ([now]) => {
+    if (!now) return;
+    assert.ok(Math.abs(now.at - last) < 0.07, `from ${last} to ${now.at} s`);
+    last = now.at;
+  };
+  late.part = 6;
+  await run(20, look);
+  late.part = 1.5;
+  for (let i = 0; i < 20; i++) {
+    mix.held = i % 2 > 0;
+    await run(mix.held ? 0.8 : 3.1, look);
+  }
+  assert.ok(last > 25 && last < 40, `at ${last} s`);
 });
 
 test('every piece of music is credited in the words of its artist', async () => {
