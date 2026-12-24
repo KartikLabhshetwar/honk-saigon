@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, Loop, abs, asin, atan, attribute, cameraPosition, cameraViewMatrix, convertToTexture, cos, dFdx, dFdy, deltaTime, exp, exp2, float, floor, fog, frameId, frontFacing, hash, instanceIndex, int, interleavedGradientNoise, ivec2, log2, mix, mod, mrt, normalLocal, normalWorld, overrideNodes, perspectiveDepthToViewZ,
+  Break, Fn, If, Loop, abs, asin, atan, attribute, cameraFar, cameraPosition, cameraViewMatrix, convertToTexture, cos, dFdx, dFdy, deltaTime, exp, exp2, float, floor, fog, frameId, frontFacing, hash, instanceIndex, int, interleavedGradientNoise, ivec2, log2, mix, mod, mrt, normalLocal, normalWorld, overrideNodes, perspectiveDepthToViewZ,
   max, normalGeometry, normalMap, normalView, normalViewGeometry, normalWorldGeometry, output, pass, positionGeometry, positionLocal, positionPrevious, positionView, positionViewDirection, positionWorld, reflect, renderGroup, renderOutput, rotate, screenCoordinate, screenSize, screenUV, select, sin, smoothstep, step, texture, time, uint, uniform, uv, varying, vec2, vec3, vec4, velocity, viewZToPerspectiveDepth, vogelDiskSample,
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -112,11 +112,12 @@ export const lamplight = Fn(() => {
       const way: any = to.div(far);
       return way.dot(n).mul(0.85).add(0.15).max(0).mul(way.y.max(0).pow(1.8)).mul(LAMP_Y * LAMP_Y).div(far.mul(far));
     };
-    If(abs(off.x).lessThan(13), () => {
-      for (const [across, along] of LAMPPOSTS) light.addAssign(shine(vec3(off.x.negate().add(across), p.y.negate().add(LAMP_Y), at.y.negate().add(along))));
+    const fade: any = smoothstep(15, 10.5, abs(off)).toVar();
+    If(fade.x.greaterThan(0), () => {
+      for (const [across, along] of LAMPPOSTS) light.addAssign(shine(vec3(off.x.negate().add(across), p.y.negate().add(LAMP_Y), at.y.negate().add(along))).mul(fade.x));
     });
-    If(abs(off.y).lessThan(13), () => {
-      for (const [across, along] of LAMPPOSTS) light.addAssign(shine(vec3(at.x.negate().sub(along), p.y.negate().add(LAMP_Y), off.y.negate().add(across))));
+    If(fade.y.greaterThan(0), () => {
+      for (const [across, along] of LAMPPOSTS) light.addAssign(shine(vec3(at.x.negate().sub(along), p.y.negate().add(LAMP_Y), off.y.negate().add(across))).mul(fade.y));
     });
     light.assign(light.mul(SODIUM).mul(0.95));
     If(mood.festival.greaterThan(0.01), () => {
@@ -152,87 +153,140 @@ export const lamplight = Fn(() => {
   return light;
 })();
 
-/** What wet ground mirrors: the houses across the street, and at night their signs, windows, the lamps and the lanterns. The last number says how much of the sky they hide. Still water shows it all sharply where `rough` is 0, and a wet road smears it where that is 1. */
+/** The frame before this one, made smaller, and how many metres away everything in it was. */
+const [past, away]: any[] = [texture(new THREE.Texture()), texture(new THREE.Texture())];
+/** In how many steps a mirrored ray is followed over the picture, and how many points of what it meets are blended. */
+const STRIDES = 12;
+const TOUCHES = 3;
+
+/** What a mirrored ray meets, looked up in the frame before this one: its light and how much of the sky it hides. A rough road smears it upwards and downwards, and there each point also borrows from the one beside it. Where the ray ends behind something in front, what it could see last stands in. */
+function met(ray: any, smear: any): any {
+  const size: any = ivec2(away.size());
+  const deep = (at: any): any => away.load((ivec2(at.mul(vec2(size))) as any).clamp(ivec2(0), size.sub(1))).r;
+  const spread: any = restless.toVar();
+  const [here, aim]: any[] = [vec4(positionWorld, 1), vec4(ray, 0)].map((v) => (seenBefore as any).mul(v).toVar());
+  const place = (clip: any): any => clip.xy.div(clip.w).mul(vec2(0.5, -0.5)).add(0.5);
+  const start: any = place(here).toVar();
+  const way: any = place(aim).sub(start).add(vec2(0.00001, 0.000013)).toVar();
+  const leave: any = step(vec2(0), way).sub(start).div(way);
+  const end: any = leave.x.min(leave.y).min(1).toVar();
+  const reach = (k: any): any => here.w.div(k.oneMinus().max(0.0001));
+  const before: any = float(0).toVar();
+  const hit: any = end.toVar();
+  const veil: any = float(0).toVar();
+  const clear: any = float(0).toVar();
+  Loop(STRIDES, ({ i }: any) => {
+    const next: any = float(i).add(spread).div(STRIDES).mul(end).toVar();
+    const far: any = reach(next).toVar();
+    const there: any = deep(start.add(way.mul(next))).toVar();
+    If(far.greaterThan(there), () => {
+      If(far.sub(there).lessThan(far.sub(reach(before)).add(0.6)), () => {
+        hit.assign(next);
+        for (let n = 0; n < 4; n++) {
+          const middle: any = before.add(hit).mul(0.5).toVar();
+          If(reach(middle).greaterThan(deep(start.add(way.mul(middle)))), () => {
+            hit.assign(middle);
+          }).Else(() => {
+            before.assign(middle);
+          });
+        }
+        Break();
+      });
+      If(veil.greaterThan(0).and(there.greaterThan(veil.add(0.5))).and(there.greaterThan(here.w)), () => {
+        hit.assign(next);
+        Break();
+      });
+      veil.assign(there);
+    }).Else(() => {
+      veil.assign(0);
+      clear.assign(next);
+    });
+    before.assign(next);
+  });
+  const middle: any = start.add(way.mul(hit)).toVar();
+  const lift: any = hit.div(aim.w.max(0.2)).toVar();
+  const sum: any = vec4(0).toVar();
+  const count: any = float(0).toVar();
+  const most: any = smear.mul(-4.5).add(6);
+  for (let n = 0; n < TOUCHES; n++) {
+    const t: any = spread.add(n).div(TOUCHES / 2).sub(1);
+    const at: any = middle.add(vec2(0, t.mul(select(t.greaterThan(0), smear.mul(0.13).min(ray.y.mul(0.87)), smear.mul(0.13))).mul(lift))).clamp(0.001, 0.999).toVar();
+    const there: any = deep(at).toVar();
+    const fits = step(here.w.mul(0.98), there);
+    sum.addAssign(vec4(past.sample(at).level(0).rgb.min(most), 1).mul(fits).mul(step(there, (cameraFar as any).mul(0.98))));
+    count.addAssign(fits);
+  }
+  sum.addAssign(vec4(past.sample(start.add(way.mul(clear))).level(0).rgb.min(most), 1).mul(step(count, 0.5)));
+  const seen: any = sum.div(count.max(1)).mul(step(0.02, aim.w)).toVar();
+  const beside = float(0.5).sub(floor(screenCoordinate.x).mod(2));
+  return seen.add((dFdx(seen) as any).mul(beside).mul(smear));
+}
+
+/** The lamps, lanterns and beacons that a mirrored ray passes, as long smears of light. */
+function streaks(ray: any, smear: any): any {
+  const p: any = positionWorld;
+  const q: any = p.xz.sub(ORIGIN);
+  const half = CELL / 2;
+  const off: any = (mod as any)(q.add(half), CELL).sub(half).toVar();
+  const light: any = vec3(0).toVar();
+  const level: any = ray.xz.length().max(0.001);
+  const heading: any = ray.xz.div(level).toVar();
+  const steep: any = ray.y.max(0.002).div(level).toVar();
+  const streak = (to: any, high: any, tint: any): any => {
+    const near: any = to.length();
+    return tint.mul(smoothstep(0.9988, 0.99998, heading.dot(to.div(near)))).mul(exp(abs(steep.sub(high.div(near))).mul(-5).sub(near.mul(0.02)))).mul(2.2);
+  };
+  If(mood.flash.r.add(mood.flash.b).greaterThan(0.01), () => {
+    for (const lamp of mood.beacons) light.addAssign(streak((lamp as any).xz.sub(p.xz), (lamp as any).y.sub(p.y), (mood.flash as any).mul(4)));
+  });
+  const flight: any = float(LAMP_Y).div(steep.max(0.04));
+  const row = (from: any, ahead: any, first: number, to: (along: any) => any) => {
+    const over: any = from.add(ahead.mul(flight)).sub(first + half).div(CELL).toVar();
+    for (const k of [0, 1]) {
+      const post: any = floor(over).add(k);
+      light.addAssign(streak(to(post.mul(CELL).add(first + half).sub(from)), float(LAMP_Y), vec3(1, 0.68, 0.36)).mul(smoothstep(1, 0.5, abs(over.sub(post)))));
+    }
+  };
+  If(abs(off.x).lessThan(11), () => {
+    for (const [across, along] of LAMPPOSTS.slice(0, 3)) row(q.y, heading.y, along, (far) => vec2(off.x.negate().add(across), far));
+  });
+  If(abs(off.y).lessThan(11), () => {
+    for (const [across, along] of LAMPPOSTS.slice(0, 3)) row(q.x, heading.x, -along, (far) => vec2(far, off.y.negate().add(across)));
+  });
+  If(mood.festival.greaterThan(0.01), () => {
+    const flown: any = ray.xz.mul(p.y.negate().add(LANTERN_Y).div(ray.y.max(0.02))).toVar();
+    const over: any = off.add(flown);
+    const there: any = (mod as any)(q.add(flown), CELL).sub(half);
+    const blur = smoothstep(8, 70, p.distance(cameraPosition)).max(smear.mul(0.85));
+    const cover: any = float(0.11).div(ray.y.max(0.02)).add(0.14).min(1);
+    const rows = (across: any, along: any) => {
+      const silk = smoothstep(0.32, 0.05, abs(across.div(LANTERN_GAP).add(0.5).fract().sub(0.5)));
+      light.addAssign((vec3(SILK) as any).mul(mix(silk, float(0.3), blur)).mul(cover).mul(smoothstep(smear.mul(2).add(5.8), smear.mul(-2.4).add(5.2), abs(across))).mul(smoothstep(smear.mul(3).add(20), smear.mul(-7).add(17), abs(along))).mul(exp(flown.length().mul(-0.012))).mul(3));
+    };
+    If(abs(off.x).lessThan(11), () => {
+      rows(over.x, there.y);
+    });
+    If(abs(off.y).lessThan(11), () => {
+      rows(over.y, there.x);
+    });
+  });
+  return light.mul(mood.night).mul(smear.mul(-0.6).add(1));
+}
+
+/** What wet ground mirrors, houses, people and lamps, and how much of the sky they hide. Still water shows it all sharply where `rough` is 0, and a wet road smears it where that is 1. */
 const mirror = (rough: any) => Fn(() => {
   const light: any = vec4(0).toVar();
   If(mood.wet.greaterThan(0.01), () => {
-    const p: any = positionWorld;
-    const look: any = p.sub(cameraPosition).normalize();
-    const ray: any = reflect(look, normalWorld).toVar();
-    const q: any = p.xz.sub(ORIGIN);
-    const half = CELL / 2;
-    const wallAt = half - LOT;
-    const off: any = (mod as any)(q.add(half), CELL).sub(half).toVar();
-    const flatRay: any = ray.xz.add(vec2(0.0001, 0.00013));
-    const until: any = flatRay.sign().mul(wallAt).sub(off).div(flatRay);
-    const inBlock = (at: any) => abs((mod as any)(at, CELL).sub(half)).lessThan(LOT);
-    /** How far the first wall is for a ray that starts in a street: one of its own houses or, past a corner, one of the street it crosses. */
-    const first = (from: any, along: any, wall: any, across: any) => {
-      const own = inBlock(from.add(along.mul(wall)));
-      const node = floor(from.add(along.mul(wall)).div(CELL).add(0.5)).mul(CELL);
-      const reach = select(own, wall, node.add(along.sign().mul(wallAt)).sub(from).div(along)).max(0);
-      return { own, reach: select(abs(across).lessThan(wallAt + 0.5), reach, float(900)) as any };
-    };
-    const x = first(q.y, flatRay.y, until.x, off.x);
-    const z = first(q.x, flatRay.x, until.y, off.y);
-    const reach: any = x.reach.min(z.reach).toVar();
-    const hit: any = q.add(flatRay.mul(reach));
-    const sideways: any = select(x.reach.lessThan(z.reach), x.own, (z.own as any).not());
-    const far: any = select(sideways, hit.y, hit.x);
-    const high: any = ray.y.max(0.002).mul(reach).toVar();
+    const look: any = positionWorld.sub(cameraPosition).normalize().toVar();
     const smear: any = float(rough).toVar();
-    const lots: any = far.div(4.37).toVar();
-    const row: any = select(sideways, floor(hit.x.div(half)), floor(hit.y.div(half)).add(91));
-    const aside: any = lots.fract().sub(0.5).toVar();
-    const front = (lot: any) => {
-      const door: any = dice(vec3(lot, row, 71)).toVar();
-      const paint = mix(mix(vec3(1, 0.16, 0.09), vec3(0.12, 0.7, 0.5), step(0.4, door)), mix(vec3(1, 0.75, 0.35), vec3(0.25, 0.45, 1), step(0.86, door)), step(0.62, door));
-      const board = smoothstep(smear.mul(-1.2).add(3.1), smear.mul(0.4).add(3.4), high).mul(smoothstep(smear.mul(1.6).add(4.3), smear.mul(-0.2).add(3.9), high)).mul(step(0.35, door)).mul(smear.mul(-0.45).add(1)).mul(paint);
-      const shop = smoothstep(smear.mul(1.8).add(3.3), smear.mul(-1.6).add(2.7), high).mul(step(0.3, door)).mul(vec3(1, 0.72, 0.42));
-      return { board, door, light: (shop as any).add(board.mul(1.5)) };
+    const bounced = (n: any): any => {
+      const ray: any = reflect(look, n);
+      return vec3(ray.x, ray.y.max(0.02), ray.z).normalize().toVar();
     };
-    const [own, next] = [front(floor(lots)), front(floor(lots).add(aside.sign()))];
-    const shared = smoothstep(smear.mul(0.49).add(0.01), 0, abs(aside).sub(0.5).abs()).mul(0.5);
-    const door: any = mix(own.door, next.door, shared);
-    const board = mix(own.board, next.board, shared);
-    const wallEnd = smoothstep(LOT, smear.mul(-2.6).add(LOT - 0.02), abs((mod as any)(far, CELL).sub(half)));
-    const home: any = dice(vec3(floor(lots), row, high.sub(4.3).div(3.4)));
-    const pane = mix(step(4.4, high).mul(smoothstep(0.48, 0.3, abs(aside))), smoothstep(3.4, 5.6, high).mul(0.5), smear);
-    const rooms = pane.mul(mix(step(0.62, home), float(0.38), smear)).mul(vec3(0.5, 0.36, 0.2)).mul(smoothstep(16, 11, high));
-    const night: any = mix(own.light, next.light, shared).add(rooms).mul(wallEnd).toVar();
-    const level: any = flatRay.length();
-    const heading: any = flatRay.div(level);
-    const at: any = (mod as any)(q, CELL).sub(half);
-    const streak = (to: any, high: any = float(LAMP_Y), tint: any = vec3(1, 0.68, 0.36)) => {
-      const near: any = to.length();
-      const miss = abs(ray.y.max(0.002).div(level).sub(high.div(near)));
-      night.addAssign(tint.mul(smoothstep(0.9975, 0.99995, heading.dot(to.div(near)))).mul(exp(miss.mul(-5))).mul(2.4));
-    };
-    If(mood.flash.r.add(mood.flash.b).greaterThan(0.01), () => {
-      for (const lamp of mood.beacons) streak((lamp as any).xz.sub(p.xz), (lamp as any).y.sub(p.y), (mood.flash as any).mul(4));
-    });
-    for (const [across, along] of LAMPPOSTS) {
-      If(abs(off.x).lessThan(11), () => streak(vec2(off.x.negate().add(across), at.y.negate().add(along))));
-      If(abs(off.y).lessThan(11), () => streak(vec2(at.x.negate().sub(along), off.y.negate().add(across))));
-    }
-    If(mood.festival.greaterThan(0.01), () => {
-      const flown: any = ray.xz.mul(p.y.negate().add(LANTERN_Y).div(ray.y.max(0.02))).toVar();
-      const over: any = off.add(flown);
-      const there: any = (mod as any)(q.add(flown), CELL).sub(half);
-      const blur = smoothstep(8, 70, p.distance(cameraPosition)).max(smear.mul(0.85));
-      const cover: any = float(0.11).div(ray.y.max(0.02)).add(0.14).min(1);
-      const rows = (across: any, along: any) => {
-        const row = smoothstep(0.32, 0.05, abs(across.div(LANTERN_GAP).add(0.5).fract().sub(0.5)));
-        night.addAssign((vec3(SILK) as any).mul(mix(row, float(0.3), blur)).mul(cover).mul(smoothstep(smear.mul(2).add(5.8), smear.mul(-2.4).add(5.2), abs(across))).mul(smoothstep(smear.mul(3).add(20), smear.mul(-7).add(17), abs(along))).mul(3));
-      };
-      If(abs(off.x).lessThan(11), () => rows(over.x, there.y));
-      If(abs(off.y).lessThan(11), () => rows(over.y, there.x));
-    });
-    const wall = mix(vec3(0.42, 0.36, 0.28), vec3(0.3, 0.38, 0.38), door).mul(pane.mul(-0.55).add(1)).mul(step(3.2, high).mul(0.6).add(0.4)).add((board as any).mul(0.35));
-    const day = wall.mul(skyLight(vec3(0, 1, 0), 7)).mul(0.75);
-    const covered = smoothstep(smear.mul(3).add(1.2), -1.2, high.sub(door.mul(6)).sub(8)).mul(smoothstep(170, 90, reach)).mul(wallEnd);
+    const ray = bounced(normalWorld);
+    const seen: any = met(bounced((mix as any)(normalWorld, vec3(0, 1, 0), smear.mul(0.75)).normalize()), smear);
     const bend: any = float(1).sub(look.negate().dot(normalWorld).max(0)).pow(4).mul(0.7).add(0.03);
-    light.assign(vec4(mix((day as any).mul(covered), night.mul(exp(reach.mul(-0.012))), mood.night).mul(bend), covered));
+    light.assign(vec4(seen.rgb.add(streaks(ray, smear)).mul(bend), seen.a));
   });
   return light;
 })().toVar();
@@ -241,6 +295,22 @@ const mirror = (rough: any) => Fn(() => {
 export function mirrored(amount: any, rough: any = float(1)) {
   const seen: any = mirror(rough);
   return { light: seen.rgb.mul(amount), open: seen.a.mul(amount).mul(0.85).oneMinus() };
+}
+
+/** Marks a material that mirrors: what hides the sky from the mirror does not darken the ground under the water. */
+export function drenched<M extends THREE.NodeMaterial>(m: M) {
+  m.setupLightingModel = () => {
+    const light: any = new THREE.PhysicalLightingModel();
+    const { indirectDiffuse } = light;
+    light.indirectDiffuse = (builder: any) => {
+      const { ambientOcclusion } = builder.context;
+      builder.context.ambientOcclusion = float(1);
+      indirectDiffuse.call(light, builder);
+      builder.context.ambientOcclusion = ambientOcclusion;
+    };
+    return light;
+  };
+  return m;
 }
 
 /** What a window mirrors by day: the houses across the street, lit where the low sun clears the roofs behind you, and the sky above them. */
@@ -271,10 +341,18 @@ const glazing = (glass: any) => Fn(() => {
   return light;
 })();
 
-/** Rings that rain drops draw on wet ground, as a slope to add to its normal. */
+/** How many metres of level ground lie between this point of the picture and the next. */
+export const coarseness = (): any => {
+  const at: any = positionWorld.xz;
+  return (dFdx(at) as any).length().max((dFdy(at) as any).length());
+};
+
+/** Rings that rain drops draw on wet ground: a slope to add to its normal, and how many of them are too fine to be seen from here. */
 export const ripples = Fn(() => {
   const slope: any = vec2(0).toVar();
+  const lost: any = float(0).toVar();
   If(mood.rain.greaterThan(0.05), () => {
+    lost.assign(smoothstep(0.012, 0.035, coarseness()));
     for (const [size, pace] of [[2.6, 1.5], [3.7, 1.9]]) {
       const q: any = (positionWorld as any).xz.mul(size).add(size * 7);
       const cell: any = floor(q);
@@ -287,7 +365,7 @@ export const ripples = Fn(() => {
       slope.addAssign(away.div(wide.max(0.01)).mul(sin(ring.mul(60)).mul(smoothstep(0.09, 0, abs(ring))).mul(beat.fract().oneMinus())));
     }
   });
-  return slope.mul(mood.rain).mul(0.2);
+  return vec3(slope.mul(lost.oneMinus()).mul(0.2), lost).mul(mood.rain);
 })();
 
 /** Plain lit material for everything without a photographed surface. */
@@ -848,7 +926,7 @@ const plain = (t: any): any => vec3(t.x.add(t.y).sub(t.z), t.x.add(t.z), t.x.sub
 /** Rebuilds the full picture out of the frames before it from a street that is drawn with fewer points. The past is read keenly, or everything that moves would grow softer from frame to frame, but it keeps to the colours that are there now. `moved` also says how much nearer a thing has come by itself, or whoever rides along with the camera would pass for someone who has just come into sight. */
 function rebuilt(image: any, depth: any, moved: any, camera: THREE.Camera): any {
   const steady: any = taau(image, depth, moved, camera);
-  const past = steady._historyTextureNode;
+  const old = steady._historyTextureNode;
   const track = steady._reprojection;
   const { getHistoryUV, getPreviousDepth } = track;
   let spot: any;
@@ -859,16 +937,16 @@ function rebuilt(image: any, depth: any, moved: any, camera: THREE.Camera): any 
     return viewZToPerspectiveDepth(z.add(moved.load(spot).z), near, far);
   };
   steady._historyTextureNode = {
-    size: () => past.size(),
+    size: () => old.size(),
     sample: (at: any) => {
       const size: any = ivec2(image.size());
       const here: any = ivec2((uv() as any).mul(vec2(size)).sub(steady._jitterOffset.add(0.5)).round());
       const around = [-1, 0, 1].flatMap((x) => [-1, 0, 1].map((y) => tinted(image.load(here.add(ivec2(x, y)).clamp(ivec2(0), size.sub(1))).rgb).toVar()));
       const [low, high] = [around.reduce((a, b) => a.min(b)), around.reduce((a, b) => a.max(b))];
-      return vec4(plain(tinted(keenly(past, at).rgb).clamp(low, high)), 1);
+      return vec4(plain(tinted(keenly(old, at).rgb).clamp(low, high)), 1);
     },
     set value(picture: THREE.Texture) {
-      past.value = picture;
+      old.value = picture;
     },
   };
   steady.currentFrameWeight = 0.06;
@@ -923,6 +1001,8 @@ export class Finish {
   private sight = new THREE.Vector3();
   private camera: THREE.Camera;
   private pipeline: THREE.RenderPipeline;
+  /** Keeps the finished frame for the wet ground of the next one to mirror. */
+  private keep: () => void;
   /** Draws the street anew with only this share of the picture's points across, from 0.5 to 1. The rest comes from the frames before. */
   draw: (share: number) => void = () => {};
 
@@ -935,6 +1015,7 @@ export class Finish {
     scenePass.setMRT(mrt({ output, velocity: vec4((vec3(velocity, nearer) as any).mul(step(stride.length(), LEAP)), 1) }).setBlendMode('velocity', new THREE.BlendMode(THREE.MaterialBlending)));
     const moved: any = scenePass.getTextureNode('velocity');
     let image: any = scenePass.getTextureNode('output');
+    let whole = image;
     if (!coarse) {
       const depth = scenePass.getTextureNode('depth');
       const contact = ao(depth, null as any, camera);
@@ -945,13 +1026,36 @@ export class Finish {
       const away = metres(depth, camera as THREE.PerspectiveCamera);
       const open = calmed(contact.getTextureNode(), away);
       const shaded: any = convertToTexture(vec4(image.rgb.mul(mix(float(1), open, smoothstep(2.4, 0.7, image.r))), 1) as any);
-      image = convertToTexture(throughLens(rebuilt(shaded, depth, moved, camera), away, this.focus, this.open));
+      whole = rebuilt(shaded, depth, moved, camera);
+      image = convertToTexture(throughLens(whole, away, this.focus, this.open));
       this.draw = (share) => {
         for (const part of [scenePass, shaded]) part.setResolutionScale(share);
         contact.resolutionScale = share / 2;
         finer.value = Math.log2(share);
       };
     }
+    const last: any = texture(whole.value);
+    const size = new THREE.Vector2();
+    const copies = ([
+      [past, THREE.RGBAFormat, 1, vec4(last.rgb, 1)],
+      [away, THREE.RedFormat, coarse ? 0 : 1, vec4(metres(texture(scenePass.getTexture('depth')), camera as THREE.PerspectiveCamera)(screenUV))],
+    ] as const).map(([node, format, halved, what]) => {
+      const target = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, format, depthBuffer: false });
+      const quad = new THREE.QuadMesh(new THREE.NodeMaterial());
+      (quad.material as THREE.NodeMaterial).fragmentNode = what as any;
+      node.value = target.texture;
+      return { target, quad, halved };
+    });
+    this.keep = () => {
+      renderer.getDrawingBufferSize(size);
+      last.value = whole.value;
+      for (const { target, quad, halved } of copies) {
+        target.setSize(size.x >> halved, size.y >> halved);
+        renderer.setRenderTarget(target);
+        quad.render(renderer);
+      }
+      renderer.setRenderTarget(null);
+    };
     const taps = coarse ? 5 : 8;
     const smear = (from: any, reach: number): any => Fn(() => {
       const mine: any = moved.sample(screenUV).xy.mul(vec2(0.5, -0.5)).mul(this.shutter).toVar();
@@ -1003,5 +1107,6 @@ export class Finish {
     seenNow.value.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
     this.shutter.value = dt > 0 ? SHUTTER * Math.min(2, 1 / 60 / dt) : 0;
     this.pipeline.render();
+    if (mood.wet.value > 0.01) this.keep();
   }
 }

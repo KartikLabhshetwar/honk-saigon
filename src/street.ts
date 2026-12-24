@@ -3,7 +3,7 @@ import { Fn, If, abs, attribute, cameraViewMatrix, dFdx, dFdy, exp2, float, floo
 import { COATS, streetParts, type Assets } from './assets';
 import { CELL, GRID, HALF_BLOCK, KERB, LOT, ORIGIN, ROAD, SIDES, addSolid, blockCenter, makeRng, nodePos } from './city';
 import { Crowd, type Passer, type Pavement } from './crowd';
-import { boardMaterial, finer, lamplight, lay, mirrored, mood, onStreet, paint, relief, ripples, rooted, solid, streetMaterial, surface, type Surface } from './look';
+import { boardMaterial, drenched, finer, lamplight, lay, mirrored, mood, onStreet, paint, relief, ripples, rooted, solid, streetMaterial, surface, type Surface } from './look';
 import { Boxes } from './mesh';
 import { dice, nearest, soft } from './noise';
 import { Scenery, type Spot } from './scenery';
@@ -47,7 +47,7 @@ const rubbed = (across: any, wander: any): any => smoothstep(0.7, -0.5, abs(abs(
 
 /** A road that has been used for years: tyre lanes, tar over old cuts, cracks, oil, and dirt along the kerb. */
 function asphalt(photo: Surface, dirt: Surface) {
-  const m = solid();
+  const m = drenched(solid());
   const p: any = positionWorld;
   const near = lay(photo, TAR, 1.6);
   const grain = near.tone.mul(0.62).add(lay(photo, 11.3).tone.mul(0.2)).add(lay(dirt, 17).tone.mul(0.18));
@@ -88,9 +88,9 @@ function asphalt(photo: Surface, dirt: Surface) {
   const dusty = mix(mended, vec3(0.17, 0.142, 0.108), gutter.mul(0.55));
   const dark = seam.mul(0.5).max(crack.mul(0.72)).max(oil);
   const pool = smoothstep(-0.02, 0.2, broad.add(gutter.mul(0.3))).mul(mood.wet);
-  m.colorNode = dusty.mul(grain.mul(0.85).add(0.15)).mul(dark.oneMinus()).mul(mix(float(1), float(0.45), mood.wet));
+  m.colorNode = dusty.mul(grain.mul(0.85).add(0.15)).mul(dark.oneMinus()).mul(mix(float(1), float(0.34), mood.wet));
   m.normalNode = (mix as any)(near.normal, (cameraViewMatrix as any).transformDirection(vec3(ripples.x, 1, ripples.y).normalize()), pool.mul(0.94)).normalize();
-  const shine = mirrored(mood.wet.mul(0.3).add(pool.mul(0.9)).min(1), pool.oneMinus());
+  const shine = mirrored(mood.wet.add(pool.mul(0.9)).min(1), pool.oneMinus().max(ripples.z.mul(0.6)));
   m.emissiveNode = (m.colorNode as any).mul(lamplight).add(shine.light);
   m.aoNode = shine.open;
   m.roughnessNode = mix(mix(float(0.8).sub(worn.mul(0.12)).sub(seam.mul(0.14)).sub(oil.mul(0.4)), float(0.4), mood.wet), float(0.05), pool);
@@ -98,13 +98,13 @@ function asphalt(photo: Surface, dirt: Surface) {
 }
 
 function paving(photo: Surface) {
-  const m = solid();
+  const m = drenched(solid());
   const { tone, normal } = lay(photo, 2.4, 1.2);
   const p: any = positionWorld;
   const worn = soft(p.mul(vec3(0.35, 1, 0.35))).mul(0.14).add(0.95);
   m.colorNode = vec3(0.34, 0.27, 0.215).mul(tone).mul(worn).mul(mix(float(1), float(0.55), mood.wet));
   m.normalNode = normal;
-  const shine = mirrored(mood.wet.mul(0.22));
+  const shine = mirrored(mood.wet.mul(0.7));
   m.emissiveNode = (m.colorNode as any).mul(lamplight).add(shine.light);
   m.aoNode = shine.open;
   m.roughnessNode = mix(float(0.85), float(0.32), mood.wet);
@@ -124,7 +124,7 @@ function kerbs(photo: Surface) {
 
 /** Road paint that lies in the grain of the road, grey with dirt and rubbed through where the wheels run. */
 function roadPaint(photo: Surface, dirt: Surface) {
-  const m = solid();
+  const m = drenched(solid());
   const p: any = positionWorld;
   const near = lay(photo, TAR, 1.6);
   const at: any = onStreet();
@@ -136,7 +136,7 @@ function roadPaint(photo: Surface, dirt: Surface) {
   m.colorNode = vec4(vec3(0.47, 0.455, 0.415).mul(near.tone.mul(0.6).add(0.4)).mul(grey).mul(mix(float(1), float(0.55), mood.wet)), smoothstep(0.1, 0.26, left));
   m.alphaTest = 0.5;
   m.normalNode = near.normal;
-  const shine = mirrored(mood.wet.mul(0.35));
+  const shine = mirrored(mood.wet);
   m.emissiveNode = (m.colorNode as any).rgb.mul(lamplight).add(shine.light);
   m.aoNode = shine.open;
   m.roughnessNode = mix(float(0.75), float(0.3), mood.wet);

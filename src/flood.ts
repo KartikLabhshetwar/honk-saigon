@@ -4,7 +4,7 @@ import {
 } from 'three/tsl';
 import type { Bike } from './bike';
 import { KERB } from './city';
-import { lamplight, mirrored, ripples } from './look';
+import { coarseness, drenched, lamplight, mirrored, ripples } from './look';
 import { dice, soft } from './noise';
 import type { Show } from './show';
 import type { Traffic } from './traffic';
@@ -23,7 +23,7 @@ const TAU = Math.PI * 2;
 
 /** Brown water between two kerbs: it mirrors the houses, rings where rain falls and carries the wakes of whatever drives through it. */
 function water(wakes: THREE.Vector4[], clock: any, high: any) {
-  const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false });
+  const m = drenched(new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false }));
   m.mrtNode = mrt({ velocity: vec4(0) });
   const p: any = positionWorld;
   const x: any = abs((positionLocal as any).x);
@@ -54,8 +54,10 @@ function water(wakes: THREE.Vector4[], clock: any, high: any) {
   const drift: any = clock.mul(0.11);
   const at: any = p.xz.add(vec2(drift, drift.mul(0.6)));
   const lap = (size: number, pace: number, seed: number): any => soft(vec3(at.x.mul(size), clock.mul(pace).add(seed), at.y.mul(size)));
-  const swell = vec2(lap(0.8, 0.5, 0), lap(0.8, 0.5, 40)).mul(0.03).add(vec2(lap(3.7, 0.9, 9), lap(3.7, 0.9, 70)).mul(0.026)).add(vec2(lap(12, 1.8, 21), lap(12, 1.8, 90)).mul(0.03));
-  const steep: any = swell.add(ripples.mul(1.4)).add(stirred.xy.mul(0.26));
+  const wide: any = coarseness().toVar();
+  const [short, fine]: any[] = [smoothstep(0.05, 0.14, wide), smoothstep(0.015, 0.045, wide)].map((lost: any) => lost.toVar());
+  const swell = vec2(lap(0.8, 0.5, 0), lap(0.8, 0.5, 40)).mul(0.03).add(vec2(lap(3.7, 0.9, 9), lap(3.7, 0.9, 70)).mul(short.oneMinus()).mul(0.026)).add(vec2(lap(12, 1.8, 21), lap(12, 1.8, 90)).mul(fine.oneMinus()).mul(0.03));
+  const steep: any = swell.add(ripples.xy.mul(1.4)).add(stirred.xy.mul(0.26));
   const slope: any = steep.div(steep.length().mul(2.2).add(1)).toVar();
 
   const cell: any = floor(at.div(0.62));
@@ -74,7 +76,7 @@ function water(wakes: THREE.Vector4[], clock: any, high: any) {
   m.colorNode = mix(mix(vec3(0.125, 0.092, 0.058).mul(silt), vec3(0.42, 0.37, 0.3), foam), dry, afloat);
   m.normalNode = (cameraViewMatrix as any).transformDirection(mix(vec3(slope.x, 1, slope.y), vec3(0, 1, 0), afloat).normalize());
   m.roughnessNode = mix(float(0.05).add(foam.mul(0.5)), float(0.55), afloat);
-  const shine = mirrored(afloat.oneMinus().mul(foam.mul(0.7).oneMinus()), float(0));
+  const shine = mirrored(afloat.oneMinus().mul(foam.mul(0.7).oneMinus()), short.add(fine).mul(0.3));
   m.emissiveNode = (m.colorNode as any).mul(lamplight).add(shine.light);
   m.aoNode = shine.open;
   m.opacityNode = exp(through.mul(-14)).oneMinus().max(foam.mul(0.8)).max(afloat).mul(smoothstep(0, 0.006, depth));
