@@ -1,4 +1,4 @@
-export type Track = 'menu' | 'morning' | 'noon' | 'monsoon' | 'night' | 'festival';
+export type Track = 'menu' | 'morning' | 'noon' | 'monsoon' | 'night' | 'festival' | 'sunset' | 'flowers' | 'storm' | 'match' | 'blackout';
 
 export interface Level {
   name: string;

@@ -9,9 +9,9 @@ test('the game plays exactly the sound files it ships', () => {
   assert.deepEqual([...read('src/audio.ts').matchAll(/'((?:sfx|voice)\/[\w-]+\.mp3)'/g)].map((m) => m[1]).sort(), files('sfx', 'voice'));
 });
 
-test('the menu and every level have a music track', () => {
-  const tracks = new Set(['menu', ...[...read('src/levels.ts').matchAll(/track: '(\w+)'/g)].map((m) => m[1])]);
-  assert.deepEqual([...tracks].map((track) => `music/${track}.mp3`).sort(), files('music'));
+test('every track has its music', () => {
+  const [, tracks] = read('src/levels.ts').match(/export type Track = ([^;]+);/);
+  assert.deepEqual([...tracks.matchAll(/'(\w+)'/g)].map((m) => `music/${m[1]}.mp3`).sort(), files('music'));
 });
 
 test('every sound file is credited', () => {

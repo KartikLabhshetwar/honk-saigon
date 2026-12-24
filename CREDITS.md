@@ -36,6 +36,11 @@ All music is by [Komiku](https://loyaltyfreakmusic.com), released under CC0 1.0.
 | `public/audio/music/monsoon.mp3` | Cliff Road Chill | Helice Awesome Dance Adventure !! | CC0 1.0 | https://archive.org/details/komiku-cliff-road-chill |
 | `public/audio/music/night.mp3` | Road 2 Chill | Helice Awesome Dance Adventure !! | CC0 1.0 | https://archive.org/details/Komiku-HeliceAwesomeDanceAdventure |
 | `public/audio/music/festival.mp3` | Cat Race Challenge | Poupi's incredible adventures ! | CC0 1.0 | https://archive.org/details/Komiku-Poupis_incredible_adventures |
+| `public/audio/music/sunset.mp3` | Road 1 Chill | Helice Awesome Dance Adventure !! | CC0 1.0 | https://archive.org/details/Komiku-HeliceAwesomeDanceAdventure |
+| `public/audio/music/flowers.mp3` | Time for the walk of the day | Poupi's incredible adventures ! | CC0 1.0 | https://archive.org/details/Komiku-Poupis_incredible_adventures |
+| `public/audio/music/storm.mp3` | Cliff Road Fight | Helice Awesome Dance Adventure !! | CC0 1.0 | https://archive.org/details/Komiku-HeliceAwesomeDanceAdventure |
+| `public/audio/music/match.mp3` | Rock'n Roll Circuit | Komiku Incredible Kart Game | CC0 1.0 | https://archive.org/details/komiku-incredible-kart-game |
+| `public/audio/music/blackout.mp3` | Quiet Saturday | Poupi's incredible adventures ! | CC0 1.0 | https://archive.org/details/Komiku-Poupis_incredible_adventures |
 
 ## UI components
 
