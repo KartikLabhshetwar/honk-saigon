@@ -1,20 +1,20 @@
 import type { Camera } from 'three/webgpu';
 import type { Bike } from './bike';
 import type { Track } from './levels';
-import type { PersonaId } from './personas';
-import type { Sound } from './sound/bank';
+import type { Mood, PersonaId } from './personas';
+import { CAST, RARE, type Sound } from './sound/bank';
 import { Engine } from './sound/engine';
+import { fresh } from './sound/fresh';
 import { Ear, Loop, Mixer, type Cue, type Point } from './sound/mix';
 import { Street, type Vehicle } from './sound/street';
+import takes from './sound/takes.json';
 
-export type BarkMood = 'happy' | 'scared' | 'angry' | 'neutral';
 type Place = 'day' | 'evening' | 'night' | 'market' | 'storm' | 'match' | 'blackout';
 
 const MUTE_KEY = 'honk-saigon-muted';
 /** The top speed without a boost, and how far beyond it the wind still grows. */
 const TOP_SPEED = 19;
 const GALLOP = 1.5;
-const PHRASE = 0.9;
 /** How many beats a second the recording of the lion dance has. */
 const DRUM_PACE = 2.5;
 const { max, min, random } = Math;
@@ -69,21 +69,8 @@ const SORRY: Tune = [[3, 0, 0.46], [0, 0.17, 0.5]];
 const CASHED: Tune = [[5, 0, 0.32], [7, 0.07, 0.36]];
 const STARS: Tune = [[5, 0.6, 0.42], [7, 0.82, 0.44], [9, 1.04, 0.46]];
 
-const VOICES: Record<PersonaId, { file: Sound; rate: number }> = {
-  aunty: { file: 'voiceF', rate: 1.04 },
-  student: { file: 'voiceM', rate: 1.18 },
-  business: { file: 'voiceM', rate: 0.9 },
-  grandma: { file: 'voiceF', rate: 0.86 },
-  tourist: { file: 'voiceF', rate: 1.18 },
-  chef: { file: 'voiceM', rate: 1 },
-};
-
-const MOODS: Record<BarkMood, { rate: number; vol: number }> = {
-  happy: { rate: 1.06, vol: 0.9 },
-  scared: { rate: 1.16, vol: 0.98 },
-  angry: { rate: 0.93, vol: 1 },
-  neutral: { rate: 1, vol: 0.82 },
-};
+/** How loud people are in each mood. */
+const MOODS: Record<Mood, number> = { happy: 0.9, scared: 1, angry: 1, neutral: 0.8 };
 
 function readMuted(): boolean {
   try {
@@ -124,7 +111,8 @@ export class Sfx {
   private gale = 0;
   private isMuted = readMuted();
   private horn?: GainNode;
-  private lastBark = 0;
+  private guest?: PersonaId;
+  private speech?: GainNode;
   private lastWhistle = 0;
   private nextThunder = 0;
   private nextGuest = 0;
@@ -168,7 +156,7 @@ export class Sfx {
     const { mix } = this;
     if (!mix) return;
     const place = PLACES[track];
-    mix.bank.stock([place, ...(NEEDS[track] ?? [])]);
+    mix.bank.stock(RARE, [place, ...(NEEDS[track] ?? [])]);
     mix.hold(false);
     if (this.bed?.place === place) return;
     this.bed?.loop.set(0, 1.2);
@@ -382,16 +370,21 @@ export class Sfx {
     this.street!.answer(2);
   }
 
-  bark(id: PersonaId, mood: BarkMood) {
+  /** Gets the voice of the next passenger. The one before may still say goodbye. */
+  meet(id: PersonaId) {
+    if (!this.mix || id === this.guest) return;
+    this.mix.bank.stock(CAST, this.guest ? [id, this.guest] : [id]);
+    this.guest = id;
+  }
+
+  /** What a passenger has to say, one thing at a time. */
+  bark(id: PersonaId, mood: Mood) {
     const { mix } = this;
-    const { file, rate } = VOICES[id];
-    const feel = MOODS[mood];
-    const buf = mix?.bank.get(file);
-    if (!mix || !buf || mix.now - this.lastBark < 0.5) return;
-    this.lastBark = mix.now;
-    const phrase = Math.floor(random() * Math.round(buf.duration / PHRASE));
-    mix.duck(0.65, 0.75, 0.75);
-    mix.play(file, mix.voice, { vol: feel.vol, rate: rate * feel.rate * between(0.97, 1.03), from: phrase * PHRASE, len: PHRASE, echo: 0.06 });
+    if (!mix) return;
+    const [from, len] = fresh(takes[id][mood]);
+    this.speech?.gain.setTargetAtTime(0, mix.now, 0.03);
+    this.speech = mix.play(id, mix.voice, { vol: MOODS[mood], rate: between(0.98, 1.02), from, len, echo: 0.1 }) ?? undefined;
+    if (this.speech) mix.duck(0.65, len, 0.75);
   }
 
   private cue(name: Sound, cue: Cue) {

@@ -704,6 +704,7 @@ function play(dt: number) {
     }
   }
   if (ev === 'fail') sfx.chime(false);
+  sfx.meet(fares.persona.id);
   if (fares.talkCount !== lastLine) {
     lastLine = fares.talkCount;
     sfx.bark(fares.speaker.id, fares.mood);

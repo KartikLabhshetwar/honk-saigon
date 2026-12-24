@@ -66,7 +66,7 @@ There is no background music. You hear the street. The sound effects, street rec
 - The nearest scooters, seven on a computer and four on a phone, each have an engine that you hear on its side and at its distance, with a slight Doppler shift. Five horns and a cyclo bell answer now and then.
 - Every level plays a street recording that fits it: the daytime traffic of Ho Chi Minh City, a market, an evening or night street, a storm, a football night or a blackout. The lion dance drums and the police whistle come from where they happen, and rain, thunder, wind, spray and the flood come with the weather.
 - The countdown, pick-ups, tips, near-miss chains, stars and results are played on a Vietnamese zither (đàn tranh).
-- Passenger reactions are short gibberish phrases, pitched per persona.
+- Every passenger has the voice of a real person: laughs, gasps, sighs and a few words, three to six takes for each mood and never the same one twice in a row. Aunty Lan speaks Vietnamese. A voice is fetched when its owner is the next customer.
 - The street steps back for voices, crashes and results. A limiter keeps the mix from clipping. The pause screen silences everything but its buttons.
 
 `python3 tools/audio/build.py <raw_dir>` trims, loops and levels the files, all of them or only those whose names you add. It needs numpy, scipy and `ffmpeg` (set `FFMPEG` to use another one). Every file, author and license is listed in [CREDITS.md](CREDITS.md).

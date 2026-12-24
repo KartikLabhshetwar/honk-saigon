@@ -36,12 +36,10 @@ const CORE = {
   record: ['sfx/record.mp3'],
   fail: ['sfx/fail.mp3'],
   cheer: ['sfx/cheer.mp3'],
-  voiceF: ['voice/voice-female.mp3'],
-  voiceM: ['voice/voice-male.mp3'],
 } as const;
 
 /** Sounds of single levels, fetched when one of them is about to need them. */
-const RARE = {
+export const RARE = {
   day: ['sfx/ambience-day.mp3', 24],
   evening: ['sfx/ambience-evening.mp3', 24],
   night: ['sfx/ambience-night.mp3', 24],
@@ -73,9 +71,19 @@ const RARE = {
   dog2: ['sfx/dog-2.mp3'],
 } as const;
 
-export type Sound = keyof typeof CORE | keyof typeof RARE;
+/** The voices of the passengers, each fetched when its owner is about to get on. */
+export const CAST = {
+  aunty: ['voice/aunty.mp3'],
+  student: ['voice/student.mp3'],
+  business: ['voice/business.mp3'],
+  grandma: ['voice/grandma.mp3'],
+  tourist: ['voice/tourist.mp3'],
+  chef: ['voice/chef.mp3'],
+} as const;
 
-const SOUNDS: Record<Sound, readonly [file: string, loop?: number]> = { ...CORE, ...RARE };
+export type Sound = keyof typeof CORE | keyof typeof RARE | keyof typeof CAST;
+
+const SOUNDS: Record<Sound, readonly [file: string, loop?: number]> = { ...CORE, ...RARE, ...CAST };
 
 /** How much of a loop its file repeats before and after it. */
 const PAD = 0.1;
@@ -113,9 +121,9 @@ export class Bank {
     return Promise.all(names.map((name) => this.fetch(SOUNDS[name][0])));
   }
 
-  /** Gets the sounds of a level and forgets those of the others. */
-  stock(names: readonly Sound[]) {
-    for (const name of Object.keys(RARE) as Sound[]) if (!names.includes(name)) this.drop(SOUNDS[name][0]);
+  /** Gets some sounds of a shelf and forgets the others on it. */
+  stock(shelf: typeof RARE | typeof CAST, names: readonly Sound[]) {
+    for (const name of Object.keys(shelf) as Sound[]) if (!names.includes(name)) this.drop(SOUNDS[name][0]);
     void this.load(...names);
   }
 
