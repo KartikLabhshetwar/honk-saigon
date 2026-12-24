@@ -38,8 +38,9 @@ export const page = (title: string, line: string, section: string) =>
 export function challengeList(level: number, goals: Goals, run?: Run) {
   const items = CHALLENGES[level].map((c, i) => {
     const done = isDone(goals, level, i);
-    const mark = run?.isNew(i) ? 'New' : done ? '✓' : run ? `${Math.min(c.value(run.stats), c.target)}/${c.target}` : '';
-    return `<li class="${done ? 'done' : ''}"><span>${c.text}</span><b>${mark}</b></li>`;
+    const fresh = run?.isNew(i);
+    const mark = fresh ? 'New' : done ? '✓' : run ? `${Math.min(c.value(run.stats), c.target)}/${c.target}` : '';
+    return `<li class="${done && !fresh ? 'done' : ''}"><span>${c.text}</span><b>${mark}</b></li>`;
   });
   return `<ul class="challenges">${items.join('')}</ul>`;
 }

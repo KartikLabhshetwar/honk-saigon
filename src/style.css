@@ -217,6 +217,7 @@ button {
 .challenges { margin-top: 1.1em; }
 .challenges li { display: flex; gap: 0.8em; line-height: 1.6; }
 .challenges b { color: var(--amber); }
+.challenges span { text-wrap: pretty; }
 .challenges .done span { opacity: 0.7; }
 .note { opacity: 0; font-weight: 800; }
 .card .note.on { animation: note 5s ease-out; }
@@ -531,9 +532,9 @@ body:has(#overlay[data-on~="sheet"]) #hud { visibility: hidden; }
   .tale { grid-row: 5; }
   .words::before { display: none; }
   .contacts .words { grid-area: 6 / 1; margin-top: 0.8em; font-size: 1.16em; text-align: left; }
-  #overlay[data-on~="result"] { background: linear-gradient(0deg, rgb(var(--film) / 0.86) 34%, rgb(var(--film) / 0.12) 74%); }
-  .card.result { justify-content: flex-end; width: 100%; }
-  .card.result::before { content: none; }
+  #overlay[data-on~="result"] { display: grid; background: rgb(var(--film) / 0.12); }
+  .card.result { align-self: end; width: 100%; min-height: 0; }
+  .card.result::before { inset: -9em 0 0; background: linear-gradient(180deg, transparent, rgb(var(--film) / 0.5) 11em, rgb(var(--film) / 0.74) 17em, rgb(var(--film) / 0.86) 23em); }
   .total { font-size: 3.1em; }
 }
 
@@ -589,6 +590,8 @@ body:has(#overlay[data-on~="sheet"]) #hud { visibility: hidden; }
 }
 
 @media (max-width: 600px) {
+  .result .buttons { display: grid; grid-template-columns: auto 1fr; justify-items: start; }
+  .result .primary:nth-last-child(n + 3) { grid-column: 1 / -1; }
   .roll { text-align: center; }
   .roll dl > div { display: block; padding: 0.6em 0; }
   .roll dt { text-align: center; }
