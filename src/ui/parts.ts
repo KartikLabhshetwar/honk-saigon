@@ -1,0 +1,36 @@
+import { CHALLENGES, isDone, type Goals, type Run } from '../goals';
+import type { User } from '../net';
+
+/** The photographed face of somebody. A mood without a picture of its own falls back to the calm one. */
+export const portrait = (id: string, src = `/portraits/${id}.webp`) => `<img class="face" src="${src}" alt="" data-fallback="/portraits/${id}.webp" onerror="if(this.src.endsWith(this.dataset.fallback)){this.remove()}else{this.src=this.dataset.fallback}"/>`;
+
+const svg = (body: string, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${body}</svg>`;
+export const ICON = {
+  left: svg('<path d="M15 5l-7 7 7 7"/>'),
+  right: svg('<path d="M9 5l7 7-7 7"/>'),
+  gas: svg('<path d="M12 19V6"/><path d="M6 11l6-6 6 6"/>'),
+  brake: svg('<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>'),
+  honk: svg('<path d="M4 10v4h4l6 4V6L8 10H4z"/><path d="M17.5 8.5a5 5 0 0 1 0 7"/><path d="M20 6a8.5 8.5 0 0 1 0 12"/>'),
+  boost: svg('<path d="M13.5 3 5.5 13.5h5L10 21l8.5-10.5h-5.5z"/>'),
+  pause: svg('<path d="M9 6v12M15 6v12"/>', 'stroke-width="3"'),
+  x: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.24 2.25h3.31l-7.23 8.26 8.5 11.24h-6.66l-5.21-6.82-5.97 6.82H1.68l7.73-8.84L1.25 2.25h6.83l4.71 6.23zm-1.16 17.52h1.83L7.08 4.13H5.12z"/></svg>',
+};
+
+export const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+export const clockText = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+export const avatar = (u: User) => `<span class="avatar"><i>${esc(u.handle[0] ?? '?')}</i>${u.avatar.startsWith('https://') ? `<img src="${esc(u.avatar)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()"/>` : ''}</span>`;
+export const stars = (n: number) => `<span class="stars" aria-label="${n} of 3 stars">${[0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}" style="--i:${i}">★</i>`).join('')}</span>`;
+export const back = '<button class="text" data-action="back">Back</button>';
+
+/** A page of text with its title on top and its buttons below. */
+export const sheet = (title: string, body: string, buttons = back) => `<h2>${title}</h2>${body}<div class="buttons">${buttons}</div>`;
+
+export function challengeList(level: number, goals: Goals, run?: Run) {
+  const items = CHALLENGES[level].map((c, i) => {
+    const done = isDone(goals, level, i);
+    const mark = run?.isNew(i) ? 'New' : done ? '✓' : run ? `${Math.min(c.value(run.stats), c.target)}/${c.target}` : '';
+    return `<li class="${done ? 'done' : ''}"><span>${c.text}</span><b>${mark}</b></li>`;
+  });
+  return `<ul class="challenges">${items.join('')}</ul>`;
+}
