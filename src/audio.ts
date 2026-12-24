@@ -2,14 +2,13 @@ import type { Camera } from 'three/webgpu';
 import type { Bike } from './bike';
 import type { Track } from './levels';
 import type { Mood, PersonaId } from './personas';
-import { CAST, RARE, type Sound } from './sound/bank';
+import { CAST, FOLK, RARE, type Sound } from './sound/bank';
 import { Engine } from './sound/engine';
 import { fresh } from './sound/fresh';
 import { Ear, Loop, Mixer, type Cue, type Point } from './sound/mix';
 import { Street, type Vehicle } from './sound/street';
 import takes from './sound/takes.json';
-
-type Place = 'day' | 'evening' | 'night' | 'market' | 'storm' | 'match' | 'blackout';
+import { Voices, type Place } from './sound/voices';
 
 const MUTE_KEY = 'honk-saigon-muted';
 /** The top speed without a boost, and how far beyond it the wind still grows. */
@@ -19,32 +18,35 @@ const GALLOP = 1.5;
 const DRUM_PACE = 2.5;
 const { max, min, random } = Math;
 
-/** Where every shift takes place. */
-const PLACES: Record<Track, Place> = {
-  morning: 'day',
-  noon: 'market',
-  monsoon: 'day',
-  night: 'night',
-  festival: 'evening',
-  sunset: 'evening',
-  flowers: 'market',
-  storm: 'storm',
-  match: 'match',
-  blackout: 'blackout',
-};
+interface Scene {
+  /** What hangs over the street all the time, and how loud. */
+  beds: [Sound, number][];
+  /** How often people honk. */
+  bustle: number;
+  /** What else is heard now and then: the sounds, the pauses between them in seconds and their loudness. */
+  also?: { sounds: Sound[]; gap: [number, number]; vol: number };
+}
 
-/** How loud a place is, how often people honk there, and what else is heard now and then: the sounds, the pauses between them in seconds and their loudness. */
-const STREETS: Record<Place, { vol: number; bustle: number; also?: { sounds: Sound[]; gap: [number, number]; vol: number } }> = {
-  day: { vol: 0.5, bustle: 1 },
-  evening: { vol: 0.52, bustle: 1.2 },
-  night: { vol: 0.57, bustle: 0.9 },
-  market: { vol: 0.53, bustle: 1.3 },
-  storm: { vol: 0.58, bustle: 0.5 },
-  match: { vol: 0.63, bustle: 3, also: { sounds: ['airHorn', 'vuvuzela', 'cheerSmall', 'vuvuzela', 'roar'], gap: [1.5, 5], vol: 0.3 } },
-  blackout: { vol: 0.49, bustle: 0.4, also: { sounds: ['dog1', 'dog2'], gap: [5, 14], vol: 0.2 } },
+/** What every shift sounds like. */
+const STREETS: Record<Track, Scene> = {
+  morning: { beds: [['road', 0.44], ['birds', 0.4]], bustle: 1 },
+  noon: { beds: [['road', 0.5], ['bazaar', 0.52]], bustle: 1.3 },
+  monsoon: { beds: [['road', 0.56]], bustle: 1 },
+  night: { beds: [['crowd', 0.56], ['road', 0.36]], bustle: 0.9 },
+  festival: { beds: [['crowd', 0.66], ['bazaar', 0.3]], bustle: 1.2 },
+  sunset: { beds: [['road', 0.44], ['birds', 0.26], ['crowd', 0.36]], bustle: 1.2 },
+  flowers: { beds: [['bazaar', 0.6], ['birds', 0.36]], bustle: 1.3 },
+  storm: { beds: [['storm', 0.66]], bustle: 0.5 },
+  match: { beds: [['victory', 0.66], ['crowd', 0.36]], bustle: 3, also: { sounds: ['airHorn', 'vuvuzela', 'cheerSmall', 'vuvuzela', 'roar'], gap: [1.5, 5], vol: 0.3 } },
+  blackout: { beds: [['insects', 0.46], ['crowd', 0.2]], bustle: 0.4, also: { sounds: ['dog1', 'dog2'], gap: [5, 14], vol: 0.2 } },
 };
+/** People under an awning, wherever it rains. */
+const AWNING: [Sound, number] = ['awning', 0.5];
+/** How much louder one half of a bed would be than both halves together, and how many seconds they are apart. */
+const HALF = Math.SQRT1_2;
+const APART = 21;
 
-const WET: Sound[] = ['rainLight', 'rainHeavy', 'spray', 'splash1', 'splash2', 'wade', 'windHowl', 'thunderNear1', 'thunderNear2', 'thunderFar1', 'thunderFar2'];
+const WET: Sound[] = ['awning', 'rainLight', 'rainHeavy', 'spray', 'splash1', 'splash2', 'wade', 'windHowl', 'thunderNear1', 'thunderNear2', 'thunderFar1', 'thunderFar2'];
 const BANGS: Sound[] = ['firework1', 'firework2'];
 /** The sounds that belong to single shifts. */
 const NEEDS: Partial<Record<Track, Sound[]>> = {
@@ -101,8 +103,9 @@ export class Sfx {
   private mix?: Mixer;
   private engine?: Engine;
   private street?: Street;
+  private voices?: Voices;
   private loops = new Map<Follower, Loop>();
-  private bed?: { place: Place; loop: Loop };
+  private beds = new Map<Sound, Loop[]>();
   private ear = new Ear();
   private track?: Track;
   private raining = false;
@@ -126,6 +129,7 @@ export class Sfx {
     const mix = (this.mix = new Mixer(new AudioContext(), this.isMuted));
     this.engine = new Engine(mix);
     this.street = new Street(mix, this.coarse ? 4 : 7);
+    this.voices = new Voices(mix, this.coarse ? 2 : 3);
     for (const name of ['windRide', 'windHowl', 'skid', 'spray', 'wade', 'rainLight', 'rainHeavy'] as const) this.loops.set(name, new Loop(mix, name, mix.world));
     this.loops.set('lionDrums', new Loop(mix, 'lionDrums', mix.world, true));
     if (this.track) this.enter(this.track);
@@ -151,17 +155,15 @@ export class Sfx {
 
   /** Goes to the street of a shift and gets its sounds. */
   enter(track: Track) {
+    const moved = track !== this.track;
     this.track = track;
     this.wind(0);
     const { mix } = this;
     if (!mix) return;
-    const place = PLACES[track];
-    mix.bank.stock(RARE, [place, ...(NEEDS[track] ?? [])]);
+    mix.bank.stock(RARE, [...STREETS[track].beds.map(([name]) => name), ...(NEEDS[track] ?? [])]);
+    if (moved) mix.bank.stock(FOLK, []);
     mix.hold(false);
-    if (this.bed?.place === place) return;
-    this.bed?.loop.set(0, 1.2);
-    this.bed = { place, loop: new Loop(mix, place, mix.bed) };
-    this.bed.loop.set(STREETS[place].vol, 2);
+    this.lay();
     this.nextGuest = mix.now + 4;
   }
 
@@ -226,6 +228,7 @@ export class Sfx {
     this.raining = on;
     this.loop('rainLight', on ? (this.pouring ? 0.3 : 0.6) : 0, on ? 3 : 1.5);
     this.loop('rainHeavy', this.pouring ? 0.95 : 0, on ? 4 : 1.5);
+    this.lay();
     this.wind(this.gale);
     if (this.mix) this.nextThunder = this.mix.now + 1.5;
   }
@@ -245,17 +248,17 @@ export class Sfx {
     mix.play(pick<Sound>(near ? ['thunderNear1', 'thunderNear2'] : ['thunderFar1', 'thunderFar2']), mix.world, { vol: 0.45 + 0.75 * clamp(strength), rate: between(0.9, 1.05) });
   }
 
-  /** The traffic around the camera, and whatever else the street has to say. */
-  hear(camera: Camera, list: readonly Vehicle[]) {
-    const { mix, bed } = this;
-    if (!mix || !bed) return;
-    const { place } = bed;
-    this.street!.hear(camera, list, STREETS[place].bustle);
-    if (this.raining && place !== 'storm' && mix.now > this.nextThunder) {
+  /** The traffic around the camera, the people beside the road, and whatever else the street has to say. */
+  hear(camera: Camera, list: readonly Vehicle[], places: readonly Place[]) {
+    const { mix, track } = this;
+    if (!mix || !track) return;
+    const { bustle, also } = STREETS[track];
+    this.street!.hear(camera, list, bustle);
+    this.voices!.hear(camera, places);
+    if (this.raining && track !== 'storm' && mix.now > this.nextThunder) {
       if (this.nextThunder > 0) this.thunder(random() ** 2);
       this.nextThunder = mix.now + between(11, 24);
     }
-    const { also } = STREETS[place];
     if (!also || mix.now < this.nextGuest) return;
     this.nextGuest = mix.now + between(...also.gap);
     mix.play(pick(also.sounds), mix.world, { vol: also.vol * between(0.5, 1), rate: between(0.95, 1.05), pan: between(-0.8, 0.8), low: between(1800, 5000), echo: 0.5 });
@@ -394,6 +397,24 @@ export class Sfx {
   /** Plays notes on the zither. */
   private tune(notes: Tune, wait = 0) {
     for (const [step, at, vol] of notes) this.cue('notes', { vol, at: wait + at, from: step * SLOT, len: SLOT });
+  }
+
+  /** Fades to the beds of the street and its weather. Each is heard from both sides, with other seconds of it on the left than on the right. */
+  private lay() {
+    const { mix, track } = this;
+    if (!mix || !track) return;
+    const beds = new Map(this.raining ? [...STREETS[track].beds, AWNING] : STREETS[track].beds);
+    for (const [name, halves] of this.beds) {
+      if (beds.has(name)) continue;
+      for (const loop of halves) loop.set(0, 1.2);
+      this.beds.delete(name);
+    }
+    for (const [name, vol] of beds) {
+      const halves = this.beds.get(name) ?? mix.sides.map((side) => new Loop(mix, name, side));
+      const from = random() * APART;
+      this.beds.set(name, halves);
+      halves.forEach((loop, i) => loop.set(vol * HALF, 2, 1, from + i * APART));
+    }
   }
 
   private get pouring() {

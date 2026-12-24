@@ -60,11 +60,13 @@ Ten levels, each with its own time limit, earnings goal, traffic density, weathe
 
 ## Sound
 
-There is no background music. You hear the street. The sound effects, street recordings and voices come from Freesound and the Versilian Community Sample Library. Everything is CC0 (public domain).
+There is no background music. You hear the street. The sound effects, street recordings and voices come from Freesound and the Versilian Community Sample Library. They are CC0 (public domain), and one is CC BY 4.0.
 
 - Your engine is built from six loops of real single-cylinder engines at different revs. A small gearbox model turns speed and throttle into revs and load, so you hear three gears, coasting, the kick start and the idle.
 - The nearest scooters, seven on a computer and four on a phone, each have an engine that you hear on its side and at its distance, with a slight Doppler shift. Five horns and a cyclo bell answer now and then.
-- Every level plays a street recording that fits it: the daytime traffic of Ho Chi Minh City, a market, an evening or night street, a storm, a football night or a blackout. The lion dance drums and the police whistle come from where they happen, and rain, thunder, wind, spray and the flood come with the weather.
+- Every level has its own mix of long street recordings, most of them from Vietnam: a busy crossing, a morning market, birds, an evening crowd, people under an awning in the rain, insects after a storm, supporters after a match. Each one plays twice at the same time, with other seconds on the left than on the right, which makes it wide.
+- People are heard from where they are beside the road: sellers with their calls, neighbours, children, a market, a café, a radio, football fans and, in a blackout, a generator. Up to three of them speak at a time, two on a phone, with pauses. `src/sound/voices.ts` takes a list of places with their kinds, and `placesAround` in `src/sound/places.ts` makes up that list until the city has its own.
+- The lion dance drums and the police whistle come from where they happen, and rain, thunder, wind, spray and the flood come with the weather.
 - The countdown, pick-ups, tips, near-miss chains, stars and results are played on a Vietnamese zither (đàn tranh).
 - Every passenger has the voice of a real person: laughs, gasps, sighs and a few words, three to six takes for each mood and never the same one twice in a row. Aunty Lan speaks Vietnamese. A voice is fetched when its owner is the next customer.
 - The street steps back for voices, crashes and results. A limiter keeps the mix from clipping. The pause screen silences everything but its buttons.

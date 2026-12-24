@@ -1,4 +1,4 @@
-"""Render public/audio from the CC0 recordings listed in CREDITS.md, saved as <freesound id>.mp3 and vcsl/*.wav: python3 tools/audio/build.py <raw_dir> [name ...]."""
+"""Render public/audio from the recordings listed in CREDITS.md, saved as <freesound id>.mp3 and vcsl/*.wav: python3 tools/audio/build.py <raw_dir> [name ...]."""
 
 import json
 import os
@@ -128,13 +128,19 @@ SHOTS = {
 }
 
 BEDS = {
-    "sfx/ambience-day.mp3": Bed((Layer("666730", 27.0),), 24),
-    "sfx/ambience-evening.mp3": Bed((Layer("854365", 62.0),), 24),
-    "sfx/ambience-night.mp3": Bed((Layer("407162", 58.0),), 24),
-    "sfx/ambience-market.mp3": Bed((Layer("447777", 0.6), Layer("578150", 1.0, gain=-11, low=1500)), 20),
+    "sfx/ambience-road.mp3": Bed((Layer("753835", 2.0),), 46, wide=False, rate="48k"),
+    "sfx/ambience-birds.mp3": Bed((Layer("744053", 0.4, low=300),), 42, wide=False, rate="48k"),
+    "sfx/ambience-bazaar.mp3": Bed((Layer("748852", 128.0),), 46, wide=False, rate="48k"),
+    "sfx/ambience-crowd.mp3": Bed((Layer("398655", 254.0),), 46, wide=False, rate="48k"),
+    "sfx/ambience-awning.mp3": Bed((Layer("826642", 130.0),), 46, wide=False, rate="48k"),
+    "sfx/ambience-insects.mp3": Bed((Layer("757445", 18.0),), 46, wide=False, rate="48k"),
+    "sfx/ambience-victory.mp3": Bed((Layer("99496", 36.0),), 46, wide=False, rate="48k"),
     "sfx/ambience-storm.mp3": Bed((Layer("712091", 17.0, low=60), Layer("171981", 4.0, 40.0, -6, 300)), 22),
-    "sfx/ambience-match.mp3": Bed((Layer("381673", 12.0), Layer("716986", 18.0, 52.0, -9, 300)), 24),
-    "sfx/ambience-blackout.mp3": Bed((Layer("674668", 61.0, low=1500), Layer("674668", 61.0, gain=-1, low=60, high=700)), 24),
+    "street/market.mp3": Bed((Layer("832780", 0.6),), 17, wide=False, rate="48k"),
+    "street/cafe.mp3": Bed((Layer("570164", 142.0),), 14, 1.5, False, "48k"),
+    "street/radio.mp3": Bed((Layer("646915", 170.0, low=420, high=3400),), 20, 0.6, False, "32k"),
+    "street/fans.mp3": Bed((Layer("99496", 142.0),), 14, 1.5, False, "48k"),
+    "street/generator.mp3": Bed((Layer("745096", 1.0, even=0),), 6, 1.0, False, "48k"),
     "sfx/rain-light.mp3": Bed((Layer("856405", 42.0, low=250),), 16),
     "sfx/rain-heavy.mp3": Bed((Layer("883752", 8.0, 60.0, low=120), Layer("171981", 8.0, 50.0, -5, 800)), 16),
     "sfx/wind-ride.mp3": Bed((Layer("637183", 34.0, low=260, high=9000),), 8, 1.5),
@@ -201,6 +207,14 @@ SPEECH = {
         "angry": (Take("609795", 1.83, 0.87), Take("609795", 5.24, 0.9), Take("609791", 5.32, 0.72, -5), Take("609795", 7.58, 1.19)),
         "neutral": (Take("609794", 4.39, 0.73), Take("609795", 0.16, 1.2), Take("609791", 2.31, 0.41), Take("609794", 8.08, 1.76)),
     },
+    "street/seller.mp3": {
+        "calls": (
+            Take("753831", 0.95, 3.35), Take("863619", 1.52, 2.6), Take("818997", 9.05, 4.3), Take("824082", 7.3, 4.8), Take("748837", 1.05, 1.62), Take("883589", 0.55, 5.35),
+            Take("644163", 7.38, 2.85), Take("823283", 9.62, 1.75), Take("852466", 5.85, 1.75), Take("753087", 0.4, 1.5), Take("745085", 4.28, 1.24), Take("770434", 1.2, 5.65),
+        ),
+    },
+    "street/caller.mp3": {"calls": (Take("685442", 0.0, 3.12), Take("867377", 0.66, 2.8), Take("685337", 0.12, 3.05), Take("685443", 0.05, 2.45))},
+    "street/kids.mp3": {"calls": (Take("621060", 0.08, 2.85), Take("550865", 2.85, 1.6), Take("621059", 0.0, 2.12), Take("550865", 10.25, 1.75), Take("823496", 110.6, 2.6))},
 }
 
 
@@ -401,7 +415,7 @@ def speech(raw: Path, dest: str) -> dict[str, list]:
             slots[group].append([round(at, 3), round(len(x) / SR + LATE, 3)])
             parts += [loud_to(x, LOUDNESS + t.gain), np.zeros((int(GAP * SR), 1))]
             at += len(x) / SR + GAP
-    encode(np.concatenate(parts), dest, "64k")
+    encode(np.concatenate(parts), dest, "48k" if dest.startswith("street") else "64k")
     return slots
 
 
@@ -432,7 +446,7 @@ def main(raw: Path, only: list[str]) -> None:
                 takes[Path(dest).stem] = slots
     TAKES.write_text(json.dumps(takes, sort_keys=True) + "\n")
     total = sum(p.stat().st_size for p in OUT.rglob("*.mp3"))
-    assert total < 6e6, total
+    assert total < 16e6, total
     print(f"total {total / 1e6:.2f} MB")
 
 

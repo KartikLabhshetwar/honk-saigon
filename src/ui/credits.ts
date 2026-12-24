@@ -17,10 +17,10 @@ const PICTURE: Credit[] = [
 const SOUND: Credit[] = [
   ['Đàn tranh, marimba, bells, woodblock and whistle', out('https://github.com/sgossner/VCSL', 'Versilian Community Sample Library'), 'Versilian Studios'],
   ['Engines, horns and wind', 'Singular_Estudio, richwise, 3bagbrew, derjuli, rsn267, SieuAmThanh, 13FPanska_Mikova_Adela, innov8_Music, boedie, AntumDeluge, mcpable, kyles'],
-  ['Streets and markets', 'polymorpheva, _Evile, kyles, alexandereberle, cynthia_1968, felix.blume, SieuAmThanh'],
+  ['Streets, sellers and crowds', 'SieuAmThanh, aUREa, Julien_Matthey', 'Recorded on the streets and markets of Vietnam, the football night in Switzerland.'],
   ['Weather', 'Borgory, conleec, kijjaz, SieuAmThanh, BonnyOrbit, macdaddyno1, ahill86, JSilverSound, TRP, loganzsound'],
   ['Voices of the passengers', 'SieuAmThanh, Sadiquecat, Reitanna, ValentinPetiteau, esperar, Volvion', 'Real people. Aunty Lan speaks Vietnamese.'],
-  ['Crowds, drums and fireworks', 'BeeProductive, Nox_Sound, D.jones, nomerodin1, cordilleradelosandes, Jor92, jakubp.jp, richwise'],
+  ['Crowds, drums and fireworks', 'BeeProductive, Nox_Sound, D.jones, nomerodin1, Jor92, jakubp.jp, richwise'],
   ['Crashes and coins', 'audible-edge, roisin.gleeson, qubodup, Feed_, SpeedyVelcro, apinasaundi, leonelmail, xkeril, D4XX, jalastram, CapsLok'],
 ];
 
@@ -32,5 +32,5 @@ export const credits = () =>
   page(
     'Credits',
     'The people and the sources behind the game',
-    `<section>${roll('Picture', PICTURE)}${roll('Sound', SOUND, `<p class="quiet">Every sound is CC0. The names above are authors on ${out('https://freesound.org', 'Freesound')}. ${out('https://github.com/KartikLabhshetwar/honk-saigon/blob/main/CREDITS.md', 'CREDITS.md')} lists every file with its source.</p>`)}</section>`,
+    `<section>${roll('Picture', PICTURE)}${roll('Sound', SOUND, `<p class="quiet">The sounds are CC0, only the evening crowd by ${out('https://freesound.org/people/aUREa/sounds/398655/', 'aUREa')} is ${out('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')} (shortened and looped). The names above are authors on ${out('https://freesound.org', 'Freesound')}. ${out('https://github.com/KartikLabhshetwar/honk-saigon/blob/main/CREDITS.md', 'CREDITS.md')} lists every file with its source.</p>`)}</section>`,
   );

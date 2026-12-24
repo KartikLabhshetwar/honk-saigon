@@ -8,6 +8,8 @@ const ROOM = 0.18;
 const TRIM = 0.66;
 const PAUSE = 0.25;
 const MUTE = 0.12;
+/** How far apart the two halves of the bed are, from 0 to 1. */
+const WIDTH = 0.75;
 const AHEAD = 2.5;
 const BESIDE = 3.5;
 /** The walls of the street that throw a sound back: seconds and strength on the left and on the right. */
@@ -56,10 +58,12 @@ export class Dial {
 export class Ear {
   far = 0;
   side = 0;
+  front = 0;
   private x = 0;
   private y = 0;
   private z = 0;
   private right = [1, 0, 0];
+  private back = [0, 0, 1];
 
   /** Follows the camera. */
   aim(camera: Camera) {
@@ -67,16 +71,21 @@ export class Ear {
     this.x = m[12] - m[8] * AHEAD;
     this.y = m[13] - m[9] * AHEAD;
     this.z = m[14] - m[10] * AHEAD;
-    for (let i = 0; i < 3; i++) this.right[i] = m[i];
+    for (let i = 0; i < 3; i++) {
+      this.right[i] = m[i];
+      this.back[i] = m[8 + i];
+    }
   }
 
-  /** Measures how far away a place is and how far to the side, from -1 on the left to 1 on the right. */
+  /** Measures how far away a place is, how far to the side, from -1 on the left to 1 on the right, and how far in front, from -1 behind. */
   find(p: Point) {
     const x = p.x - this.x;
     const y = p.y - this.y;
     const z = p.z - this.z;
     this.far = Math.sqrt(x * x + y * y + z * z);
-    this.side = (x * this.right[0] + y * this.right[1] + z * this.right[2]) / Math.max(this.far, BESIDE);
+    const { right, back } = this;
+    this.side = (x * right[0] + y * right[1] + z * right[2]) / Math.max(this.far, BESIDE);
+    this.front = -(x * back[0] + y * back[1] + z * back[2]) / Math.max(this.far, BESIDE);
     return this;
   }
 }
@@ -121,6 +130,8 @@ export class Mixer {
   readonly voice: GainNode;
   /** The sound that hangs over a whole place. */
   readonly bed: GainNode;
+  /** The left and the right half of the bed. */
+  readonly sides: readonly AudioNode[];
   readonly ui: GainNode;
   private echo: ConvolverNode;
   private game: GainNode;
@@ -148,6 +159,11 @@ export class Mixer {
     this.voice = bus(this.game);
     this.world = bus(this.game);
     this.bed = bus(this.game);
+    this.sides = [-WIDTH, WIDTH].map((pan) => {
+      const side = new StereoPannerNode(ctx, { pan });
+      side.connect(this.bed);
+      return side;
+    });
     this.echo = new ConvolverNode(ctx, { buffer: street(ctx) });
     this.echo.connect(this.world);
     document.addEventListener('visibilitychange', () => (document.hidden ? void ctx.suspend() : this.wake()));
@@ -197,6 +213,7 @@ export class Mixer {
   send(from: AudioNode, gain: number) {
     const node = new GainNode(this.ctx, { gain });
     from.connect(node).connect(this.echo);
+    return node;
   }
 
   /** Plays a sound once, or fetches it for the next time if it is not there yet. */

@@ -1,6 +1,6 @@
 # Credits
 
-Every sound effect and voice in `public/audio/` is derived from recordings released under Creative Commons 0 (CC0 1.0, public domain dedication). Most come from Freesound. Those marked VCSL come from the Versilian Community Sample Library. Each license was checked on the page of the recording. The files were trimmed, looped, layered, level-normalised and re-encoded with `tools/audio/build.py`. No attribution is required, but we credit every author with thanks.
+The sound effects and voices in `public/audio/` are made from recordings released under Creative Commons 0 (CC0 1.0, public domain dedication). One is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and marked in the table. Most come from Freesound. Those marked VCSL come from the Versilian Community Sample Library. Each license was checked on the page of the recording. The files were trimmed, looped, layered, level-normalised and re-encoded with `tools/audio/build.py`. CC0 asks for no attribution, but we credit every author with thanks.
 
 | File | Freesound ID | Title | Author | License | Source |
 | --- | --- | --- | --- | --- | --- |
@@ -129,16 +129,40 @@ Every sound effect and voice in `public/audio/` is derived from recordings relea
 | `public/audio/voice/chef.mp3` | 609795 | Strong Man Noises.mp3 | Volvion | CC0 1.0 | https://freesound.org/people/Volvion/sounds/609795/ |
 | `public/audio/voice/chef.mp3` | 609791 | Shady Man Noises.mp3 | Volvion | CC0 1.0 | https://freesound.org/people/Volvion/sounds/609791/ |
 | `public/audio/voice/chef.mp3` | 609794 | Wise Man Noises.mp3 | Volvion | CC0 1.0 | https://freesound.org/people/Volvion/sounds/609794/ |
-| `public/audio/sfx/ambience-day.mp3` | 666730 | HCMC_traffic.WAV | polymorpheva | CC0 1.0 | https://freesound.org/people/polymorpheva/sounds/666730/ |
-| `public/audio/sfx/ambience-evening.mp3` | 854365 | Traffic In Hanoi | _Evile | CC0 1.0 | https://freesound.org/people/_Evile/sounds/854365/ |
-| `public/audio/sfx/ambience-night.mp3` | 407162 | market ext night on busy boulevard voices and scratchy steps and throaty motorcycles pass nice textures2 Kampala, Uganda, Africa 2016.wav | kyles | CC0 1.0 | https://freesound.org/people/kyles/sounds/407162/ |
-| `public/audio/sfx/ambience-market.mp3` | 447777 | Vietnam Streetmarket (Benh Thanh Market in HCMC) | alexandereberle | CC0 1.0 | https://freesound.org/people/alexandereberle/sounds/447777/ |
-| `public/audio/sfx/ambience-market.mp3` | 578150 | morning-birds-urban-city-ambience-field-recording.wav | cynthia_1968 | CC0 1.0 | https://freesound.org/people/cynthia_1968/sounds/578150/ |
+| `public/audio/street/market.mp3` | 832780 | Chợ Mương Trâu Sáng 2023.04.17 - Morning Chợ Mương Trâu | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/832780/ |
+| `public/audio/street/cafe.mp3` | 570164 | Âm Thanh Đám Cưới Khi Ăn Cơm | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/570164/ |
+| `public/audio/street/radio.mp3` | 646915 | Phương Pháp Quản Lý Quán Của Duyên 1 | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/646915/ |
+| `public/audio/street/fans.mp3` | 99496 | Soccer Supporters in the Street.wav | Julien_Matthey | CC0 1.0 | https://freesound.org/people/Julien_Matthey/sounds/99496/ |
+| `public/audio/street/generator.mp3` | 745096 | Máy Phát Điện 1 - Generater 1 | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/745096/ |
+| `public/audio/street/seller.mp3` | 753831 | Rồi, Ai Mua Bắp Không? | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/753831/ |
+| `public/audio/street/seller.mp3` | 863619 | Mua Bánh Bò Bánh Bèo Bánh Chuối Đây | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/863619/ |
+| `public/audio/street/seller.mp3` | 818997 | Đàn Bà Bán Bánh - Woman Sell Food | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/818997/ |
+| `public/audio/street/seller.mp3` | 824082 | Thịt Heo, Cánh Gà, Đùi Gà, Cá Linh, Mực, Dưa Hấu Không, Mấy Chị Ơi! | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/824082/ |
+| `public/audio/street/seller.mp3` | 748837 | Muối Không? | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/748837/ |
+| `public/audio/street/seller.mp3` | 883589 | Cam Cái Bè Mỏng Vỏ Ngọt 2 Ký 15 Ngan, 15 Ngàn 2 Ký, Rẻ Quá Em Chị Ơi | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/883589/ |
+| `public/audio/street/seller.mp3` | 644163 | Rau Cau Bánh Lọt Đặc Biệt Thơm Ngon | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/644163/ |
+| `public/audio/street/seller.mp3` | 823283 | Nhẵn Thái Bà Con Cô Bác Ơi | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/823283/ |
+| `public/audio/street/seller.mp3` | 852466 | Bánh Đồng Xu Phô Mai Đây | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/852466/ |
+| `public/audio/street/seller.mp3` | 753087 | Mía Không? | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/753087/ |
+| `public/audio/street/seller.mp3` | 745085 | Bánh Mì Nóng Đây, Bánh Mì Đặt Ruột Đây | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/745085/ |
+| `public/audio/street/seller.mp3` | 770434 | Bóp Kèn Ve Chai | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/770434/ |
+| `public/audio/street/caller.mp3` | 685442 | Mời Chú Thím Vô Này Chơi | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/685442/ |
+| `public/audio/street/caller.mp3` | 867377 | Chồng Ơi, Ra Rửa Mấy Cái Ly Giùm Em Nhe, Chồng | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/867377/ |
+| `public/audio/street/caller.mp3` | 685337 | Ăn Cơm Chiều Chưa? | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/685337/ |
+| `public/audio/street/caller.mp3` | 685443 | Thôi Lên Ăn Mặn In Bửa | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/685443/ |
+| `public/audio/street/kids.mp3` | 621060 | Trẻ Em 0 | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/621060/ |
+| `public/audio/street/kids.mp3` | 550865 | Trẻ Em Cười | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/550865/ |
+| `public/audio/street/kids.mp3` | 621059 | Trẻ Em 1 | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/621059/ |
+| `public/audio/street/kids.mp3` | 823496 | Trẻ Em Luyện Tập Võ - Kids Practice Kung Fu | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/823496/ |
+| `public/audio/sfx/ambience-road.mp3` | 753835 | Giao Thông Ngã Tư Khu Công Nghiệp Bình Hoà | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/753835/ |
+| `public/audio/sfx/ambience-birds.mp3` | 744053 | Chim Cua Nhau | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/744053/ |
+| `public/audio/sfx/ambience-bazaar.mp3` | 748852 | Chợ Mương Trâu Sang 2024.07.29 | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/748852/ |
+| `public/audio/sfx/ambience-crowd.mp3` | 398655 | SEA_16 Vietnam, Hanoi, Street atmo at Steet restaurant (binaural).WAV | aUREa | CC BY 4.0 | https://freesound.org/people/aUREa/sounds/398655/ |
+| `public/audio/sfx/ambience-awning.mp3` | 826642 | Nói Chuyện Và Mưa - Rain And Talk | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/826642/ |
+| `public/audio/sfx/ambience-insects.mp3` | 757445 | Đêm Sau Mưa 1 | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/757445/ |
+| `public/audio/sfx/ambience-victory.mp3` | 99496 | Soccer Supporters in the Street.wav | Julien_Matthey | CC0 1.0 | https://freesound.org/people/Julien_Matthey/sounds/99496/ |
 | `public/audio/sfx/ambience-storm.mp3` | 712091 | Strong wind howling rain starts to fall | Borgory | CC0 1.0 | https://freesound.org/people/Borgory/sounds/712091/ |
 | `public/audio/sfx/ambience-storm.mp3` | 171981 | AMB_M_City_Rain_Heavy.wav | conleec | CC0 1.0 | https://freesound.org/people/conleec/sounds/171981/ |
-| `public/audio/sfx/ambience-match.mp3` | 381673 | Cars horns and vuvuzela to celebrate a victory on a public square in Belgium | felix.blume | CC0 1.0 | https://freesound.org/people/felix.blume/sounds/381673/ |
-| `public/audio/sfx/ambience-match.mp3` | 716986 | Cacerolazo protest in Buenos Aires | cordilleradelosandes | CC0 1.0 | https://freesound.org/people/cordilleradelosandes/sounds/716986/ |
-| `public/audio/sfx/ambience-blackout.mp3` | 674668 | Village miners at night, with cricket, distant motor power generator, voices in spanish, pedestrians and traffic sometimes recorded in Ikabaru central square in Amazon rainforest | felix.blume | CC0 1.0 | https://freesound.org/people/felix.blume/sounds/674668/ |
 | `public/audio/sfx/rain-light.mp3` | 856405 | 20260531 Raining in Bangkok 01 | kijjaz | CC0 1.0 | https://freesound.org/people/kijjaz/sounds/856405/ |
 | `public/audio/sfx/rain-heavy.mp3` | 883752 | Mưa Tối - Rain 2026.12.03 | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/883752/ |
 | `public/audio/sfx/rain-heavy.mp3` | 171981 | AMB_M_City_Rain_Heavy.wav | conleec | CC0 1.0 | https://freesound.org/people/conleec/sounds/171981/ |

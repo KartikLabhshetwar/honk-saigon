@@ -8,6 +8,7 @@ import { Traffic } from './traffic';
 import { Fares, vnd } from './fares';
 import { Hud, type Errand } from './hud';
 import { Sfx } from './audio';
+import { placesAround } from './sound/places';
 import { LEVELS, NIGHT_INDEX, NIGHT_SHIFT, type TwistName, isOpen, loadNightBest, loadProgress, nightRamp, saveNightBest, saveProgress, starsFor, timeBonus, unlock } from './levels';
 import { keep, recall } from './saved';
 import { loadAssets } from './assets';
@@ -839,7 +840,7 @@ renderer.setAnimationLoop((time) => {
     if (state === 'play' || state === 'countdown') sfx.ride(bike, wet, events.wading);
     effects.update(dt, camera);
   }
-  sfx.hear(camera, traffic.list);
+  sfx.hear(camera, traffic.list, placesAround(bike.pos, level.track));
   sfx.drums(camera, events.kind === 'lion' && events.active ? events.tail : null, events.time * BEAT, BEAT);
   weather(dt);
   sun.target.position.copy(bike.pos).addScaledVector(bike.forward(rel), 22);

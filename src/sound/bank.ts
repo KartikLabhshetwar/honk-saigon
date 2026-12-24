@@ -40,13 +40,14 @@ const CORE = {
 
 /** Sounds of single levels, fetched when one of them is about to need them. */
 export const RARE = {
-  day: ['sfx/ambience-day.mp3', 24],
-  evening: ['sfx/ambience-evening.mp3', 24],
-  night: ['sfx/ambience-night.mp3', 24],
-  market: ['sfx/ambience-market.mp3', 20],
+  road: ['sfx/ambience-road.mp3', 46],
+  birds: ['sfx/ambience-birds.mp3', 42],
+  bazaar: ['sfx/ambience-bazaar.mp3', 46],
+  crowd: ['sfx/ambience-crowd.mp3', 46],
+  awning: ['sfx/ambience-awning.mp3', 46],
+  insects: ['sfx/ambience-insects.mp3', 46],
+  victory: ['sfx/ambience-victory.mp3', 46],
   storm: ['sfx/ambience-storm.mp3', 22],
-  match: ['sfx/ambience-match.mp3', 24],
-  blackout: ['sfx/ambience-blackout.mp3', 24],
   rainLight: ['sfx/rain-light.mp3', 16],
   rainHeavy: ['sfx/rain-heavy.mp3', 16],
   spray: ['sfx/spray.mp3', 5],
@@ -81,9 +82,21 @@ export const CAST = {
   chef: ['voice/chef.mp3'],
 } as const;
 
-export type Sound = keyof typeof CORE | keyof typeof RARE | keyof typeof CAST;
+/** The people beside the road, fetched when the first of a kind comes near: some call now and then, a crowd goes on all the time. */
+export const FOLK = {
+  seller: ['street/seller.mp3'],
+  caller: ['street/caller.mp3'],
+  kids: ['street/kids.mp3'],
+  market: ['street/market.mp3', 17],
+  cafe: ['street/cafe.mp3', 14],
+  radio: ['street/radio.mp3', 20],
+  fans: ['street/fans.mp3', 14],
+  generator: ['street/generator.mp3', 6],
+} as const;
 
-const SOUNDS: Record<Sound, readonly [file: string, loop?: number]> = { ...CORE, ...RARE, ...CAST };
+export type Sound = keyof typeof CORE | keyof typeof RARE | keyof typeof CAST | keyof typeof FOLK;
+
+const SOUNDS: Record<Sound, readonly [file: string, loop?: number]> = { ...CORE, ...RARE, ...CAST, ...FOLK };
 
 /** How much of a loop its file repeats before and after it. */
 const PAD = 0.1;
@@ -122,7 +135,7 @@ export class Bank {
   }
 
   /** Gets some sounds of a shelf and forgets the others on it. */
-  stock(shelf: typeof RARE | typeof CAST, names: readonly Sound[]) {
+  stock(shelf: typeof RARE | typeof CAST | typeof FOLK, names: readonly Sound[]) {
     for (const name of Object.keys(shelf) as Sound[]) if (!names.includes(name)) this.drop(SOUNDS[name][0]);
     void this.load(...names);
   }
