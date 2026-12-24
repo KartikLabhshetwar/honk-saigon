@@ -32,7 +32,11 @@ If you say no, or if your browser sends the Global Privacy Control signal, none 
 
 ## Hosting
 
-The website runs on Cloudflare. As with every website, your internet address and browser type reach the server with each request, and Cloudflare handles them to deliver the pages and stop attacks. The game uses the address to stop floods of new names and counts, and does not write it to its database. [Cloudflare's privacy policy](https://www.cloudflare.com/privacypolicy/)
+The website runs on Cloudflare. As with every website, your internet address and browser type reach the server with each request, and Cloudflare handles them to deliver the pages and stop attacks. The game uses the address to stop floods of new names and counts, and does not write it to its database.
+
+Cloudflare also adds a small script to the pages that counts page views and measures how fast they load. It sets no cookies, so it runs without asking. Cloudflare says that it does not collect or use personal data of visitors, and shows the numbers for up to six months. [About Cloudflare Web Analytics](https://developers.cloudflare.com/web-analytics/about/)
+
+[Cloudflare's privacy policy](https://www.cloudflare.com/privacypolicy/)
 
 ## Who to ask
 
