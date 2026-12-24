@@ -17,7 +17,7 @@ export interface Stage {
   readonly sfx: Sfx;
   readonly camera: THREE.PerspectiveCamera;
   readonly run: Run;
-  /** Seconds left in the shift, and the cash that clears it. */
+  /** Seconds left in the shift, without end on a free ride, and the cash that clears it. */
   readonly clock: number;
   readonly goal: number;
   /** Chance, which is the same for every rider on the daily shift. */

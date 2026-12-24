@@ -104,6 +104,8 @@ const html = `
 `;
 
 export type Errand = 'pickup' | 'call' | 'drop';
+/** A shift against the clock, one that goes on as long as early drop-offs buy time, or a ride without a clock. */
+export type Mode = 'shift' | 'endless' | 'free';
 const ERRAND_COLOR: Record<Errand, string> = { pickup: '#ffc163', call: '#8fc4ff', drop: '#8be8b4' };
 
 export interface HudState {
@@ -175,7 +177,7 @@ export class Hud {
   private lastToast = '';
   private cash = new Counter(' VND');
   private map: StreetMap;
-  private endless = false;
+  private mode: Mode = 'shift';
   private sign: Sign;
   private chainPot = 0;
   private tank: HTMLElement;
@@ -273,7 +275,7 @@ export class Hud {
         <p class="blurb">${level.blurb}</p>
         <p class="facts">${facts.map((f) => `<span>${f}</span>`).join('')}</p>
         ${more}
-        <button class="primary" data-action="ride">${played ? 'Practice' : 'Ride'}</button>
+        <div class="go"><button class="primary" data-action="ride">${played ? 'Practice' : 'Ride'}</button>${typeof pick === 'number' && !night ? '<button class="text" data-action="free">Free ride, no clock</button>' : ''}</div>
       </section>
       <nav class="links low" aria-label="Settings">${who}${link('mute', muted ? 'Sound is off' : 'Sound is on')}${link('credits', 'Credits')}</nav>
       <p class="note" role="status"></p>`,
@@ -409,15 +411,15 @@ export class Hud {
     );
   }
 
-  pause(muted: boolean) {
+  pause(muted: boolean, free: boolean) {
     this.screen(
       'pause',
       `<h2>Paused</h2>
       <div class="buttons">
         <button class="primary" data-action="resume">Resume</button>
-        <button class="text" data-action="restart">Start again</button>
+        ${free ? '' : '<button class="text" data-action="restart">Start again</button>'}
         <button class="text" data-action="mute">${muted ? 'Sound is off' : 'Sound is on'}</button>
-        <button class="text" data-action="menu">Leave the shift</button>
+        ${free ? '<button class="text" data-action="end">End the ride</button>' : '<button class="text" data-action="menu">Leave the shift</button>'}
       </div>`,
     );
   }
@@ -445,6 +447,16 @@ export class Hud {
       <div class="rank" role="status"></div>
       ${challengeList(index, run.goals, run)}`,
       `<button class="${win && !last ? 'text' : 'primary'}" data-action="retry">Ride again</button>${win && !last ? '<button class="primary" data-action="next">Next level</button>' : ''}<button class="text" data-action="menu">Menu</button>`,
+    );
+  }
+
+  freeResult(cash: number, rides: number, savings: number) {
+    this.finish(
+      'Nice ride',
+      null,
+      cash,
+      `<p class="facts"><span>${plural(rides, 'ride')}</span><span>Savings ${vnd(savings)}</span></p>`,
+      '<button class="primary" data-action="retry">Ride on</button><button class="text" data-action="menu">Menu</button>',
     );
   }
 
@@ -481,8 +493,9 @@ export class Hud {
     replay(this.el.bonus, 'gain');
   }
 
-  setEndless(on: boolean) {
-    this.endless = on;
+  setMode(mode: Mode) {
+    this.mode = mode;
+    this.el.hud.dataset.mode = mode;
   }
 
   countdown(text: string) {
@@ -534,7 +547,8 @@ export class Hud {
   }
 
   private goalText({ cash, goalCash }: HudState) {
-    if (this.endless) return cash > goalCash ? 'New best' : goalCash ? `Best ${vnd(goalCash)}` : 'Set your first best';
+    if (this.mode === 'free') return '';
+    if (this.mode === 'endless') return cash > goalCash ? 'New best' : goalCash ? `Best ${vnd(goalCash)}` : 'Set your first best';
     return cash >= goalCash ? `Goal reached ${'★'.repeat(starsFor(cash, goalCash))}` : `Goal ${vnd(goalCash)}`;
   }
 
@@ -546,7 +560,7 @@ export class Hud {
     this.map.draw(me, yaw, way, to, ERRAND_COLOR[s.errand], s.dots, dt);
     if (s.news) this.set('news', s.news);
     this.el.news.className = `news ${s.tone}${s.news ? ' on' : ''}`;
-    this.set('clock', clockText(left));
+    this.set('clock', this.mode === 'free' ? 'Free ride' : clockText(left));
     this.el.clock.classList.toggle('low', left <= 15);
     this.set('speed', String(Math.round(Math.abs(s.speed) * 3.6)));
     this.cash.set(s.cash);

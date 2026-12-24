@@ -102,6 +102,8 @@ let grade = 0;
 let late = 0;
 let beat = 1 / 60;
 const COUNTDOWN = 3;
+/** How much longer customers wait on a free ride. */
+const EASY = 1.5;
 /** Seconds in the air from which a hop counts as a jump, and what a jump pays: at all, for every second, and for everyone it passed over. */
 const LEAP = 0.45;
 const JUMP_PAY = { base: 1500, second: 5000, over: 3000 };
@@ -140,6 +142,9 @@ let perk = perks(garage);
 let lastLine = 0;
 let over = 0;
 let endless = false;
+let free = false;
+/** How much of the cash is in the savings already. */
+let kept = 0;
 let nightBest = loadNightBest();
 let rampTraffic = 0;
 let daily: { day: number; scored: boolean } | null = null;
@@ -160,7 +165,7 @@ const stage: Stage = {
     return clock;
   },
   get goal() {
-    return endless ? Infinity : level.goal;
+    return level.goal;
   },
   get rand() {
     return chance;
@@ -201,7 +206,7 @@ function setOut() {
   bike.topMul = perk.topSpeed;
   setScene();
   hud.setLevelName(level.name);
-  hud.setEndless(endless);
+  hud.setMode(free ? 'free' : endless ? 'endless' : 'shift');
   rampTraffic = level.traffic;
 }
 
@@ -264,6 +269,8 @@ function step(by: number) {
   if (to >= 0 && to <= NIGHT_INDEX) browse(to);
 }
 
+/** Whether the shift may end up on a leaderboard. */
+const counts = () => !free && (!daily || daily.scored);
 const boardId = () => (daily ? `d${daily.day}` : endless ? 'night' : `l${levelIndex}`);
 
 async function openBoard(id: string) {
@@ -292,23 +299,23 @@ function ride() {
   setOut();
   bike.updateCamera(camera, 0, true);
   if (daily) daily.scored = startDaily(daily.day);
-  fares.reset(bike.pos, level.patience * perk.patience, daily ? dailyRng(daily.day) : undefined);
+  fares.reset(bike.pos, level.patience * perk.patience * (free ? EASY : 1), daily ? dailyRng(daily.day) : undefined);
   chain.end();
   boost.reset();
-  over = 0;
-  run = new Run(goals, daily ? -1 : levelIndex);
+  over = kept = 0;
+  run = new Run(goals, daily || free ? -1 : levelIndex);
   hud.ghost(null);
-  clock = level.time;
+  clock = free ? Infinity : level.time;
   chance = daily ? makeRng(daily.day * 7919) : Math.random;
   twist.start(stage);
   elapsed = 0;
   raining = false;
-  if (!daily || daily.scored) net.startRun(boardId());
+  if (counts()) net.startRun(boardId());
   countT = COUNTDOWN;
   countShown = '';
   hud.hideOverlay();
   hud.showHud(true);
-  hud.cinema(true, level.name, endless ? 'Endless shift' : `Goal ${vnd(level.goal)}`);
+  hud.cinema(true, level.name, free ? 'Free ride' : endless ? 'Endless shift' : `Goal ${vnd(level.goal)}`);
   guide(0);
   legendT = firstRide ? 60 : 7;
   hud.legend(true);
@@ -331,7 +338,7 @@ function pause() {
   state = 'pause';
   setTouch(false);
   sfx.hold(true);
-  hud.pause(sfx.muted);
+  hud.pause(sfx.muted, free);
 }
 
 function resume() {
@@ -342,24 +349,35 @@ function resume() {
   setTouch(true);
 }
 
+/** Puts what was earned since the last time into the savings. */
+function save() {
+  const banked = bank(garage, fares.cash - kept);
+  kept = fares.cash;
+  saveGarage(garage);
+  return banked;
+}
+
 function finish() {
   state = 'result';
   fares.cash += chain.end();
-  const banked = bank(garage, fares.cash);
-  saveGarage(garage);
+  const banked = save();
   setTouch(false);
   hud.showHud(false);
   sfx.setEngine(0, false);
   sfx.setRain(false);
   sfx.setAmbience(false);
-  won = endless ? fares.cash > nightBest : starsFor(fares.cash, level.goal) > 0;
+  won = free ? fares.rides > 0 : endless ? fares.cash > nightBest : starsFor(fares.cash, level.goal) > 0;
   showResult(banked);
   const id = boardId();
-  const counts = !daily || daily.scored;
-  void (counts ? net.finishRun(fares.cash, fares.rides) : Promise.resolve({ kind: 'offline' } as const)).then((saved) => hud.rank(saved, net.account.signIn, id));
+  void (counts() ? net.finishRun(fares.cash, fares.rides) : Promise.resolve({ kind: 'offline' } as const)).then((saved) => hud.rank(saved, net.account.signIn, id));
 }
 
 function showResult(banked: number) {
+  if (free) {
+    sfx.levelComplete();
+    hud.freeResult(fares.cash, fares.rides, garage.savings);
+    return;
+  }
   if (endless) {
     const record = fares.cash > nightBest;
     nightBest = Math.max(nightBest, fares.cash);
@@ -416,15 +434,21 @@ function onAction(action: string, arg?: string) {
   else if (action === 'forget') void net.forget().then(openStart);
   else if (action === 'back') openStart();
   else if (action === 'menu') cut(showMenu);
-  else if (action === 'ride' || action === 'retry' || action === 'restart') cut(ride);
-  else if (action === 'next') {
+  else if (action === 'ride' || action === 'free') {
+    free = action === 'free';
+    cut(ride);
+  } else if (action === 'retry' || action === 'restart') cut(ride);
+  else if (action === 'end') {
+    sfx.hold(false);
+    finish();
+  } else if (action === 'next') {
     choose(levelIndex + 1);
     cut(showMenu);
   } else if (action === 'pause') pause();
   else if (action === 'resume') resume();
   else if (action === 'mute') {
     sfx.setMuted(!sfx.muted);
-    if (state === 'pause') hud.pause(sfx.muted);
+    if (state === 'pause') hud.pause(sfx.muted, free);
     else openStart();
   }
 }
@@ -634,7 +658,8 @@ function play(dt: number) {
   if (ev === 'stop') sfx.chime(true);
   if (ev === 'drop') {
     sfx.coin();
-    const bonus = timeBonus(fares.rideLeft / fares.rideLimit, endless ? 2 : 1);
+    if (free) save();
+    const bonus = free ? 0 : timeBonus(fares.rideLeft / fares.rideLimit, endless ? 2 : 1);
     if (bonus > 0) {
       clock += bonus;
       hud.timeBonus(bonus);
