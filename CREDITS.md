@@ -1,6 +1,6 @@
 # Credits
 
-Every sound effect and voice in `public/audio/` is derived from recordings released under Creative Commons 0 (CC0 1.0, public domain dedication). Most come from Freesound. Those marked VCSL come from the Versilian Community Sample Library. Each license was checked on the page of the recording. The files were trimmed, looped, layered, level-normalised and re-encoded with `tools/audio/build.py`. No attribution is required, but we credit every author with thanks.
+The sound effects and voices in `public/audio/` are made from recordings released under Creative Commons 0 (CC0 1.0, public domain dedication). One is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and marked in the table. Most come from Freesound. Those marked VCSL come from the Versilian Community Sample Library. Each license was checked on the page of the recording. The files were trimmed, looped, layered, level-normalised and re-encoded with `tools/audio/build.py`. CC0 asks for no attribution, but we credit every author with thanks.
 
 | File | Freesound ID | Title | Author | License | Source |
 | --- | --- | --- | --- | --- | --- |
@@ -43,18 +43,126 @@ Every sound effect and voice in `public/audio/` is derived from recordings relea
 | `public/audio/sfx/fail.mp3` | VCSL | Dan Tranh, single notes | Versilian Studios | CC0 1.0 | https://github.com/sgossner/VCSL/tree/master/Chordophones/Zithers/Dan%20Tranh |
 | `public/audio/sfx/fail.mp3` | VCSL | Marimba | Versilian Studios | CC0 1.0 | https://github.com/sgossner/VCSL/tree/master/Idiophones/Struck%20Idiophones/Marimba |
 | `public/audio/sfx/cheer.mp3` | 430046 | Crowd cheer.wav | BeeProductive | CC0 1.0 | https://freesound.org/people/BeeProductive/sounds/430046/ |
-| `public/audio/voice/voice-female.mp3` | 800349 | Female Gibberish | cloyen | CC0 1.0 | https://freesound.org/people/cloyen/sounds/800349/ |
-| `public/audio/voice/voice-male.mp3` | 817526 | Man going crazy. gibberish talk | Lancemartin | CC0 1.0 | https://freesound.org/people/Lancemartin/sounds/817526/ |
-| `public/audio/sfx/ambience-day.mp3` | 666730 | HCMC_traffic.WAV | polymorpheva | CC0 1.0 | https://freesound.org/people/polymorpheva/sounds/666730/ |
-| `public/audio/sfx/ambience-evening.mp3` | 854365 | Traffic In Hanoi | _Evile | CC0 1.0 | https://freesound.org/people/_Evile/sounds/854365/ |
-| `public/audio/sfx/ambience-night.mp3` | 407162 | market ext night on busy boulevard voices and scratchy steps and throaty motorcycles pass nice textures2 Kampala, Uganda, Africa 2016.wav | kyles | CC0 1.0 | https://freesound.org/people/kyles/sounds/407162/ |
-| `public/audio/sfx/ambience-market.mp3` | 447777 | Vietnam Streetmarket (Benh Thanh Market in HCMC) | alexandereberle | CC0 1.0 | https://freesound.org/people/alexandereberle/sounds/447777/ |
-| `public/audio/sfx/ambience-market.mp3` | 578150 | morning-birds-urban-city-ambience-field-recording.wav | cynthia_1968 | CC0 1.0 | https://freesound.org/people/cynthia_1968/sounds/578150/ |
+| `public/audio/voice/aunty.mp3` | 572964 | Tiếng Cười Nữ 5 | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/572964/ |
+| `public/audio/voice/aunty.mp3` | 569827 | Tiếng Cười Nữ 3 | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/569827/ |
+| `public/audio/voice/aunty.mp3` | 515409 | Quau | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/515409/ |
+| `public/audio/voice/aunty.mp3` | 572968 | Tiếng Cười Nữ 6 | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/572968/ |
+| `public/audio/voice/aunty.mp3` | 640891 | Tiếng Cười Nữ 11 | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/640891/ |
+| `public/audio/voice/aunty.mp3` | 492955 | Từ Từ, Từ Từ, Từ Từ.wav | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/492955/ |
+| `public/audio/voice/aunty.mp3` | 551509 | Hú Ba Hồm Chính Vía | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/551509/ |
+| `public/audio/voice/aunty.mp3` | 552014 | Không | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/552014/ |
+| `public/audio/voice/aunty.mp3` | 546276 | An Toàn Là Ở Trên Hết | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/546276/ |
+| `public/audio/voice/aunty.mp3` | 569828 | Hé | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/569828/ |
+| `public/audio/voice/aunty.mp3` | 530805 | A Di Đà Phật | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/530805/ |
+| `public/audio/voice/aunty.mp3` | 530804 | Ai Mượn | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/530804/ |
+| `public/audio/voice/aunty.mp3` | 495061 | Khó Ưa | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/495061/ |
+| `public/audio/voice/aunty.mp3` | 530806 | Hoài | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/530806/ |
+| `public/audio/voice/aunty.mp3` | 530803 | Chán Gần Chết | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/530803/ |
+| `public/audio/voice/aunty.mp3` | 495133 | Hứ | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/495133/ |
+| `public/audio/voice/aunty.mp3` | 507802 | Nhưng Mà | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/507802/ |
+| `public/audio/voice/aunty.mp3` | 495064 | Chắc Vậy | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/495064/ |
+| `public/audio/voice/aunty.mp3` | 568765 | Hưm | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/568765/ |
+| `public/audio/voice/aunty.mp3` | 537527 | Rồi | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/537527/ |
+| `public/audio/voice/aunty.mp3` | 571553 | Thấy Không? | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/571553/ |
+| `public/audio/voice/grandma.mp3` | 874392 | VA FR - Mom - Generic lines - Ha ha ha - NT5 | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/874392/ |
+| `public/audio/voice/grandma.mp3` | 874428 | VA FR - Mom - Pack rapide - Onomatopées - Ah-HA- NT5 | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/874428/ |
+| `public/audio/voice/grandma.mp3` | 874438 | VA FR - Mom - Pack rapide - Onomatopées - Ha ha ha - NT5 | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/874438/ |
+| `public/audio/voice/grandma.mp3` | 874442 | VA FR - Mom - Pack rapide - Onomatopées - Ohhh (admiration) - NT5 | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/874442/ |
+| `public/audio/voice/grandma.mp3` | 874431 | VA FR - Mom - Pack rapide - Onomatopées - Aie - NT5 | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/874431/ |
+| `public/audio/voice/grandma.mp3` | 874452 | VA FR - Mom - Pack rapide - Onomatopées - cris peur - NT5 | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/874452/ |
+| `public/audio/voice/grandma.mp3` | 874393 | VA FR - Mom - Generic lines - Hein - NT5 | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/874393/ |
+| `public/audio/voice/grandma.mp3` | 874443 | VA FR - Mom - Pack rapide - Onomatopées - Ouf (soulagé) - NT5 | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/874443/ |
+| `public/audio/voice/grandma.mp3` | 874434 | VA FR - Mom - Pack rapide - Onomatopées - Cris colère - NT5 | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/874434/ |
+| `public/audio/voice/grandma.mp3` | 874451 | VA FR - Mom - Pack rapide - Onomatopées - Tss - NT5 | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/874451/ |
+| `public/audio/voice/grandma.mp3` | 874429 | VA FR - Mom - Pack rapide - Onomatopées - Ahh (décus) - NT5 | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/874429/ |
+| `public/audio/voice/grandma.mp3` | 874444 | VA FR - Mom - Pack rapide - Onomatopées - Pff - NT5 | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/874444/ |
+| `public/audio/voice/grandma.mp3` | 874439 | VA FR - Mom - Pack rapide - Onomatopées - Hmm (pensif)- NT5 | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/874439/ |
+| `public/audio/voice/grandma.mp3` | 874430 | VA FR - Mom - Pack rapide - Onomatopées - Ahhh (soulagement) - NT5 | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/874430/ |
+| `public/audio/voice/grandma.mp3` | 874440 | VA FR - Mom - Pack rapide - Onomatopées - Hmmmff- NT5 | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/874440/ |
+| `public/audio/voice/student.mp3` | 801291 | Joyful - Wouhouh | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/801291/ |
+| `public/audio/voice/student.mp3` | 818170 | Sadiquecat MKE600 - Laughing - Hahaha | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/818170/ |
+| `public/audio/voice/student.mp3` | 818154 | Sadiquecat MKE600 - Happy - Whoooo | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/818154/ |
+| `public/audio/voice/student.mp3` | 800973 | Noises - Short laugh | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/800973/ |
+| `public/audio/voice/student.mp3` | 801211 | Surprised - Woow | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/801211/ |
+| `public/audio/voice/student.mp3` | 818168 | Sadiquecat MKE600 - Impressed - Wohoah | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/818168/ |
+| `public/audio/voice/student.mp3` | 801378 | Fear - Gasp2 | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/801378/ |
+| `public/audio/voice/student.mp3` | 801386 | Fear - ohno ohno ohno | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/801386/ |
+| `public/audio/voice/student.mp3` | 818142 | Sadiquecat MKE600 - Dissapoitnement - Nooo | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/818142/ |
+| `public/audio/voice/student.mp3` | 801391 | Fear - uh ohh | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/801391/ |
+| `public/audio/voice/student.mp3` | 801011 | Annoyed - Ughh 2 | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/801011/ |
+| `public/audio/voice/student.mp3` | 801009 | Annoyed - Tss | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/801009/ |
+| `public/audio/voice/student.mp3` | 800994 | Annoyed - Humph | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/800994/ |
+| `public/audio/voice/student.mp3` | 801012 | Annoyed - Ughh | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/801012/ |
+| `public/audio/voice/student.mp3` | 817684 | Hesitation "Humm" (Genuine) - SM57 | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/817684/ |
+| `public/audio/voice/student.mp3` | 801177 | Surprised - Huh | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/801177/ |
+| `public/audio/voice/student.mp3` | 818157 | Sadiquecat MKE600 - Hesitant - Hmm suspicious | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/818157/ |
+| `public/audio/voice/student.mp3` | 801137 | Relief - Ahhh | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/801137/ |
+| `public/audio/voice/student.mp3` | 818146 | Sadiquecat MKE600 - Greetings - Hey | Sadiquecat | CC0 1.0 | https://freesound.org/people/Sadiquecat/sounds/818146/ |
+| `public/audio/voice/business.mp3` | 557373 | Voice_Man_mmh_proud_closed-mouth.wav | ValentinPetiteau | CC0 1.0 | https://freesound.org/people/ValentinPetiteau/sounds/557373/ |
+| `public/audio/voice/business.mp3` | 171942 | surprise_gasps.wav | esperar | CC0 1.0 | https://freesound.org/people/esperar/sounds/171942/ |
+| `public/audio/voice/business.mp3` | 171943 | Phews.wav | esperar | CC0 1.0 | https://freesound.org/people/esperar/sounds/171943/ |
+| `public/audio/voice/business.mp3` | 557375 | Voice_Man_hey_calling_far_away_shout.wav | ValentinPetiteau | CC0 1.0 | https://freesound.org/people/ValentinPetiteau/sounds/557375/ |
+| `public/audio/voice/business.mp3` | 569568 | Sigh - man - voice - breath in nose - breath out mouth.wav | ValentinPetiteau | CC0 1.0 | https://freesound.org/people/ValentinPetiteau/sounds/569568/ |
+| `public/audio/voice/business.mp3` | 557374 | Voice_Man_mmh_calling_closed-mouth.wav | ValentinPetiteau | CC0 1.0 | https://freesound.org/people/ValentinPetiteau/sounds/557374/ |
+| `public/audio/voice/tourist.mp3` | 323702 | great giggle laugh!.wav | Reitanna | CC0 1.0 | https://freesound.org/people/Reitanna/sounds/323702/ |
+| `public/audio/voice/tourist.mp3` | 241487 | yay.wav | Reitanna | CC0 1.0 | https://freesound.org/people/Reitanna/sounds/241487/ |
+| `public/audio/voice/tourist.mp3` | 235166 | giggle3.wav | Reitanna | CC0 1.0 | https://freesound.org/people/Reitanna/sounds/235166/ |
+| `public/audio/voice/tourist.mp3` | 323707 | ooh!.wav | Reitanna | CC0 1.0 | https://freesound.org/people/Reitanna/sounds/323707/ |
+| `public/audio/voice/tourist.mp3` | 343991 | giggle8.wav | Reitanna | CC0 1.0 | https://freesound.org/people/Reitanna/sounds/343991/ |
+| `public/audio/voice/tourist.mp3` | 343878 | big gasp.wav | Reitanna | CC0 1.0 | https://freesound.org/people/Reitanna/sounds/343878/ |
+| `public/audio/voice/tourist.mp3` | 242662 | scared uuuh.wav | Reitanna | CC0 1.0 | https://freesound.org/people/Reitanna/sounds/242662/ |
+| `public/audio/voice/tourist.mp3` | 253773 | close call gasp.wav | Reitanna | CC0 1.0 | https://freesound.org/people/Reitanna/sounds/253773/ |
+| `public/audio/voice/tourist.mp3` | 241568 | oh no.wav | Reitanna | CC0 1.0 | https://freesound.org/people/Reitanna/sounds/241568/ |
+| `public/audio/voice/tourist.mp3` | 232472 | surprised gasps.wav | Reitanna | CC0 1.0 | https://freesound.org/people/Reitanna/sounds/232472/ |
+| `public/audio/voice/tourist.mp3` | 351158 | exasperated huh.wav | Reitanna | CC0 1.0 | https://freesound.org/people/Reitanna/sounds/351158/ |
+| `public/audio/voice/tourist.mp3` | 242625 | heavy sigh.wav | Reitanna | CC0 1.0 | https://freesound.org/people/Reitanna/sounds/242625/ |
+| `public/audio/voice/tourist.mp3` | 242690 | long sigh.wav | Reitanna | CC0 1.0 | https://freesound.org/people/Reitanna/sounds/242690/ |
+| `public/audio/voice/tourist.mp3` | 235073 | mnyes2.wav | Reitanna | CC0 1.0 | https://freesound.org/people/Reitanna/sounds/235073/ |
+| `public/audio/voice/tourist.mp3` | 242638 | yes? (short).wav | Reitanna | CC0 1.0 | https://freesound.org/people/Reitanna/sounds/242638/ |
+| `public/audio/voice/tourist.mp3` | 351162 | heh interesting.wav | Reitanna | CC0 1.0 | https://freesound.org/people/Reitanna/sounds/351162/ |
+| `public/audio/voice/tourist.mp3` | 241480 | what?.wav | Reitanna | CC0 1.0 | https://freesound.org/people/Reitanna/sounds/241480/ |
+| `public/audio/voice/chef.mp3` | 609796 | Strong Man Surprised.mp3 | Volvion | CC0 1.0 | https://freesound.org/people/Volvion/sounds/609796/ |
+| `public/audio/voice/chef.mp3` | 609792 | Surprised Man Noise.mp3 | Volvion | CC0 1.0 | https://freesound.org/people/Volvion/sounds/609792/ |
+| `public/audio/voice/chef.mp3` | 609784 | Man Hurt Noises.mp3 | Volvion | CC0 1.0 | https://freesound.org/people/Volvion/sounds/609784/ |
+| `public/audio/voice/chef.mp3` | 609797 | Strong Man Hurt Noises.mp3 | Volvion | CC0 1.0 | https://freesound.org/people/Volvion/sounds/609797/ |
+| `public/audio/voice/chef.mp3` | 609789 | Man Jumping Noises.mp3 | Volvion | CC0 1.0 | https://freesound.org/people/Volvion/sounds/609789/ |
+| `public/audio/voice/chef.mp3` | 609795 | Strong Man Noises.mp3 | Volvion | CC0 1.0 | https://freesound.org/people/Volvion/sounds/609795/ |
+| `public/audio/voice/chef.mp3` | 609791 | Shady Man Noises.mp3 | Volvion | CC0 1.0 | https://freesound.org/people/Volvion/sounds/609791/ |
+| `public/audio/voice/chef.mp3` | 609794 | Wise Man Noises.mp3 | Volvion | CC0 1.0 | https://freesound.org/people/Volvion/sounds/609794/ |
+| `public/audio/street/market.mp3` | 832780 | Chợ Mương Trâu Sáng 2023.04.17 - Morning Chợ Mương Trâu | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/832780/ |
+| `public/audio/street/cafe.mp3` | 570164 | Âm Thanh Đám Cưới Khi Ăn Cơm | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/570164/ |
+| `public/audio/street/radio.mp3` | 646915 | Phương Pháp Quản Lý Quán Của Duyên 1 | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/646915/ |
+| `public/audio/street/fans.mp3` | 99496 | Soccer Supporters in the Street.wav | Julien_Matthey | CC0 1.0 | https://freesound.org/people/Julien_Matthey/sounds/99496/ |
+| `public/audio/street/generator.mp3` | 745096 | Máy Phát Điện 1 - Generater 1 | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/745096/ |
+| `public/audio/street/seller.mp3` | 753831 | Rồi, Ai Mua Bắp Không? | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/753831/ |
+| `public/audio/street/seller.mp3` | 863619 | Mua Bánh Bò Bánh Bèo Bánh Chuối Đây | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/863619/ |
+| `public/audio/street/seller.mp3` | 818997 | Đàn Bà Bán Bánh - Woman Sell Food | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/818997/ |
+| `public/audio/street/seller.mp3` | 824082 | Thịt Heo, Cánh Gà, Đùi Gà, Cá Linh, Mực, Dưa Hấu Không, Mấy Chị Ơi! | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/824082/ |
+| `public/audio/street/seller.mp3` | 748837 | Muối Không? | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/748837/ |
+| `public/audio/street/seller.mp3` | 883589 | Cam Cái Bè Mỏng Vỏ Ngọt 2 Ký 15 Ngan, 15 Ngàn 2 Ký, Rẻ Quá Em Chị Ơi | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/883589/ |
+| `public/audio/street/seller.mp3` | 644163 | Rau Cau Bánh Lọt Đặc Biệt Thơm Ngon | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/644163/ |
+| `public/audio/street/seller.mp3` | 823283 | Nhẵn Thái Bà Con Cô Bác Ơi | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/823283/ |
+| `public/audio/street/seller.mp3` | 852466 | Bánh Đồng Xu Phô Mai Đây | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/852466/ |
+| `public/audio/street/seller.mp3` | 753087 | Mía Không? | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/753087/ |
+| `public/audio/street/seller.mp3` | 745085 | Bánh Mì Nóng Đây, Bánh Mì Đặt Ruột Đây | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/745085/ |
+| `public/audio/street/seller.mp3` | 770434 | Bóp Kèn Ve Chai | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/770434/ |
+| `public/audio/street/caller.mp3` | 685442 | Mời Chú Thím Vô Này Chơi | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/685442/ |
+| `public/audio/street/caller.mp3` | 867377 | Chồng Ơi, Ra Rửa Mấy Cái Ly Giùm Em Nhe, Chồng | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/867377/ |
+| `public/audio/street/caller.mp3` | 685337 | Ăn Cơm Chiều Chưa? | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/685337/ |
+| `public/audio/street/caller.mp3` | 685443 | Thôi Lên Ăn Mặn In Bửa | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/685443/ |
+| `public/audio/street/kids.mp3` | 621060 | Trẻ Em 0 | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/621060/ |
+| `public/audio/street/kids.mp3` | 550865 | Trẻ Em Cười | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/550865/ |
+| `public/audio/street/kids.mp3` | 621059 | Trẻ Em 1 | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/621059/ |
+| `public/audio/street/kids.mp3` | 823496 | Trẻ Em Luyện Tập Võ - Kids Practice Kung Fu | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/823496/ |
+| `public/audio/sfx/ambience-road.mp3` | 753835 | Giao Thông Ngã Tư Khu Công Nghiệp Bình Hoà | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/753835/ |
+| `public/audio/sfx/ambience-birds.mp3` | 744053 | Chim Cua Nhau | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/744053/ |
+| `public/audio/sfx/ambience-bazaar.mp3` | 748852 | Chợ Mương Trâu Sang 2024.07.29 | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/748852/ |
+| `public/audio/sfx/ambience-crowd.mp3` | 398655 | SEA_16 Vietnam, Hanoi, Street atmo at Steet restaurant (binaural).WAV | aUREa | CC BY 4.0 | https://freesound.org/people/aUREa/sounds/398655/ |
+| `public/audio/sfx/ambience-awning.mp3` | 826642 | Nói Chuyện Và Mưa - Rain And Talk | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/826642/ |
+| `public/audio/sfx/ambience-insects.mp3` | 757445 | Đêm Sau Mưa 1 | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/757445/ |
+| `public/audio/sfx/ambience-victory.mp3` | 99496 | Soccer Supporters in the Street.wav | Julien_Matthey | CC0 1.0 | https://freesound.org/people/Julien_Matthey/sounds/99496/ |
 | `public/audio/sfx/ambience-storm.mp3` | 712091 | Strong wind howling rain starts to fall | Borgory | CC0 1.0 | https://freesound.org/people/Borgory/sounds/712091/ |
 | `public/audio/sfx/ambience-storm.mp3` | 171981 | AMB_M_City_Rain_Heavy.wav | conleec | CC0 1.0 | https://freesound.org/people/conleec/sounds/171981/ |
-| `public/audio/sfx/ambience-match.mp3` | 381673 | Cars horns and vuvuzela to celebrate a victory on a public square in Belgium | felix.blume | CC0 1.0 | https://freesound.org/people/felix.blume/sounds/381673/ |
-| `public/audio/sfx/ambience-match.mp3` | 716986 | Cacerolazo protest in Buenos Aires | cordilleradelosandes | CC0 1.0 | https://freesound.org/people/cordilleradelosandes/sounds/716986/ |
-| `public/audio/sfx/ambience-blackout.mp3` | 674668 | Village miners at night, with cricket, distant motor power generator, voices in spanish, pedestrians and traffic sometimes recorded in Ikabaru central square in Amazon rainforest | felix.blume | CC0 1.0 | https://freesound.org/people/felix.blume/sounds/674668/ |
 | `public/audio/sfx/rain-light.mp3` | 856405 | 20260531 Raining in Bangkok 01 | kijjaz | CC0 1.0 | https://freesound.org/people/kijjaz/sounds/856405/ |
 | `public/audio/sfx/rain-heavy.mp3` | 883752 | Mưa Tối - Rain 2026.12.03 | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/883752/ |
 | `public/audio/sfx/rain-heavy.mp3` | 171981 | AMB_M_City_Rain_Heavy.wav | conleec | CC0 1.0 | https://freesound.org/people/conleec/sounds/171981/ |
@@ -78,6 +186,19 @@ Every sound effect and voice in `public/audio/` is derived from recordings relea
 | `public/audio/sfx/firework-2.mp3` | 455453 | Single Firework | richwise | CC0 1.0 | https://freesound.org/people/richwise/sounds/455453/ |
 | `public/audio/sfx/dog-1.mp3` | 883754 | Chó Sủa - Dog Bark | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/883754/ |
 | `public/audio/sfx/dog-2.mp3` | 883754 | Chó Sủa - Dog Bark | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/883754/ |
+
+## Music
+
+The music in `public/audio/music/` is not part of the Apache-2.0 code. Every piece keeps its own license: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) or [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Each license was read on the page of the artist on 2026-12-24. `tools/audio/build.py` cut a loop out of every piece with a short cross-fade, levelled it and encoded it again. Nothing else was changed.
+
+| File | Heard in | Credit | License | Source |
+| --- | --- | --- | --- | --- |
+| `public/audio/music/something-elated.mp3` | Start screen, Golden Hour | "Something Elated" by Broke For Free (brokeforfree.bandcamp.com), CC BY 4.0. Changed: cut to a loop. | CC BY 4.0 | https://brokeforfree.bandcamp.com/album/something-ep |
+| `public/audio/music/water-in-the-creek.mp3` | Morning Commute, Flower Market | Music - "Water in the Creek (Instrumental Version)" by Josh Woodward. Free download: https://www.joshwoodward.com/ (CC BY 4.0). Changed: cut to a loop. | CC BY 4.0 | https://www.joshwoodward.com/song/WaterInTheCreek |
+| `public/audio/music/west-in-africa.mp3` | Lunch Rush, Festival Eve, Football Night | "West in Africa" by John Bartmann (CC0 1.0). Changed: cut to a loop. | CC0 1.0 | https://freemusicarchive.org/music/John_Bartmann/Public_Domain_Soundtrack_Music_Album_One/west-in-africa/ |
+| `public/audio/music/solecism.mp3` | Monsoon Hour, Blackout | 'Solecism' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au. Changed: cut to a loop. | CC BY 4.0 | https://www.scottbuckley.com.au/library/solecism/ |
+| `public/audio/music/night-owl.mp3` | Neon Night, Night Shift | "Night Owl" by Broke For Free (brokeforfree.bandcamp.com), CC BY 4.0. Changed: cut to a loop. | CC BY 4.0 | https://brokeforfree.bandcamp.com/album/directionless-ep |
+| `public/audio/music/nightfall.mp3` | Typhoon Warning | 'Nightfall' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au. Changed: cut to a loop. | CC BY 4.0 | https://www.scottbuckley.com.au/library/nightfall/ |
 
 ## Models and pictures
 

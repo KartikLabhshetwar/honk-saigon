@@ -1,5 +1,6 @@
-"""Render public/audio from the CC0 recordings listed in CREDITS.md, saved as <freesound id>.mp3 and vcsl/*.wav: python3 tools/audio/build.py <raw_dir> [name ...]."""
+"""Render public/audio from the recordings listed in CREDITS.md, saved as <freesound id>.mp3, music/<title>.mp3 and vcsl/*.wav: python3 tools/audio/build.py <raw_dir> [name ...]."""
 
+import json
 import os
 import re
 import subprocess
@@ -14,13 +15,18 @@ import numpy as np
 import engine
 
 SR = 44100
-OUT = Path(__file__).resolve().parents[2] / "public" / "audio"
+ROOT = Path(__file__).resolve().parents[2]
+OUT = ROOT / "public" / "audio"
+TAKES = ROOT / "src" / "sound" / "takes.json"
 FFMPEG = os.environ.get("FFMPEG", "ffmpeg")
 
 LOUDNESS = -16
 BED = -23
-PHRASE = 0.9
+SCORE = -18
 PAD = 0.1
+TAIL = 1.0
+GAP = 0.12
+LATE = 0.05
 
 
 @dataclass(frozen=True)
@@ -36,6 +42,17 @@ class Shot:
     rate: str = "96k"
     then: tuple[tuple[float, float], ...] = ()
     high: int | None = None
+
+
+@dataclass(frozen=True)
+class Take:
+    """Something that somebody says or calls: seconds `at` for `dur`, `gain` decibels louder or softer than a normal voice."""
+
+    sid: str
+    at: float
+    dur: float
+    gain: float = 0
+    low: int = 100
 
 
 @dataclass(frozen=True)
@@ -60,6 +77,17 @@ class Bed:
     fade: float = 2.0
     wide: bool = True
     rate: str = "96k"
+
+
+@dataclass(frozen=True)
+class Piece:
+    """A part of a piece of music that goes round, `at` samples from the start of the file for `length` samples. Its first `fade` seconds blend in from what follows its end."""
+
+    sid: str
+    at: int
+    length: int
+    fade: float = 0.05
+    rate: str = "64k"
 
 
 @dataclass(frozen=True)
@@ -113,13 +141,19 @@ SHOTS = {
 }
 
 BEDS = {
-    "sfx/ambience-day.mp3": Bed((Layer("666730", 27.0),), 24),
-    "sfx/ambience-evening.mp3": Bed((Layer("854365", 62.0),), 24),
-    "sfx/ambience-night.mp3": Bed((Layer("407162", 58.0),), 24),
-    "sfx/ambience-market.mp3": Bed((Layer("447777", 0.6), Layer("578150", 1.0, gain=-11, low=1500)), 20),
+    "sfx/ambience-road.mp3": Bed((Layer("753835", 2.0),), 46, wide=False, rate="48k"),
+    "sfx/ambience-birds.mp3": Bed((Layer("744053", 0.4, low=300),), 42, wide=False, rate="48k"),
+    "sfx/ambience-bazaar.mp3": Bed((Layer("748852", 128.0),), 46, wide=False, rate="48k"),
+    "sfx/ambience-crowd.mp3": Bed((Layer("398655", 254.0),), 46, wide=False, rate="48k"),
+    "sfx/ambience-awning.mp3": Bed((Layer("826642", 130.0),), 46, wide=False, rate="48k"),
+    "sfx/ambience-insects.mp3": Bed((Layer("757445", 18.0),), 46, wide=False, rate="48k"),
+    "sfx/ambience-victory.mp3": Bed((Layer("99496", 36.0),), 46, wide=False, rate="48k"),
     "sfx/ambience-storm.mp3": Bed((Layer("712091", 17.0, low=60), Layer("171981", 4.0, 40.0, -6, 300)), 22),
-    "sfx/ambience-match.mp3": Bed((Layer("381673", 12.0), Layer("716986", 18.0, 52.0, -9, 300)), 24),
-    "sfx/ambience-blackout.mp3": Bed((Layer("674668", 61.0, low=1500), Layer("674668", 61.0, gain=-1, low=60, high=700)), 24),
+    "street/market.mp3": Bed((Layer("832780", 0.6),), 17, wide=False, rate="48k"),
+    "street/cafe.mp3": Bed((Layer("570164", 142.0),), 14, 1.5, False, "48k"),
+    "street/radio.mp3": Bed((Layer("646915", 170.0, low=420, high=3400),), 20, 0.6, False, "32k"),
+    "street/fans.mp3": Bed((Layer("99496", 142.0),), 14, 1.5, False, "48k"),
+    "street/generator.mp3": Bed((Layer("745096", 1.0, even=0),), 6, 1.0, False, "48k"),
     "sfx/rain-light.mp3": Bed((Layer("856405", 42.0, low=250),), 16),
     "sfx/rain-heavy.mp3": Bed((Layer("883752", 8.0, 60.0, low=120), Layer("171981", 8.0, 50.0, -5, 800)), 16),
     "sfx/wind-ride.mp3": Bed((Layer("637183", 34.0, low=260, high=9000),), 8, 1.5),
@@ -127,6 +161,15 @@ BEDS = {
     "sfx/spray.mp3": Bed((Layer("399822", 14.8, low=500),), 5, 1.2),
     "sfx/wade.mp3": Bed((Layer("321594", 11.0, low=150),), 5, 1.2),
     "sfx/skid.mp3": Bed((Layer("71739", 4.0, low=500, high=9000, even=40),), 6, 1.0, False),
+}
+
+MUSIC = {
+    "music/something-elated.mp3": Piece("music/something-elated", 4416654, 4810909, 0.05, "96k"),
+    "music/water-in-the-creek.mp3": Piece("music/water-in-the-creek", 3067223, 4352304, 0.08),
+    "music/west-in-africa.mp3": Piece("music/west-in-africa", 1266994, 5474483),
+    "music/solecism.mp3": Piece("music/solecism", 973607, 4044840, 0.08),
+    "music/night-owl.mp3": Piece("music/night-owl", 2704118, 4594605),
+    "music/nightfall.mp3": Piece("music/nightfall", 6011175, 4233203, 0.08),
 }
 
 REVS = {
@@ -149,9 +192,51 @@ NOTE = 1.1
 SCALE = [("Fs3", 66), ("Gs3", 68), ("B3", 71), ("Cs4", 73), ("Ds4", 75), ("Fs4", 78), ("Gs4", 80), ("B4", 83), ("B4", 85), ("B4", 87)]
 BARS = {"F3": 65, "C4": 72, "G4": 79, "B4": 83, "F5": 89}
 
-VOICES = {
-    "voice/voice-female.mp3": "800349",
-    "voice/voice-male.mp3": "817526",
+SPEECH = {
+    "voice/aunty.mp3": {
+        "happy": (Take("572964", 0.09, 1.25), Take("569827", 0.02, 1.2), Take("515409", 0.02, 0.9), Take("572968", 0.1, 0.8), Take("640891", 0.1, 2.5)),
+        "scared": (Take("492955", 0.0, 1.14), Take("551509", 0.13, 1.95), Take("552014", 0.05, 0.84), Take("546276", 0.0, 1.05), Take("569828", 0.1, 0.52), Take("530805", 0.15, 1.8)),
+        "angry": (Take("530804", 0.24, 1.15), Take("495061", 0.08, 0.82), Take("530806", 0.17, 0.95), Take("530803", 0.08, 1.12), Take("495133", 0.04, 0.38)),
+        "neutral": (Take("507802", 0.03, 1.48), Take("495064", 0.07, 0.88), Take("568765", 0.0, 0.4), Take("537527", 0.0, 0.38), Take("571553", 0.02, 0.37)),
+    },
+    "voice/grandma.mp3": {
+        "happy": (Take("874392", 0.0, 1.75), Take("874428", 0.0, 1.0), Take("874438", 0.0, 1.55), Take("874442", 0.0, 1.25)),
+        "scared": (Take("874431", 0.0, 0.85), Take("874452", 0.0, 0.62), Take("874393", 0.0, 0.5), Take("874443", 0.0, 0.92, -4)),
+        "angry": (Take("874434", 0.92, 1.25), Take("874451", 0.0, 0.5, -4), Take("874429", 0.0, 1.2), Take("874444", 0.0, 1.45, -4)),
+        "neutral": (Take("874439", 0.0, 1.15), Take("874430", 0.36, 1.39, -3), Take("874440", 0.0, 1.4)),
+    },
+    "voice/student.mp3": {
+        "happy": (Take("801291", 0.0, 0.85), Take("818170", 0.0, 0.65), Take("818154", 0.0, 0.85), Take("800973", 0.0, 0.95), Take("801211", 0.0, 0.72)),
+        "scared": (Take("818168", 0.0, 0.7), Take("801378", 0.0, 0.34, -4), Take("801386", 0.0, 1.65), Take("818142", 0.0, 0.7), Take("801391", 0.0, 0.65)),
+        "angry": (Take("801011", 0.0, 0.65), Take("801009", 0.0, 0.7, -5), Take("800994", 0.0, 0.45), Take("801012", 0.0, 0.55)),
+        "neutral": (Take("817684", 0.0, 1.05), Take("801177", 0.0, 0.42), Take("818157", 0.0, 1.35), Take("801137", 0.0, 0.85), Take("818146", 0.0, 0.42)),
+    },
+    "voice/business.mp3": {
+        "happy": (Take("557373", 0.42, 0.98), Take("557373", 3.38, 0.82), Take("557373", 9.08, 1.07), Take("557373", 11.78, 1.17)),
+        "scared": (Take("171942", 9.16, 0.54, -2), Take("171942", 1.43, 0.47, -2), Take("171943", 4.8, 0.7, -3), Take("171942", 3.83, 0.5, -2)),
+        "angry": (Take("557375", 1.38, 0.97), Take("569568", 0.24, 1.3, -6), Take("557375", 4.04, 1.06), Take("557375", 7.8, 0.92)),
+        "neutral": (Take("557374", 0.32, 0.5), Take("557374", 3.88, 0.42), Take("557374", 6.9, 0.46), Take("557374", 9.55, 0.5)),
+    },
+    "voice/tourist.mp3": {
+        "happy": (Take("323702", 0.03, 1.6), Take("241487", 0.02, 0.9), Take("235166", 0.04, 0.72), Take("323702", 1.68, 1.2), Take("323707", 0.0, 0.33), Take("343991", 0.03, 0.78)),
+        "scared": (Take("343878", 0.0, 0.6, -2), Take("242662", 0.02, 0.92), Take("253773", 0.0, 0.58, -2), Take("241568", 0.07, 0.76), Take("232472", 6.7, 0.5, -2)),
+        "angry": (Take("351158", 0.07, 0.7), Take("242625", 0.05, 1.5, -3), Take("242690", 0.07, 1.23, -3)),
+        "neutral": (Take("235073", 0.02, 1.5), Take("242638", 0.02, 0.47), Take("351162", 0.02, 1.1, -2), Take("241480", 0.0, 0.86)),
+    },
+    "voice/chef.mp3": {
+        "happy": (Take("609796", 3.6, 0.76), Take("609792", 0.31, 0.9), Take("609796", 0.1, 0.58), Take("609796", 2.42, 0.46)),
+        "scared": (Take("609784", 0.19, 0.47), Take("609797", 5.7, 0.6), Take("609784", 1.34, 0.44), Take("609789", 0.67, 0.4)),
+        "angry": (Take("609795", 1.83, 0.87), Take("609795", 5.24, 0.9), Take("609791", 5.32, 0.72, -5), Take("609795", 7.58, 1.19)),
+        "neutral": (Take("609794", 4.39, 0.73), Take("609795", 0.16, 1.2), Take("609791", 2.31, 0.41), Take("609794", 8.08, 1.76)),
+    },
+    "street/seller.mp3": {
+        "calls": (
+            Take("753831", 0.95, 3.35), Take("863619", 1.52, 2.6), Take("818997", 9.05, 4.3), Take("824082", 7.3, 4.8), Take("748837", 1.05, 1.62), Take("883589", 0.55, 5.35),
+            Take("644163", 7.38, 2.85), Take("823283", 9.62, 1.75), Take("852466", 5.85, 1.75), Take("753087", 0.4, 1.5), Take("745085", 4.28, 1.24), Take("770434", 1.2, 5.65),
+        ),
+    },
+    "street/caller.mp3": {"calls": (Take("685442", 0.0, 3.12), Take("867377", 0.66, 2.8), Take("685337", 0.12, 3.05), Take("685443", 0.05, 2.45))},
+    "street/kids.mp3": {"calls": (Take("621060", 0.08, 2.85), Take("550865", 2.85, 1.6), Take("621059", 0.0, 2.12), Take("550865", 10.25, 1.75), Take("823496", 110.6, 2.6))},
 }
 
 
@@ -228,22 +313,6 @@ def loud_to(x: np.ndarray, lufs: float, whole: bool = False, ceiling: float = -1
     return limit(x * gain, ceiling)
 
 
-def phrases(x: np.ndarray, most: int) -> np.ndarray:
-    """Cut speech at its quietest points into up to `most` phrases, each padded to a PHRASE long slot."""
-    hop = int(0.01 * SR)
-    level = np.convolve((x[: len(x) // hop * hop] ** 2).reshape(-1, hop).mean(axis=1), np.ones(5) / 5, "same")
-    voiced = np.flatnonzero(level > 0.01 * level.max())
-    at, end, slots = voiced[0], voiced[-1], []
-    while len(slots) < most and at + 45 <= end:
-        stop = at + 45 + int(np.argmin(level[at + 45 : at + 80]))
-        cut = fades(x[at * hop : stop * hop].copy(), 0.01, 0.04)
-        slot = np.zeros((int(PHRASE * SR), 1))
-        slot[: len(cut)] = loud_to(cut, LOUDNESS)
-        slots.append(slot)
-        at = stop
-    return np.concatenate(slots)
-
-
 def shot(raw: Path, dest: str) -> None:
     s = SHOTS[dest]
     tone = f"highpass=f={s.low}" + (f",lowpass=f={s.high}" if s.high else "")
@@ -266,6 +335,20 @@ def bed(raw: Path, dest: str) -> None:
     b = BEDS[dest]
     x = sum(layer(raw, a, b.dur + b.fade, b.wide)[: int((b.dur + b.fade) * SR)] for a in b.layers)
     encode(pad(loud_to(loopify(x, b.fade), BED, True)), dest, b.rate)
+
+
+def music(raw: Path, dest: str) -> None:
+    """A loop of music and the first moments of its next round, so that a player can cross over to a second copy."""
+    m = MUSIC[dest]
+    n = int(m.fade * SR)
+    x = decode(source(raw, m.sid), 0, None, 2)[m.at : m.at + m.length + n]
+    head, end = x[:n], x[m.length :]
+    t = np.linspace(0, 1, n)[:, None]
+    alike = max(0, float(np.sum(head * end) / (np.linalg.norm(head) * np.linalg.norm(end))))
+    x[:n] = (head * t + end * (1 - t)) / np.sqrt(t**2 + (1 - t) ** 2 + 2 * alike * t * (1 - t))
+    x = x[: m.length]
+    x *= 10 ** ((SCORE - loudness(x, True)) / 20)
+    encode(np.concatenate([x, x[: int(TAIL * SR)]]), dest, m.rate, 32000)
 
 
 def ring(raw: Path, dest: str) -> np.ndarray:
@@ -358,35 +441,49 @@ PHRASES = {
 }
 
 
-def voice(raw: Path, dest: str) -> None:
-    encode(phrases(decode(source(raw, VOICES[dest]), 0, None, 1, "highpass=f=120"), 10), dest, "64k", 22050)
+def speech(raw: Path, dest: str) -> dict[str, list]:
+    """All takes of a file one after another, and for every group where its takes start and how long they are, with room for a browser that plays them a little late."""
+    parts, slots, at = [], {}, 0.0
+    for group, takes in SPEECH[dest].items():
+        slots[group] = []
+        for t in takes:
+            x = fades(trim_onset(decode(source(raw, t.sid), t.at, t.dur, 1, f"highpass=f={t.low}"), 0.03), 0.004, 0.06)
+            slots[group].append([round(at, 3), round(len(x) / SR + LATE, 3)])
+            parts += [loud_to(x, LOUDNESS + t.gain), np.zeros((int(GAP * SR), 1))]
+            at += len(x) / SR + GAP
+    encode(np.concatenate(parts), dest, "48k" if dest.startswith("street") else "64k")
+    return slots
 
 
 JOBS = {
     **{dest: shot for dest in SHOTS},
     **{dest: bed for dest in BEDS},
+    **{dest: music for dest in MUSIC},
     **{dest: rev for dest in REVS},
     DRUMS[0]: drums,
     "sfx/notes.mp3": notes,
     "sfx/tap.mp3": tap,
     **{dest: partial(phrase, parts=parts, dur=dur) for dest, (parts, dur) in PHRASES.items()},
-    **{dest: voice for dest in VOICES},
+    **{dest: speech for dest in SPEECH},
 }
 
 
-def make(raw: Path, dest: str) -> str:
-    JOBS[dest](raw, dest)
-    return dest
+def make(raw: Path, dest: str) -> tuple[str, dict | None]:
+    return dest, JOBS[dest](raw, dest)
 
 
 def main(raw: Path, only: list[str]) -> None:
     """Build every shipped audio file, or those whose name holds one of the given words."""
     want = [dest for dest in JOBS if not only or any(word in dest for word in only)]
+    takes = json.loads(TAKES.read_text()) if TAKES.exists() else {}
     with ProcessPoolExecutor() as pool:
-        for dest in pool.map(partial(make, raw), want):
+        for dest, slots in pool.map(partial(make, raw), want):
             print(f"{dest} {(OUT / dest).stat().st_size / 1e3:.0f} KB")
+            if slots:
+                takes[Path(dest).stem] = slots
+    TAKES.write_text(json.dumps(takes, sort_keys=True) + "\n")
     total = sum(p.stat().st_size for p in OUT.rglob("*.mp3"))
-    assert total < 6e6, total
+    assert total < 16e6, total
     print(f"total {total / 1e6:.2f} MB")
 
 

@@ -285,8 +285,8 @@ export class Hud {
     this.screen('sheet credits', credits());
   }
 
-  pause(muted: boolean, free: boolean) {
-    this.screen('pause', pause(muted, free));
+  pause(muted: boolean, music: boolean, free: boolean) {
+    this.screen('pause', pause(muted, music, free));
   }
 
   /** The finish screen: what was earned, counted up beside the driver. */

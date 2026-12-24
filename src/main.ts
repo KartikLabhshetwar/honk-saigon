@@ -8,6 +8,7 @@ import { Traffic } from './traffic';
 import { Fares, vnd } from './fares';
 import { Hud, type Errand } from './hud';
 import { Sfx } from './audio';
+import { placesAround } from './sound/places';
 import { LEVELS, NIGHT_INDEX, NIGHT_SHIFT, type TwistName, isOpen, loadNightBest, loadProgress, nightRamp, saveNightBest, saveProgress, starsFor, timeBonus, unlock } from './levels';
 import { keep, recall } from './saved';
 import { loadAssets } from './assets';
@@ -179,7 +180,7 @@ function setScene() {
   twist.enter(stage);
   wet = level.rain && level.rain[0] < 20 && state === 'menu' ? 1 : 0;
   raining = false;
-  sfx.enter(level.track);
+  sfx.enter(level.track, state === 'menu');
   sfx.setRain(false);
   if (settleAll()) unmeet();
   lit = Promise.all([heavens.set(level, wet), events.rehearse(bike, traffic), made()]);
@@ -240,7 +241,7 @@ function setTouch(on: boolean) {
 }
 
 function openStart() {
-  hud.start({ pick, level, progress, goals, nightBest, daily: loadDaily(), muted: sfx.muted, account: net.account });
+  hud.start({ pick, level, progress, goals, nightBest, daily: loadDaily(), muted: sfx.muted, music: sfx.music, account: net.account });
 }
 
 function showMenu() {
@@ -344,12 +345,12 @@ function pause() {
   state = 'pause';
   setTouch(false);
   sfx.hold(true);
-  hud.pause(sfx.muted, free);
+  hud.pause(sfx.muted, sfx.music, free);
 }
 
 /** Leaves a page for the one that led to it: the start screen, or the shift that stands still. */
 function leave() {
-  if (state === 'pause') hud.pause(sfx.muted, free);
+  if (state === 'pause') hud.pause(sfx.muted, sfx.music, free);
   else openStart();
 }
 
@@ -467,6 +468,9 @@ function onAction(action: string, arg?: string) {
   else if (action === 'resume') resume();
   else if (action === 'mute') {
     sfx.setMuted(!sfx.muted);
+    leave();
+  } else if (action === 'music') {
+    sfx.setMusic(!sfx.music);
     leave();
   }
 }
@@ -681,6 +685,7 @@ function play(dt: number) {
     }
   }
   if (ev === 'fail') sfx.chime(false);
+  sfx.meet(fares.persona.id);
   if (fares.talkCount !== lastLine) {
     lastLine = fares.talkCount;
     sfx.bark(fares.speaker.id, fares.mood);
@@ -946,7 +951,7 @@ renderer.setAnimationLoop((time) => {
     if (state === 'play' || state === 'countdown') sfx.ride(bike, wet, events.wading);
     effects.update(dt, camera);
   }
-  sfx.hear(camera, traffic.list);
+  sfx.hear(camera, traffic.list, placesAround(bike.pos, level.track));
   sfx.drums(camera, events.kind === 'lion' && events.active ? events.tail : null, events.time * BEAT, BEAT);
   weather(dt);
   sun.target.position.copy(bike.pos).addScaledVector(bike.forward(rel), 22);

@@ -36,19 +36,18 @@ const CORE = {
   record: ['sfx/record.mp3'],
   fail: ['sfx/fail.mp3'],
   cheer: ['sfx/cheer.mp3'],
-  voiceF: ['voice/voice-female.mp3'],
-  voiceM: ['voice/voice-male.mp3'],
 } as const;
 
 /** Sounds of single levels, fetched when one of them is about to need them. */
-const RARE = {
-  day: ['sfx/ambience-day.mp3', 24],
-  evening: ['sfx/ambience-evening.mp3', 24],
-  night: ['sfx/ambience-night.mp3', 24],
-  market: ['sfx/ambience-market.mp3', 20],
+export const RARE = {
+  road: ['sfx/ambience-road.mp3', 46],
+  birds: ['sfx/ambience-birds.mp3', 42],
+  bazaar: ['sfx/ambience-bazaar.mp3', 46],
+  crowd: ['sfx/ambience-crowd.mp3', 46],
+  awning: ['sfx/ambience-awning.mp3', 46],
+  insects: ['sfx/ambience-insects.mp3', 46],
+  victory: ['sfx/ambience-victory.mp3', 46],
   storm: ['sfx/ambience-storm.mp3', 22],
-  match: ['sfx/ambience-match.mp3', 24],
-  blackout: ['sfx/ambience-blackout.mp3', 24],
   rainLight: ['sfx/rain-light.mp3', 16],
   rainHeavy: ['sfx/rain-heavy.mp3', 16],
   spray: ['sfx/spray.mp3', 5],
@@ -73,9 +72,31 @@ const RARE = {
   dog2: ['sfx/dog-2.mp3'],
 } as const;
 
-export type Sound = keyof typeof CORE | keyof typeof RARE;
+/** The voices of the passengers, each fetched when its owner is about to get on. */
+export const CAST = {
+  aunty: ['voice/aunty.mp3'],
+  student: ['voice/student.mp3'],
+  business: ['voice/business.mp3'],
+  grandma: ['voice/grandma.mp3'],
+  tourist: ['voice/tourist.mp3'],
+  chef: ['voice/chef.mp3'],
+} as const;
 
-const SOUNDS: Record<Sound, readonly [file: string, loop?: number]> = { ...CORE, ...RARE };
+/** The people beside the road, fetched when the first of a kind comes near: some call now and then, a crowd goes on all the time. */
+export const FOLK = {
+  seller: ['street/seller.mp3'],
+  caller: ['street/caller.mp3'],
+  kids: ['street/kids.mp3'],
+  market: ['street/market.mp3', 17],
+  cafe: ['street/cafe.mp3', 14],
+  radio: ['street/radio.mp3', 20],
+  fans: ['street/fans.mp3', 14],
+  generator: ['street/generator.mp3', 6],
+} as const;
+
+export type Sound = keyof typeof CORE | keyof typeof RARE | keyof typeof CAST | keyof typeof FOLK;
+
+const SOUNDS: Record<Sound, readonly [file: string, loop?: number]> = { ...CORE, ...RARE, ...CAST, ...FOLK };
 
 /** How much of a loop its file repeats before and after it. */
 const PAD = 0.1;
@@ -113,9 +134,9 @@ export class Bank {
     return Promise.all(names.map((name) => this.fetch(SOUNDS[name][0])));
   }
 
-  /** Gets the sounds of a level and forgets those of the others. */
-  stock(names: readonly Sound[]) {
-    for (const name of Object.keys(RARE) as Sound[]) if (!names.includes(name)) this.drop(SOUNDS[name][0]);
+  /** Gets some sounds of a shelf and forgets the others on it. */
+  stock(shelf: typeof RARE | typeof CAST | typeof FOLK, names: readonly Sound[]) {
+    for (const name of Object.keys(shelf) as Sound[]) if (!names.includes(name)) this.drop(SOUNDS[name][0]);
     void this.load(...names);
   }
 
