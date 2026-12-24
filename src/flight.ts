@@ -52,7 +52,8 @@ export class Flight {
     }
     this.high = deck.high;
     this.slope = deck.slope;
-    this.rise = Math.min(THROW, deck.slope * (Math.abs(vel.z) > Math.abs(vel.x) ? vel.z : vel.x));
+    const climb = deck.slope * (Math.abs(vel.z) > Math.abs(vel.x) ? vel.z : vel.x);
+    this.rise = deck.slope ? Math.min(THROW, climb) : Math.max(0, this.rise - GRAVITY * dt);
     return null;
   }
 }

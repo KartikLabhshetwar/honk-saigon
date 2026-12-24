@@ -25,9 +25,9 @@ try {
   assert.ok(RAMPS.some((r) => r.north && r.x === nodePos(4, 4).x && r.z > ahead && r.z < ahead + CELL), 'every shift starts with a ramp two blocks ahead');
 
   const { x, z } = RAMPS.find((r) => r.north);
-  const fly = (speed, fps, aside = 0) => {
+  const fly = (speed, fps, aside = 0, early = 0) => {
     const bike = new Bike(scene, assets);
-    bike.reset(new THREE.Vector3(x + aside, 0, z - 12), 0);
+    bike.reset(new THREE.Vector3(x + aside, 0, z - 12 - early), 0);
     bike.speed = speed;
     bike.vel.set(0, 0, speed);
     let top = 0;
@@ -47,6 +47,12 @@ try {
     const [slow, fast] = [fly(speed, 30), fly(speed, 120)];
     assert.ok(Math.abs(slow.air - fast.air) < 0.09, `a jump is the same on slow and fast screens (${speed} m/s: ${slow.air.toFixed(2)} s, ${fast.air.toFixed(2)} s)`);
     assert.deepEqual(fast.touches, ['launch', 'land']);
+  }
+  for (const speed of [8, 14, 19, 27]) {
+    for (const fps of [24, 60, 120]) {
+      const missed = Array.from({ length: 24 }, (_, i) => fly(speed, fps, 0, (i / 24) * (speed / fps))).filter(({ air }) => air < 0.25).length;
+      assert.equal(missed, 0, `a ramp always throws the bike, wherever a frame happens to fall (${speed} m/s, ${fps} frames a second)`);
+    }
   }
   const [low, high] = [fly(14, 60), fly(27, 60)];
   assert.ok(high.air > low.air + 0.2 && high.top > 1.7 && high.top < 2.4, `faster means higher and longer (${low.top.toFixed(2)} m, ${high.top.toFixed(2)} m)`);
