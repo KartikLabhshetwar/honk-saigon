@@ -11,8 +11,9 @@ const SHIFT = 0.16;
 const BITE = 15;
 const FREE = 28;
 const ROLLING = 0.5;
-/** What the wheel can spin up to while it is in the air. */
+/** What the wheel spins up to while it is in the air, or how much faster than before if that is more. */
 const AIRBORNE = 53;
+const LOOSE = 1.1;
 /** How much the revs wander by themselves, as they do under a real hand on a real road. */
 const SWAY = 0.012;
 const { abs, exp, log, max, min, sin } = Math;
@@ -38,7 +39,7 @@ export class Gearbox {
     this.was = pace;
     if ((this.shifting = max(0, this.shifting - dt)) === 0) this.choose(pace);
     const wheel = pace * GEARS[this.gear];
-    const free = this.flying ? AIRBORNE * gas : this.gear > 0 ? 0 : IDLE + gas * (pace < ROLLING ? FREE : BITE);
+    const free = this.flying ? max(AIRBORNE, wheel * LOOSE) * gas : this.gear > 0 ? 0 : IDLE + gas * (pace < ROLLING ? FREE : BITE);
     const goal = max(IDLE, wheel, free);
     const slipping = free > wheel;
     this.revs += (goal - this.revs) * (1 - exp(-dt / (this.shifting > 0 ? 0.03 : !slipping ? 0.045 : goal > this.revs ? 0.07 : 0.24)));

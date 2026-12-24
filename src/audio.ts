@@ -13,7 +13,9 @@ export type Place = 'day' | 'evening' | 'night' | 'market' | 'storm' | 'match' |
 const MUTE_KEY = 'honk-saigon-muted';
 const MUSIC_GAIN = 0.54;
 const MUSIC_FADE = 1.6;
+/** The top speed without a boost, and how far beyond it the wind still grows. */
 const TOP_SPEED = 19;
+const GALLOP = 1.5;
 const PHRASE = 0.9;
 /** How many beats a second the recording of the lion dance has. */
 const DRUM_PACE = 2.5;
@@ -195,7 +197,7 @@ export class Sfx {
 
   /** The bike from frame to frame: engine and wind, tyres, water and kerbs. */
   ride(bike: Pick<Bike, 'speed' | 'gas' | 'slide' | 'thump'>, wet: number, wading: boolean) {
-    const pace = clamp(Math.abs(bike.speed) / TOP_SPEED);
+    const pace = this.engine?.box.flying ? 0 : clamp(Math.abs(bike.speed) / TOP_SPEED);
     this.setEngine(bike.speed, true, bike.gas);
     this.skid(bike.slide * (1 - 0.8 * wet));
     this.loop('spray', wading || wet < 0.35 ? 0 : 0.42 * wet * pace ** 1.3, 0.3, 0.8 + 0.4 * pace);
@@ -208,7 +210,7 @@ export class Sfx {
   /** `gas` is how far the grip is turned, from 0 to 1. */
   setEngine(speed: number, on: boolean, gas = 0.5) {
     this.engine?.run(speed, on, gas);
-    const pace = on ? clamp(Math.abs(speed) / TOP_SPEED) : 0;
+    const pace = on ? min(GALLOP, Math.abs(speed) / TOP_SPEED) : 0;
     this.loop('windRide', 0.58 * pace * pace, 0.4, 0.75 + 0.5 * pace);
     if (!on) for (const name of ['skid', 'spray', 'wade'] as const) this.loop(name, 0, 0.2);
   }

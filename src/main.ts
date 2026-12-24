@@ -495,6 +495,7 @@ function land() {
   if (flown >= LEAP) {
     const pay = Math.round((JUMP_PAY.base + JUMP_PAY.second * flown + JUMP_PAY.over * over) / 500) * 500;
     fares.cash += pay;
+    sfx.chainCash();
     fares.say(`${over ? `Over ${over === 1 ? 'a rider' : `${over} riders`}!` : 'Jump!'} ${flown.toFixed(1)} s in the air  +${vnd(pay)}`, 1.8);
     boost.add('jump');
     run.feat('jump');
@@ -568,6 +569,7 @@ function play(dt: number) {
   }
   if ((ev === 'pickup' || ev === 'stop' || ev === 'drop') && fares.perfect) {
     boost.add('perfect');
+    sfx.chainCash();
     run.feat('perfect');
   }
   if (ev === 'fail') run.fail();

@@ -46,8 +46,14 @@ try {
     assert.ok(shifts(log) <= 2, `no hunting between gears at ${pace} m/s: ${shifts(log)}`);
   }
 
-  box.flying = true;
-  assert.ok(highest(Array.from({ length: 40 }, () => (box.update(DT, 14, 1), { revs: box.revs }))) > 45, 'the wheel spins up in the air');
+  for (const pace of [14, 27.5]) {
+    const half = (flying) => {
+      box.flying = flying;
+      return highest(Array.from({ length: 30 }, () => (box.update(DT, pace, 1), { revs: box.revs })));
+    };
+    half(false);
+    assert.ok(half(false) * 1.08 < half(true), `the wheel spins up in the air at ${pace} m/s`);
+  }
   console.log('engine ok');
 } finally {
   await vite.close();
