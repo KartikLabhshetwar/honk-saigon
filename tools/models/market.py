@@ -2,7 +2,7 @@
 import numpy as np
 
 from kit import Piece, Stuff, lathe, lattice, tube
-from outside import flag, strand
+from outside import flag, strand, tied
 from scan import BARE
 from tree import lines
 from yard import BLACK, BLUE_P, IRON, PLASTICS, RED_P, YELLOW_P, bar, clad, cyl, few, here, lite, patch, stool
@@ -159,7 +159,7 @@ def pennants(rng):
     """A rope of red flags with the star and red and yellow pennants across the road, along z from 0 to 12."""
     drop, long, n = 1.0, 12.0, few(23, 0.5)
     red, gold = Stuff((0.62, 0.012, 0.014), 0.85, 0.0, 0.0, 0.5), Stuff((0.92, 0.55, 0.015), 0.8, 0.0, 0.0, 0.5)
-    out = [strand((0, 0, 0), (0, 0, long), drop, 0.01 * (2 if lite() else 1), 5 if lite() else 12)]
+    out = [strand((0, 0, 0), (0, 0, long), drop, 0.01 * (2 if lite() else 1), 5 if lite() else 12), *tied()]
     for k in range(n):
         q = (k + 0.5) / n
         y, z = -drop * 4 * q * (1 - q), q * long
@@ -187,7 +187,7 @@ def strung(cell, rng):
     out = [p.turned(yaw=90).moved(0, -1.35, 6) for p in cloth(cell, 6.4, 0.9, Stuff((0.95, 0.95, 0.95), 1.0, 0.0, 0.0, 0.55), 0.07, 16)]
     for y in (-0.47, -1.33):
         out += [strand((0, y + 0.42 if y > -1 else y, z), (0, y, 6 + s * 3.2), 0.1, 0.01 * (2 if lite() else 1), 3) for s, z in ((-1, 0), (1, 12))]
-    return out
+    return out + tied(-0.05) + tied(-1.33)
 
 
 def screen(rng):

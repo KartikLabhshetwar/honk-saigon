@@ -75,6 +75,11 @@ def strand(a, b, drop, r, steps, sway=0.0, shift=0.0):
     return tube(path, r, ROPE, 4, 1, (False, False), crease=100)
 
 
+def tied(y=0.0):
+    """Cords from both ends of a rope over the road to the houses, 3 m behind the kerbs."""
+    return [strand((0, y, z), (0, y + 0.45, z + s * 3.3), 0.05, 0.01 * (2 if lite() else 1), 2) for s, z in ((-1, 0), (1, 12))]
+
+
 def cables(rng):
     """The mass of telephone and power lines between two poles, along x from -SPAN/2 to SPAN/2."""
     out = []
@@ -306,7 +311,7 @@ def garden(rng):
 
 def festoon(rng):
     """A rope of silk lanterns across the road, along z from 0 to 12."""
-    out, drop, long = [strand((0, 0, 0), (0, 0, 12), 1.0, 0.012 * (2 if lite() else 1), 5 if lite() else 12)], 1.0, 12.0
+    out, drop, long = [strand((0, 0, 0), (0, 0, 12), 1.0, 0.012 * (2 if lite() else 1), 5 if lite() else 12), *tied()], 1.0, 12.0
     lamps = []
     for k in range(7):
         q = (k + 0.7) / 7.4
