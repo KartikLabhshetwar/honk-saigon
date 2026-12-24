@@ -31,6 +31,7 @@ import { Gusts } from './gusts';
 import { Fans } from './match';
 import { Blackout } from './blackout';
 import { Net } from './net';
+import type { PersonaId } from './personas';
 import { Studio, type Sitting } from './studio';
 import type { Shift } from './ui/journey';
 import { watchPads } from './ui/pads';
@@ -92,6 +93,7 @@ const account = net.refresh();
 const cruise = new Cruise();
 const events = new StreetEvents(scene, assets, coarse);
 const studio = new Studio(scene, assets, city.crowd);
+studio.meet(fares.regulars.closest());
 const plain = new Twist();
 const twists: Record<TwistName, Twist> = {
   rival: new Rival(scene),
@@ -444,8 +446,10 @@ function onAction(action: string, arg?: string) {
   else if (action === 'daily') browse('daily');
   else if (action === 'share') void share();
   else if (action === 'howto') hud.howto();
-  else if (action === 'contacts') hud.contacts(fares.regulars);
-  else if (action === 'credits') hud.credits();
+  else if (action === 'contacts' || action === 'meet' || action === 'chapter') {
+    if (action === 'meet') studio.meet(arg as PersonaId);
+    hud.contacts(fares.regulars, studio.who, action === 'chapter' ? Number(arg) : undefined);
+  } else if (action === 'credits') hud.credits();
   else if (action === 'garage' || action === 'upgrade' || action === 'paint') {
     const before = garage.savings;
     const done = action === 'upgrade' ? buyUpgrade(garage, arg as UpgradeId) : action === 'paint' && choosePaint(garage, arg!);
@@ -518,6 +522,7 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'KeyR' && (state === 'pause' || state === 'result')) cut(ride);
   else if (hud.on === 'start' && (e.code === 'ArrowUp' || e.code === 'ArrowRight')) step(1);
   else if (hud.on === 'start' && (e.code === 'ArrowDown' || e.code === 'ArrowLeft')) step(-1);
+  else if (hud.arrow(e.code)) e.preventDefault();
 });
 document.addEventListener('visibilitychange', () => document.hidden && pause());
 

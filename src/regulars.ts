@@ -57,6 +57,18 @@ export class Regulars {
     return this.stage(id) > 0 ? 'happy' : 'neutral';
   }
 
+  /** What they say about the last ride, or nothing before the first one. */
+  memory(id: PersonaId) {
+    const { rides, lastCrashed, lastLate } = this.data[id];
+    const { memoryCrash, memoryLate, memorySmooth } = byId(id).lines;
+    return lastCrashed ? memoryCrash : lastLate ? memoryLate : rides > 0 ? memorySmooth : '';
+  }
+
+  /** The one who rode with the driver most often. */
+  closest() {
+    return PERSONAS.map(({ id }) => id).reduce((a, b) => (this.data[b].rides > this.data[a].rides ? b : a));
+  }
+
   /** Index of the next untold story chapter, or null when the arc is finished. */
   nextChapter(id: PersonaId) {
     const n = this.data[id].chapters;

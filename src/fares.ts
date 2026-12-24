@@ -559,9 +559,8 @@ export class Fares {
     else if (this.stop) this.queue.push(`Quick stop at ${this.stopPlace} first, okay?`);
     else if (this.modifier === 'thrill') this.queue.push('I need a story to tell. Scare me three times and I double your tip!');
     else if (this.modifier === 'quiet') this.queue.push('Shh, important call. No honking please, and I will tip extra.');
-    if (m.lastCrashed) this.queue.push(p.lines.memoryCrash);
-    else if (m.lastLate) this.queue.push(p.lines.memoryLate);
-    else if (m.rides > 0) this.queue.push(p.lines.memorySmooth);
+    const memory = this.regulars.memory(p.id);
+    if (memory) this.queue.push(memory);
     this.queueGap = 0.4;
     if (stage > 0 || this.agitation < 0.5) this.setMood(stage > 0 ? 'happy' : 'neutral');
     else this.setMood('angry');

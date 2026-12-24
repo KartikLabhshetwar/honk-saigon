@@ -133,8 +133,8 @@ export class Studio {
   on: Sitting | null = null;
   /** What the lens is focused on. */
   readonly focus = new THREE.Vector3();
+  who: PersonaId = PERSONAS[0].id;
   private sitters: Map<PersonaId, Sitter>;
-  private who: PersonaId = PERSONAS[0].id;
   private scene: THREE.Scene;
   private crowd: Crowd;
   private yard: Yard = { x: 0, z: 0, wide: 0, long: 0 };

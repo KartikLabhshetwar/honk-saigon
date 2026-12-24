@@ -21,11 +21,15 @@ export const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? '' :
 export const clockText = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 export const avatar = (u: User) => `<span class="avatar"><i>${esc(u.handle[0] ?? '?')}</i>${u.avatar.startsWith('https://') ? `<img src="${esc(u.avatar)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()"/>` : ''}</span>`;
 export const stars = (n: number) => `<span class="stars" aria-label="${n} of 3 stars">${[0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}" style="--i:${i}">★</i>`).join('')}</span>`;
+
+/** A thin line with a stop for every step, filled as far as somebody has come. */
+export const steps = (n: number, of: number, label: string) => `<span class="steps" role="img" aria-label="${label}" style="--n:${n.toFixed(2)};--of:${of}">${Array.from({ length: of }, (_, i) => `<i class="${i < Math.floor(n) ? 'on' : ''}"></i>`).join('')}</span>`;
+
 export const back = '<button class="text" data-action="back">Back</button>';
 
-/** A page over the live street: the way back and its title where the start screen has its own, one line about it, and what it is for. */
-export const page = (title: string, line: string, body: string) =>
-  `<button class="back" data-action="back" aria-label="Back">${ICON.left}</button><header><h1 tabindex="-1">${title}</h1><p>${line}</p></header>${body}<p class="note" role="status"></p>`;
+/** A page over the live street: the way back and its title where the start screen has its own, one line about it, and one section that scrolls below them. */
+export const page = (title: string, line: string, section: string) =>
+  `<button class="back" data-action="back" aria-label="Back">${ICON.left}</button><header><h1 tabindex="-1">${title}</h1><p>${line}</p></header>${section}`;
 
 /** A page of text with its title on top and its buttons below. */
 export const sheet = (title: string, body: string, buttons = back) => `<h2>${title}</h2>${body}<div class="buttons">${buttons}</div>`;

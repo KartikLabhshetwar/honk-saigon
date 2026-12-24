@@ -2,7 +2,7 @@ import { vnd } from './fares';
 import type { Account, Board, Saved, User } from './net';
 import { starsFor, type Level } from './levels';
 import type { DailyRecord } from './daily';
-import { DRIVER, type Persona } from './personas';
+import { DRIVER, type Persona, type PersonaId } from './personas';
 import type { Regulars } from './regulars';
 import type { Place, Step } from './nav';
 import type { Dot, Twist } from './twist';
@@ -155,6 +155,18 @@ export class Hud {
     return true;
   }
 
+  /** Moves on along the choices of the open page, if the key belongs to them. */
+  arrow(code: string) {
+    const row = this.el.card.querySelector<HTMLElement>('[data-keys]');
+    const by = [-1, 1][row?.dataset.keys!.split(' ').indexOf(code) ?? -1];
+    if (!this.on || !row || !by) return false;
+    const all = [...row.querySelectorAll<HTMLElement>('[data-action]')];
+    const next = all[all.findIndex((b) => b.ariaPressed === 'true') + by];
+    if (row.contains(document.activeElement)) next?.focus();
+    next?.click();
+    return true;
+  }
+
   private set(k: string, v: string) {
     if (this.el[k].textContent !== v) this.el[k].textContent = v;
   }
@@ -166,14 +178,15 @@ export class Hud {
     const held = card.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
     const control = held?.dataset.action ? `[data-action="${held.dataset.action}"]${held.dataset.arg === undefined ? '' : `[data-arg="${CSS.escape(held.dataset.arg)}"]`}` : '';
     const typed = held?.matches(':focus-visible') ?? false;
+    const seen = same ? card.querySelector('section')?.scrollTop : 0;
     if (!same && this.on === 'start') this.opener = control;
     this.on = name;
     card.className = `card ${name}${same ? '' : ' enter'}`;
     card.innerHTML = body;
     overlay.dataset.on = name;
     overlay.hidden = false;
-    if (!same) overlay.scrollTop = 0;
-    const next = same ? control : name === 'start' ? (typed ? this.opener : '') : 'h1';
+    if (seen) card.querySelector('section')!.scrollTop = seen;
+    const next = same ? control || (held ? 'h1' : '') : name === 'start' ? (typed ? this.opener : '') : 'h1';
     if (next) card.querySelector<HTMLElement>(next)?.focus({ preventScroll: true });
   }
 
@@ -237,8 +250,9 @@ export class Hud {
     this.screen('sheet howto', howto(isTouch()));
   }
 
-  contacts(book: Regulars) {
-    this.screen('sheet contacts', contacts(book));
+  contacts(book: Regulars, id: PersonaId, told?: number) {
+    this.screen('sheet contacts', contacts(book, id, told));
+    if (told !== undefined) this.el.card.querySelector('.words')!.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
   /** The shop for the bike. What was bought just now is paid from the savings before the player's eyes. */
