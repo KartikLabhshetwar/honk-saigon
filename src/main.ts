@@ -146,6 +146,7 @@ let raining = false;
 let orbit = 0;
 let won = false;
 let boardShown = '';
+let invited = false;
 const goals = loadGoals();
 let run = new Run(goals, 0);
 const garage = loadGarage();
@@ -320,6 +321,7 @@ async function join(name: string) {
 async function greet() {
   const back = new URLSearchParams(location.search).get('x');
   if (back) history.replaceState(null, '', location.pathname);
+  invited ||= back !== null;
   await account;
   const saved = await net.claim();
   if (saved && back === 'ok' && state === 'menu') await openBoard(saved.board);
@@ -490,6 +492,10 @@ function onAction(action: string, arg?: string) {
   else if (action === 'back') leave();
   else if (action === 'menu') cut(showMenu);
   else if (action === 'ride' || action === 'free') {
+    if (net.account.signIn && !net.account.user && !invited) {
+      invited = true;
+      return hud.invite(action);
+    }
     free = action === 'free';
     cut(ride);
   } else if (action === 'retry' || action === 'restart') cut(ride);
