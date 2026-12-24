@@ -781,17 +781,31 @@ export function haze() {
   return fog(air(ray.normalize()), thick.mul(exp((positionWorld.y as any).max(0).mul(-0.01))).min(0.97).max(rim));
 }
 
+/** The skies that were asked for last, the newest one at the end, and how many of them stay in memory. */
 const skies = new Map<string, Promise<THREE.Texture>>();
+const KEPT = 3;
 
-/** Loads the photograph of a sky, once. */
+/** Loads the photograph of a sky, unless it is still there. */
 export function skyPhoto(name: string) {
-  if (!skies.has(name)) {
+  let sky = skies.get(name);
+  if (!sky) {
     const t = new THREE.Texture();
     t.flipY = false;
     t.wrapS = THREE.RepeatWrapping;
-    skies.set(name, dress(t, `sky/${name}`, RANK.skies, focus));
+    sky = dress(t, `sky/${name}`, RANK.skies, focus);
+    sky.catch(() => skies.delete(name));
   }
-  return skies.get(name)!;
+  skies.delete(name);
+  skies.set(name, sky);
+  return sky;
+}
+
+/** Lets go of the skies that nobody has looked at for a while. */
+function fold() {
+  for (const [name, sky] of [...skies].slice(0, -KEPT)) {
+    skies.delete(name);
+    void sky.then((t) => t.dispose());
+  }
 }
 
 /** Fits how softly the sky is drawn to how sharp its photograph is. */
@@ -834,10 +848,10 @@ export class Sky {
     scene.add(this.dome);
   }
 
-  /** Loads and sets the sky for a level, then bakes the light it casts. */
+  /** Loads and sets the sky for a level, then bakes the light it casts. One that does not load leaves the last one up. */
   async set(level: Level, wet = 0) {
     this.shown = level.sky.picture;
-    const picture = await skyPhoto(level.sky.picture);
+    const picture = await skyPhoto(level.sky.picture).catch(() => skyPicture.value);
     if (this.shown !== level.sky.picture) return;
     const [turn, height] = level.sunAt.map(THREE.MathUtils.degToRad);
     mood.sunDir.value.set(Math.sin(turn) * Math.cos(height), Math.sin(height), Math.cos(turn) * Math.cos(height));
@@ -847,6 +861,7 @@ export class Sky {
     mood.sunLight.value.multiplyScalar(level.sunIntensity);
     mood.density.value = level.haze;
     skyPicture.value = picture;
+    fold();
     focus();
     skyView.turn.value = level.sky.sun[0] / 360 - level.sunAt[0] / 360;
     skyView.lift.value = level.sky.sun[1] / level.sunAt[1];
