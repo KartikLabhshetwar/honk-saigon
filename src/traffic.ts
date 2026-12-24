@@ -27,6 +27,8 @@ const GUEST = { style: 4, coat: new THREE.Color(0xc8480f) };
 const AHEAD = 9;
 const PASSING = 14;
 const KERBWARD = 15;
+/** From how far away riders brake who come up behind the player, so that they stop behind the camera. */
+const BEHIND = 11;
 /** How far to the side the wind tips a rider, in radians for every m/s² of it. */
 const TIPS = 0.016;
 const PARKED_LEAN = 0.075;
@@ -333,7 +335,8 @@ export class Traffic {
         return ahead > 0 && ahead < reach && Math.abs(ox * fz - oz * fx) < width;
       };
       if (v.ghost <= 0) {
-        if (blocked(bike.pos.x, bike.pos.z, 6, 1.6)) target = 0;
+        const follows = v !== this.guest && Math.cos(bike.yaw - v.yaw) > 0.5;
+        if (blocked(bike.pos.x, bike.pos.z, follows ? BEHIND : 6, 1.6)) target = 0;
         for (const o of this.list) {
           if (o === v) continue;
           const same = Math.cos(o.yaw - v.yaw) > 0.5;

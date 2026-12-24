@@ -32,6 +32,18 @@ try {
   assert.equal(crashes, 1, 'a pile-up counts as one crash');
   assert.ok(bike.speed > 10, `bike regains speed after a pile-up (speed ${bike.speed.toFixed(2)})`);
   assert.ok(bike.pos.z > 8, `bike drives out of the pile-up (z ${bike.pos.z.toFixed(2)})`);
+  const [late] = traffic.list;
+  traffic.list.length = 1;
+  const standing = new Bike({ add() {} }, assets);
+  standing.reset(new THREE.Vector3(-late.lane, 0, 10), 0);
+  Object.assign(late, { dir: 1, ti: 4, tj: 5, yaw: 0, nudge: 0, ghost: 0, stuck: 0, speed: 11, base: 11 }).p.set(-late.lane, 0, -20);
+  let gap = Infinity;
+  for (let t = 0; t < 4; t += dt) {
+    traffic.update(dt, standing);
+    gap = Math.min(gap, standing.pos.z - late.p.z);
+  }
+  assert.ok(gap > 6 && gap < 11, `whoever comes up behind a standing bike stops behind the camera (${gap.toFixed(1)} m)`);
+
   const back = (waits) => {
     const input = new Input();
     const rider = new Bike({ add() {} }, assets);
@@ -51,7 +63,7 @@ try {
   assert.ok(stood > 0.5 && stood < 0.7 && speed < -2, `a held brake button reverses after a moment (${stood.toFixed(2)} s, ${speed.toFixed(1)} m/s)`);
   assert.equal(back(true)[1], 0, 'nobody backs away from a customer who is climbing on');
 
-  console.log(`pileup ok: speed ${bike.speed.toFixed(1)}, z ${bike.pos.z.toFixed(1)}, crashes ${crashes}`);
+  console.log(`pileup ok: speed ${bike.speed.toFixed(1)}, z ${bike.pos.z.toFixed(1)}, crashes ${crashes}, followers stop ${gap.toFixed(1)} m behind`);
 } finally {
   await vite.close();
 }
