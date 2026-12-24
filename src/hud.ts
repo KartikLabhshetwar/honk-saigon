@@ -16,7 +16,7 @@ import { Counter } from './ui/counter';
 import { credits } from './ui/credits';
 import { dailyResult, freeResult, nightResult, rank, result } from './ui/finish';
 import { garage } from './ui/garage';
-import { howto } from './ui/howto';
+import { SIGNS, howto } from './ui/howto';
 import { StreetMap } from './ui/map';
 import { ICON, clockText, portrait } from './ui/parts';
 import { pause } from './ui/pause';
@@ -248,6 +248,7 @@ export class Hud {
 
   howto() {
     this.screen('sheet howto', howto(isTouch()));
+    this.el.card.querySelectorAll<HTMLElement>('.sign').forEach((sign, i) => new Sign(sign).update(...SIGNS[i], 0));
   }
 
   contacts(book: Regulars, id: PersonaId, told?: number) {

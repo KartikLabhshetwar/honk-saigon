@@ -25,6 +25,12 @@ export const stars = (n: number) => `<span class="stars" aria-label="${n} of 3 s
 /** A thin line with a stop for every step, filled as far as somebody has come. */
 export const steps = (n: number, of: number, label: string) => `<span class="steps" role="img" aria-label="${label}" style="--n:${n.toFixed(2)};--of:${of}">${Array.from({ length: of }, (_, i) => `<i class="${i < Math.floor(n) ? 'on' : ''}"></i>`).join('')}</span>`;
 
+/** The way to three stars: a line that is filled as far as the cash goes, with a star at the goal, at one and a half and at twice the goal. */
+export const goalLine = (share: number) => {
+  const won = [1, 1.5, 2].map((at) => share >= at);
+  return `<span class="goals" role="img" aria-label="${won.filter(Boolean).length} of 3 stars" style="--n:${Math.min(1, share / 2).toFixed(3)}">${won.map((on, i) => `<i class="${on ? 'on' : ''}" style="--i:${i}">★</i>`).join('')}</span>`;
+};
+
 export const back = '<button class="text" data-action="back">Back</button>';
 
 /** A page over the live street: the way back and its title where the start screen has its own, one line about it, and one section that scrolls below them. */

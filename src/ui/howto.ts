@@ -1,42 +1,70 @@
-import { PERSONAS } from '../personas';
-import { ICON, portrait, sheet } from './parts';
+import { NEAR_MISS_CASH } from '../chain';
+import { PERFECT_PAY, vnd } from '../fares';
+import { FRAGILE_TIP, MODIFIER_TAG, QUIET_TIP, THRILLS } from '../modifiers';
+import type { Step } from '../nav';
+import { ICON, goalLine, page } from './parts';
 
-const key = (k: string) => `<kbd>${k}</kbd>`;
-const KEYBOARD = [
-  [key('W') + key('A') + key('S') + key('D'), 'Drive, or use the arrow keys'],
-  [key('S'), 'Brake, then reverse'],
-  [key('Space'), 'Brake hard'],
-  [key('Shift'), 'Boost, when the tank is full'],
-  [key('H'), 'Honk, so scooters move aside'],
-  [key('Esc'), 'Pause'],
-  [key('M'), 'Sound on or off'],
-  [key('Enter'), 'Ride'],
+/** What the road signs on the page show, in their order: the next turn, where it leads and how far that is. */
+export const SIGNS: [step: Step, goal: string, dist: number][] = [
+  [{ move: 'left', far: 60, street: 'Lê Lợi', turn: 0 }, 'Pick up Minh', 180],
+  [{ move: 'right', far: 40, street: 'Hàm Nghi', turn: 0 }, 'Aunty Lan called you', 230],
+  [{ move: 'straight', far: 90, street: 'Đồng Khởi', turn: 0 }, 'Take Minh to the River Ferry', 420],
 ];
-const TOUCH = [
-  [ICON.left + ICON.right, 'Left thumb steers'],
-  [ICON.gas, 'Right thumb for gas'],
-  [ICON.brake, 'Brake, hold to reverse'],
-  [ICON.boost, 'Boost, when the ring is full'],
-  [ICON.honk, 'Honk, so scooters move aside'],
-  [ICON.pause, 'Pause, top right'],
-];
-const controls = (list: string[][]) => `<dl class="controls">${list.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 
-/** The rules and the controls, those of the device in use first. */
+const RING = '<svg class="ring" viewBox="0 0 220 60" aria-hidden="true"><ellipse cx="110" cy="30" rx="100" ry="24"/><ellipse class="core" cx="110" cy="30" rx="44" ry="10.5"/><path d="M110 19 119 41 110 36 101 41Z"/></svg>';
+const METER = '<p class="trip on"><i class="line"><i></i></i><small>42s</small><b>27,000 VND</b></p>';
+const CHAIN = `<span class="chain on hot">Near miss <b>x3</b> <em>+${(NEAR_MISS_CASH * 6).toLocaleString('en-US')}</em><i class="line"><i></i></i></span>`;
+const tank = (touch: boolean) => `<span class="boost ready"><i class="line"><i></i></i><span>${touch ? 'Boost' : '<b>Shift</b> boost'}</span></span>`;
+const more = (factor: number) => `${Math.round(factor * 100 - 100)}% more tip`;
+const tag = (text: string) => `<span class="tag" data-errand="drop">${text}</span>`;
+
+const list = (title: string, items: [name: string, text: string][], kind = '') => `<div class="topic ${kind}"><h2>${title}</h2><dl>${items.map(([name, text]) => `<div><dt>${name}</dt><dd>${text}</dd></div>`).join('')}</dl></div>`;
+const keys = (title: string, items: [key: string, what: string][]) => `<p><b>${title}</b>${items.map(([key, what]) => `<span><kbd>${key}</kbd>${what}</span>`).join('')}</p>`;
+
+/** The game in a minute, told with the things that are on the screen while riding. The controls in use come first. */
 export function howto(touch: boolean) {
-  const people = PERSONAS.map((p) => `<li>${portrait(p.id)}<p><b>${p.name}</b><span>${p.title}</span><small>${p.trait}</small></p></li>`).join('');
-  return sheet(
+  const steps: [scene: string, name: string, text: string][] = [
+    ['<div class="sign" data-errand="pickup"></div><div class="sign" data-errand="call"></div>', 'Follow the sign', 'Amber leads to a waving customer. Blue: a regular called you and tips 50% more.'],
+    [`<p>Perfect stop! +${vnd(PERFECT_PAY)}</p>${RING}`, 'Stop inside the ring', 'Right in the middle is a perfect stop and pays extra.'],
+    [`${METER}<div class="sign" data-errand="drop"></div>`, 'Drop them off', 'The meter runs. Be early for a bigger tip and 5 to 15 more seconds on the clock.'],
+    [`<p class="cash">120,000 <small>VND</small></p>${goalLine(1.6)}`, 'Reach the goal', 'One star opens the next level. Twice the goal is three stars.'],
+  ];
+  const keyboard = keys('Keyboard', [['W A S D', 'or arrows drive'], ['Space', 'brake'], ['Shift', 'boost'], ['H', 'honk'], ['Esc', 'pause'], ['M', 'sound']]);
+  const thumbs = keys('Touch', [[ICON.left + ICON.right, 'steer'], [ICON.gas, 'gas'], [ICON.brake, 'brake'], [ICON.boost, 'boost'], [ICON.honk, 'honk'], [ICON.pause, 'pause']]);
+  return page(
     'How to play',
-    `<ol class="rules">
-        <li>The road sign at the top shows your next turn, and arrows on the road mark the corner. While it is <b class="pickup">amber</b> it leads to a waving customer. Stop inside the ring.</li>
-        <li>Then the sign turns <b class="drop">green</b> and leads to the drop-off. Stop inside the ring there too.</li>
-        <li>The meter grows with distance. Arrive early for a bigger tip and extra shift time. Crashes cut the tip.</li>
-        <li>Clean rides in a row build a combo. Pass close to traffic at speed for Near Miss cash.</li>
-        <li>Earn the goal before the shift ends to clear the level. Double it for 3 stars.</li>
-      </ol>
-      <p class="quiet">Money is in Vietnamese dong (VND). 1,000 VND is roughly 3 Indian rupees, so a 50,000 VND ride is about 165 rupees.</p>
-      <div class="sides ${touch ? 'flip' : ''}"><section><h3>Keyboard</h3>${controls(KEYBOARD)}</section><section><h3>Touch</h3>${controls(TOUCH)}</section></div>
-      <h3>Your regulars</h3>
-      <ul class="people">${people}</ul>`,
+    'One ride, four stops',
+    `<section>
+      <ol class="ride">${steps.map(([scene, name, text]) => `<li><div class="scene">${scene}</div><h2>${name}</h2><p>${text}</p></li>`).join('')}</ol>
+      <div class="controls">${touch ? thumbs + keyboard : keyboard + thumbs}</div>
+      <div class="topics">
+        ${list('Earn more', [
+          [CHAIN, 'Pass others closely, again and again'],
+          ['<span class="combo">Combo x3</span>', 'Each clean ride adds 25% to the tip. A crash ends it'],
+          [tank(touch), 'Near misses, jumps and drop-offs fill it'],
+          [`Jump! 0.9 s in the air +${vnd(6000)}`, 'Take the ramps, over the other riders'],
+        ])}
+        ${list('Customers with a wish', [
+          [tag(MODIFIER_TAG.rush), 'Half the time, double tip'],
+          [tag(MODIFIER_TAG.fragile), `${more(FRAGILE_TIP)}, but none after a crash`],
+          [tag(MODIFIER_TAG.twoStop), 'One short stop on the way'],
+          [tag(MODIFIER_TAG.thrill), `${THRILLS} near misses or jumps, double tip`],
+          [tag(MODIFIER_TAG.quiet), `No honking, ${more(QUIET_TIP)}`],
+        ])}
+        ${list('Levels with their own rule', [
+          ['Golden Hour', 'Get there before Khoa'],
+          ['Flower Market', 'Ride through the red envelopes'],
+          ['Typhoon Warning', 'Steer into the gusts'],
+          ['Football Night', 'Honk with fans, goals double fares'],
+          ['Blackout', 'Reach the goal and the lights come back'],
+        ])}
+        ${list('More shifts', [
+          ['Night Shift', 'No end: early drop-offs buy time. Opens after Festival Eve'],
+          ['Daily Shift', 'The same for everybody, and your first run counts'],
+          ['Free ride', 'No clock and no stars, but you keep the money'],
+        ])}
+      </div>
+      <p class="quiet">1,000 VND (Vietnamese dong) is about 3 Indian rupees, so a 50,000 VND ride is about 165 rupees.</p>
+    </section>`,
   );
 }
