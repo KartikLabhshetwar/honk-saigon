@@ -36,6 +36,7 @@ export class Silk {
   private side = new Float32Array(COLS * ROWS * 3);
   private up = new Float32Array(COLS * ROWS * 3);
   private rounds: number;
+  private drawn = -1;
 
   constructor(pattern: THREE.BufferGeometry, rounds: number) {
     this.rounds = rounds;
@@ -65,7 +66,8 @@ export class Silk {
     }
     this.pattern = { point, out, hair };
     this.geometry = pattern.clone();
-    for (const name of ['position', 'normal']) (this.geometry.attributes[name] as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
+    this.geometry.setAttribute('before', position.clone());
+    for (const name of ['position', 'normal', 'before']) (this.geometry.attributes[name] as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
     this.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, -0.8), 2.4);
   }
 
@@ -85,6 +87,16 @@ export class Silk {
     for (let k = 0; k < 90; k++) this.swing(rim, belt, balls);
     this.was.set(this.now);
     this.shape();
+    this.settle();
+  }
+
+  /** Remembers where the cloth has just been seen, because the next frame is blended from there. The shadows are drawn before that and do not count. */
+  settle() {
+    const { position, before } = this.geometry.attributes as Record<string, THREE.BufferAttribute>;
+    if (this.drawn === position.version) return;
+    this.drawn = position.version;
+    before.copyArray(position.array);
+    before.needsUpdate = true;
   }
 
   update(rim: THREE.Vector3[], belt: THREE.Vector3, balls: Ball[]) {

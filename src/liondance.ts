@@ -107,6 +107,7 @@ class Lion {
     this.silk = new Silk(kit.Silk.geometry, coarse ? 4 : 6);
     const body = new THREE.Mesh(this.silk.geometry, stuff);
     body.castShadow = body.receiveShadow = true;
+    body.onAfterRender = (_renderer, _scene, eye) => eye instanceof THREE.PerspectiveCamera && this.silk.settle();
     Object.assign(body.userData, dyes);
     this.rigs = people.map((who) => cast(who, coarse)) as [Rig, Rig];
     this.bodies = this.rigs.map((rig) => new Upright(rig)) as [Upright, Upright];

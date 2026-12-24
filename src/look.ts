@@ -424,8 +424,12 @@ export function clothMaterial(map: THREE.Texture, bump: THREE.Texture, crowd = f
   m.maskNode = present();
   const rest: any = positionGeometry;
   const wind = own('wind', 0);
-  const ripple = sin(rest.y.mul(27).add(time.mul(21)).add(rest.x.mul(9))).mul(0.45).add(sin(rest.y.mul(15).sub(time.mul(13)).add(rest.x.mul(-16))).mul(0.55));
-  m.positionNode = (positionLocal as any).add((normalLocal as any).mul(look.w.mul(wind).mul(ripple.mul(0.013).add(0.02))));
+  const ripple = (t: any) => sin(rest.y.mul(27).add(t.mul(21)).add(rest.x.mul(9))).mul(0.45).add(sin(rest.y.mul(15).sub(t.mul(13)).add(rest.x.mul(-16))).mul(0.55));
+  const blown = (t: any) => (normalLocal as any).mul(look.w.mul(wind).mul(ripple(t).mul(0.013).add(0.02)));
+  m.positionNode = Fn((builder: any) => {
+    if (builder.needsPreviousData()) positionPrevious.addAssign(blown((time as any).sub(deltaTime)));
+    return (positionLocal as any).add(blown(time));
+  })();
   return m;
 }
 
@@ -545,7 +549,7 @@ export function streetMaterial(map: THREE.Texture, bump: THREE.Texture, use: 'so
 
 const [RED, GREEN, BLUE] = [0xff0000, 0x00ff00, 0x0000ff].map((hex) => new THREE.Color(hex));
 
-/** What a parade or the police bring along. The picture holds shares of three colours, which a mesh may change as `main`, `trim` and `pale`; `tone` holds colour and how open a point is to the sky, `look` roughness, metal, how freely a point swings (1 is a flag that flies along -z from its pole) and how much it shines. Hair has short normals and is lit alike on both faces. */
+/** What a parade or the police bring along. The picture holds shares of three colours, which a mesh may change as `main`, `trim` and `pale`; `tone` holds colour and how open a point is to the sky, `look` roughness, metal, how freely a point swings (1 is a flag that flies along -z from its pole) and how much it shines. Hair has short normals and is lit alike on both faces. Cloth that is worked out anew for every frame also says where it was `before`. */
 export function eventMaterial(map: THREE.Texture, bump: THREE.Texture) {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.5 });
   const look: any = attribute('look', 'vec4');
@@ -560,13 +564,13 @@ export function eventMaterial(map: THREE.Texture, bump: THREE.Texture) {
   const along = p.z.negate();
   const roll = (t: any) => along.mul(6.5).sub(t.mul(7.5)).add(p.y.mul(1.6));
   const flutter = (t: any): any => sin(roll(t)).mul(along).mul(0.13).add(sin(roll(t).mul(2.3).add(1)).mul(along).mul(0.03));
-  const moved = (t: any) => (positionLocal as any).add(select(look.z.greaterThan(0.9), vec3(flutter(t), 0, 0), swing(t)));
+  const moved = (at: any, t: any) => at.add(select(look.z.greaterThan(0.9), vec3(flutter(t), 0, 0), swing(t)));
   m.maskNode = present();
   m.positionNode = Fn((builder: any) => {
     const bent: any = cos(roll(time)).mul(along).mul(0.13 * 6.5).add(sin(roll(time)).mul(0.13));
     normalLocal.assign(select(look.z.greaterThan(0.9), vec3(1, 0, bent).normalize().mul((normalLocal as any).x.sign()), normalLocal));
-    if (builder.needsPreviousData()) positionPrevious.assign(moved((time as any).sub(deltaTime)));
-    return moved(time);
+    if (builder.needsPreviousData()) positionPrevious.assign(moved(builder.hasGeometryAttribute('before') ? attribute('before', 'vec3') : positionLocal, (time as any).sub(deltaTime)));
+    return moved(positionLocal, time);
   })();
   m.colorNode = vec4(paint, image.a.mul(shrunk(map).mul(0.1).add(1)));
   m.normalNode = select(hair, (cameraViewMatrix as any).transformDirection(normalWorldGeometry), embossed(vec3(shape.xy, tilt.dot(tilt).oneMinus().max(0).sqrt().mul(0.5).add(0.5))));
