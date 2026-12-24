@@ -8,6 +8,7 @@ const EVERY = 6;
 const CLOSE = 26;
 const JUMP = 5;
 const SLACK = 0.3;
+const BULK = 7;
 const SOLID = LOT - 2;
 const STEP = 7;
 const LEVELS = ['near', 'far'] as const;
@@ -44,8 +45,11 @@ class Rack {
   private buffer: THREE.InstancedInterleavedBuffer;
   private shapes: THREE.InstancedBufferGeometry[] = [];
   private count = 0;
+  private seen = 0;
+  private shadow: boolean;
 
   constructor(group: THREE.Group, parts: [THREE.BufferGeometry | undefined, THREE.Material][], room: number, shadow: boolean) {
+    this.shadow = shadow;
     this.buffer = new THREE.InstancedInterleavedBuffer(new Float32Array(room * STRIDE), STRIDE);
     for (const [part, material] of parts) {
       if (!part) continue;
@@ -62,21 +66,29 @@ class Rack {
       mesh.frustumCulled = false;
       mesh.castShadow = shadow;
       mesh.receiveShadow = true;
+      mesh.onBeforeShadow = () => void (shape.instanceCount = this.count);
+      mesh.onAfterShadow = () => void (shape.instanceCount = this.seen);
       group.add(mesh);
       this.shapes.push(shape);
     }
   }
 
   clear() {
-    this.count = 0;
+    this.count = this.seen = 0;
   }
 
   put(data: number[]) {
     this.buffer.set(data, this.count++ * STRIDE);
+    this.seen = this.count;
+  }
+
+  /** Adds a copy that is behind the camera, where only its shadow can be seen. Comes after all that are in the picture. */
+  shade(data: number[]) {
+    if (this.shadow) this.buffer.set(data, this.count++ * STRIDE);
   }
 
   show() {
-    for (const s of this.shapes) s.instanceCount = this.count;
+    for (const s of this.shapes) s.instanceCount = this.seen;
     if (!this.count) return;
     this.buffer.clearUpdateRanges();
     this.buffer.addUpdateRange(0, this.count * STRIDE);
@@ -100,24 +112,29 @@ export class Sight {
   readonly eye = new THREE.Vector3(Infinity, 0, 0);
   readonly way = new THREE.Vector3();
   private flat = 1;
-  private edge = 0;
+  private wide = 0;
 
   aim(camera: THREE.PerspectiveCamera) {
     camera.getWorldPosition(this.eye);
     camera.getWorldDirection(this.way);
     this.flat = Math.hypot(this.way.x, this.way.z);
-    const wide = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect) / Math.max(this.flat, 0.2) + SLACK;
-    this.edge = Math.cos(Math.min(Math.PI, wide));
+    this.wide = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect) / Math.max(this.flat, 0.2) + SLACK;
+  }
+
+  /** Whether something of that size on the ground reaches into the picture, houses in between aside. */
+  faces(x: number, z: number, size = 0) {
+    const dx = x - this.eye.x;
+    const dz = z - this.eye.z;
+    const d = Math.hypot(dx, dz);
+    if (d <= size) return true;
+    return Math.acos(THREE.MathUtils.clamp((dx * this.way.x + dz * this.way.z) / (this.flat * d), -1, 1)) < this.wide + Math.asin(size / d);
   }
 
   /** How far away a place on the ground is, or Infinity where it is out of sight or out of reach. */
   to(x: number, z: number, reach = Infinity) {
-    const { eye, way } = this;
-    const dx = x - eye.x;
-    const dz = z - eye.z;
-    const d = Math.hypot(dx, dz);
-    if (d < CLOSE) return d;
-    return d > reach || (dx * way.x + dz * way.z) / this.flat < this.edge * d || hidden(eye.x, eye.z, x, z) ? Infinity : d;
+    const { eye } = this;
+    const d = Math.hypot(x - eye.x, z - eye.z);
+    return d < CLOSE || (d < reach && this.faces(x, z) && !hidden(eye.x, eye.z, x, z)) ? d : Infinity;
   }
 }
 
@@ -154,13 +171,20 @@ export class Scenery {
     this.lastFestival = this.festival;
     sight.aim(camera);
     for (const level of LEVELS) for (const rack of this.racks[level].values()) rack.clear();
+    const behind: [Copy, Rack][] = [];
     for (const spot of this.spots) {
       if (spot.festive && !this.festival) continue;
       const d = sight.to(spot.x, spot.z, spot.end ? Infinity : reach);
       if (d === Infinity) continue;
       const racks = this.racks[d < (spot.near ?? this.near) ? 'near' : 'far'];
-      for (const { kind, data } of spot.copies) racks.get(kind)!.put(data);
+      const ahead = sight.faces(spot.x, spot.z, BULK);
+      for (const copy of spot.copies) {
+        const rack = racks.get(copy.kind)!;
+        if (ahead) rack.put(copy.data);
+        else behind.push([copy, rack]);
+      }
     }
+    for (const [{ data }, rack] of behind) rack.shade(data);
     for (const level of LEVELS) for (const rack of this.racks[level].values()) rack.show();
   }
 }
