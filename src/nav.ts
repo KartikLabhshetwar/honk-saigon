@@ -1,4 +1,4 @@
-import { CELL, GRID, ORIGIN, ROAD } from './city';
+import { CELL, LOT, ORIGIN, PLAN, ROAD, alleyOf, cellAt, inCell, lineAt, planOf } from './city';
 
 export interface Place {
   x: number;
@@ -28,33 +28,52 @@ export interface Bend {
   street: string;
 }
 
-const NORTH = ['Nguyễn Trung Trực', 'Nam Kỳ Khởi Nghĩa', 'Pasteur', 'Nguyễn Huệ', 'Đồng Khởi', 'Hai Bà Trưng', 'Thi Sách', 'Chu Mạnh Trinh', 'Tôn Đức Thắng'];
-const EAST = ['Nguyễn Du', 'Lý Tự Trọng', 'Lê Thánh Tôn', 'Lê Lợi', 'Mạc Thị Bưởi', 'Huỳnh Thúc Kháng', 'Ngô Đức Kế', 'Hải Triều', 'Hàm Nghi'];
+/** The streets that run along z and along x. After sixteen of them the names start anew. */
+const NORTH = ['Nguyễn Trung Trực', 'Nam Kỳ Khởi Nghĩa', 'Pasteur', 'Nguyễn Huệ', 'Đồng Khởi', 'Hai Bà Trưng', 'Thi Sách', 'Chu Mạnh Trinh', 'Tôn Đức Thắng', 'Đinh Tiên Hoàng', 'Mạc Đĩnh Chi', 'Phùng Khắc Khoan', 'Trương Định', 'Lê Quý Đôn', 'Nguyễn Bỉnh Khiêm', 'Cách Mạng Tháng Tám'];
+const EAST = ['Nguyễn Du', 'Lý Tự Trọng', 'Lê Thánh Tôn', 'Lê Lợi', 'Mạc Thị Bưởi', 'Huỳnh Thúc Kháng', 'Ngô Đức Kế', 'Hải Triều', 'Hàm Nghi', 'Nguyễn Thị Minh Khai', 'Điện Biên Phủ', 'Võ Văn Tần', 'Nguyễn Đình Chiểu', 'Võ Thị Sáu', 'Lê Duẩn', 'Trần Hưng Đạo'];
 const ARRIVING = 18;
 /** Facing further away from the way than this means turning round, and how many metres longer another way may be to spare somebody that. */
 const ROUND = 2.1;
 const TROUBLE = 30;
 
 const line = (i: number) => ORIGIN + i * CELL;
-const nearest = (v: number) => Math.min(GRID, Math.max(0, Math.round((v - ORIGIN) / CELL)));
-const before = (v: number) => Math.min(GRID - 1, Math.max(0, Math.floor((v - ORIGIN) / CELL)));
+const isLine = (v: number) => Math.abs(v - line(lineAt(v))) < 0.01;
 export const walk = (a: Place, b: Place) => Math.abs(a.x - b.x) + Math.abs(a.z - b.z);
-const isCrossing = ({ x, z }: Place) => [x, z].every((v) => Math.abs(v - line(nearest(v))) < 0.01);
+const isCrossing = ({ x, z }: Place) => isLine(x) && isLine(z);
 
 /** The street under a place: the axis it runs along, the spot on its centre line and the crossings at both ends. Whoever stands on a crossing goes on from its middle, first of all the way they look. */
 function street(p: Place, yaw = 0) {
-  const x = line(nearest(p.x));
-  const z = line(nearest(p.z));
+  const x = line(lineAt(p.x));
+  const z = line(lineAt(p.z));
   const [dx, dz] = [Math.abs(p.x - x), Math.abs(p.z - z)];
   if (Math.max(dx, dz) < ROAD / 2) return { along: (Math.abs(Math.sin(yaw)) > Math.SQRT1_2 ? 'x' : 'z') as keyof Place, spot: { x, z }, ends: [{ x, z }] };
   const along: keyof Place = dx <= dz ? 'z' : 'x';
   const put = (v: number): Place => (along === 'z' ? { x, z: v } : { x: v, z });
-  const i = before(p[along]);
+  const i = cellAt(p[along]);
   return { along, spot: put(p[along]), ends: [put(line(i)), put(line(i + 1))] };
+}
+
+/** The ways out of an alley or across open ground: each starts at the place itself and ends in the middle of a street. Whoever is on a street or on the pavement beside it needs none. */
+function exits({ x, z }: Place): [Place, Place][] {
+  const [bi, bj] = [cellAt(x), cellAt(z)];
+  const plan = planOf(bi, bj);
+  if (plan === PLAN.houses || Math.max(Math.abs(inCell(x)), Math.abs(inCell(z))) > LOT) return [];
+  const along = (at: number) => [bj, bj + 1].map((j): [Place, Place] => [{ x: at, z }, { x: at, z: line(j) }]);
+  const across = (at: number) => [bi, bi + 1].map((i): [Place, Place] => [{ x, z: at }, { x: line(i), z: at }]);
+  if (plan === PLAN.alleyZ) return along(line(bi + 0.5) + alleyOf(bi, bj));
+  if (plan === PLAN.alleyX) return across(line(bj + 0.5) + alleyOf(bi, bj));
+  return [...along(x), ...across(z)];
 }
 
 /** Shortest way through the streets between two places, as the points where it bends. `round` is how many metres it costs to turn round first. */
 export function route(from: Place, to: Place, yaw = 0, round = 0): Place[] {
+  const ways = exits(from).map(([start, exit]) => [start, ...byStreet(exit, to, heading(start, exit), round)]);
+  if (!ways.length) return byStreet(from, to, yaw, round);
+  const cost = (way: Place[]) => length(way) + (Math.abs(bearing(way[0], yaw, way[1])) > ROUND ? round : 0);
+  return ways.reduce((a, b) => (cost(b) < cost(a) ? b : a));
+}
+
+function byStreet(from: Place, to: Place, yaw: number, round: number): Place[] {
   const a = street(from, yaw);
   const b = street(to);
   const across: keyof Place = a.along === 'z' ? 'x' : 'z';
@@ -108,7 +127,13 @@ export function bearing(from: Place, yaw: number, to: Place) {
 }
 
 const heading = (a: Place, b: Place) => Math.atan2(b.x - a.x, b.z - a.z);
-const named = (a: Place, b: Place) => (Math.abs(b.x - a.x) < Math.abs(b.z - a.z) ? NORTH[nearest(a.x)] : EAST[nearest(a.z)]);
+/** The street that a leg of a route follows, or the one it leads to from an alley or a park. */
+function named(a: Place, b: Place) {
+  const north = Math.abs(b.x - a.x) < Math.abs(b.z - a.z);
+  const on = isLine(north ? a.x : a.z);
+  const { x, z } = on ? a : b;
+  return north === on ? NORTH[lineAt(x) & 15] : EAST[lineAt(z) & 15];
+}
 
 /** The corners of a route in the order they are reached. */
 export function bends(way: Place[]): Bend[] {

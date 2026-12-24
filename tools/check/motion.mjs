@@ -134,8 +134,11 @@ try {
   const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([nx, nz]) => ({ center: blockCenter(4, 4), nx, nz, things: [{ n: LOT + 1.3, t: 3, r: 1.05 }, { n: HALF_BLOCK - 0.7, t: -6, r: 0.3 }], next: [] }));
   for (const s of sides) s.next = [[-s.nz, s.nx], [s.nz, -s.nx]].map(([x, z]) => sides.find((o) => o.nx === x && o.nz === z));
   const passers = Array.from({ length: 24 }, (_, i) => ({ on: sides[i % 4], n: LOT + 0.6 + (i % 5) * 0.45, t: (i % 7) * 4 - 12, look: i, yaw: 0, walks: true }));
-  const crowd = new Crowd(scene, passers, assets, false);
-  const people = crowd.looks.flatMap((l) => l.people);
+  const crowd = new Crowd(scene, assets, false);
+  const { gather } = crowd;
+  crowd.gather = () => {};
+  const people = passers.map((p) => crowd.walker(p));
+  crowd.looks.forEach((look, k) => (look.people = people.filter((p) => p.look % crowd.looks.length === k)));
   const starts = people.map((p) => p.pos.clone());
   bike.pos.copy(blockCenter(4, 4)).add(new THREE.Vector3(26, 0, 0));
   for (let i = 0; i < 60 * 60; i++) {
@@ -155,6 +158,29 @@ try {
     assert.ok(out > LOT + 0.3 && out < HALF_BLOCK, `people dodge the bike without leaving the pavement (${out.toFixed(2)})`);
   }
   assert.ok(people.filter((p, i) => p.pos.distanceTo(starts[i]) > 1).length > 18, 'walkers get somewhere');
+
+  for (const simple of [false, true]) {
+    const town = new Crowd(scene, assets, simple);
+    town.gather = gather;
+    const eye = new THREE.Vector3(0, 2, 0);
+    let [least, busiest] = [Infinity, 0];
+    for (let i = 0; i < 400; i++) {
+      eye.z += 5;
+      bike.pos.copy(eye).setY(0);
+      town.update(0.31, eye, bike);
+      camera.position.copy(eye);
+      camera.rotation.set(0, Math.PI, 0);
+      camera.updateMatrixWorld();
+      town.look(camera);
+      const all = town.looks.flatMap((l) => l.people);
+      least = Math.min(least, all.filter(({ pos }) => pos.distanceTo(eye) < 80).length);
+      busiest = Math.max(busiest, ...town.looks.map(({ far }) => far.held.size));
+      assert.ok(all.every(({ pos }) => pos.distanceTo(eye) < 330) && all.length < 700, 'nobody is remembered for ever');
+      for (const { far, people: those } of town.looks) for (const p of far.held.keys()) assert.ok(those.includes(p), 'nobody is left behind on the street');
+    }
+    assert.ok(least > (simple ? 12 : 30), `people wherever one rides (${least})`);
+    assert.ok(busiest < 60, `there is room for everybody in view (${busiest})`);
+  }
 
   const fares = new Fares(scene, assets);
   bike.reset(spawn, 0);

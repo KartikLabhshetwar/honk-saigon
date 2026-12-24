@@ -6,8 +6,10 @@ const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0);
 export class Herd<T> {
   private meshes: THREE.InstancedMesh[];
   private held = new Map<T, number>();
+  private room: number;
 
   constructor(scene: THREE.Scene, parts: [THREE.BufferGeometry, THREE.Material][], room: number) {
+    this.room = room;
     this.meshes = parts.map(([shape, material]) => {
       const dyed = shape.clone().setAttribute('dye', new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, room) * 3), 3));
       const mesh = new THREE.InstancedMesh(dyed, material, Math.max(1, room));
@@ -20,10 +22,11 @@ export class Herd<T> {
     });
   }
 
-  /** Puts every part of a copy in its place. */
+  /** Puts every part of a copy in its place, as long as there is room for it. */
   show(thing: T, places: THREE.Matrix4[], dyes: THREE.Color[]) {
     let i = this.held.get(thing);
     if (i === undefined) {
+      if (this.held.size >= this.room) return;
       const taken = new Set(this.held.values());
       for (i = 0; taken.has(i); i++);
       this.held.set(thing, i);

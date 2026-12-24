@@ -2,7 +2,8 @@ import * as THREE from 'three/webgpu';
 import { turn } from './anim';
 import type { Assets } from './assets';
 import type { Bike } from './bike';
-import { CELL, GRID, HALF_BLOCK, KERB, LOT, blockCenter, standing, type Thing } from './city';
+import { isOut, sideOf, type Thing } from './block';
+import { CELL, HALF_BLOCK, KERB, LOT, PLAN, blockCenter, planOf } from './city';
 import type { Crowd, Yard } from './crowd';
 import { Spring, Upright } from './motion';
 import { PERSONAS, type Mood, type PersonaId } from './personas';
@@ -49,6 +50,8 @@ const STEP = 0.25;
 /** How far apart people stand, and between which places along the kerb. */
 const APART = 3.5;
 const ENDS = [12.5, -14.5];
+/** How many blocks to and fro are searched for the best place. */
+const BLOCKS = 8;
 /** How much pavement stays free of passers-by before the first subject and behind the last one, short of the corner. */
 const FREE = [3, 1.9];
 /** From how far out things can stand in the way of the camera, and how far away from the line of sight they no longer disturb. */
@@ -156,13 +159,14 @@ export class Studio {
     }));
   }
 
-  /** Finds the emptiest stretch of pavement in the city and lets everybody take their place there. */
+  /** Finds the emptiest stretch of pavement in front of a closed row of houses and lets everybody take their place there. */
   open(on: Sitting, bike: Bike, mood: (id: PersonaId) => Mood) {
     this.on = on;
     const pose = POSES[on];
-    const blocks = Array.from({ length: GRID * GRID }, (_, i) => [Math.floor(i / GRID), i % GRID] as const);
+    const blocks = Array.from({ length: BLOCKS * BLOCKS }, (_, i) => [Math.floor(i / BLOCKS), i % BLOCKS] as const);
     const best = blocks
-      .map(([bi, bj]) => ({ middle: blockCenter(bi, bj), ...line(standing(bi, bj, 1, 0), pose, on === 'people' ? PERSONAS.length : 1) }))
+      .filter(([bi, bj]) => [PLAN.houses, PLAN.alleyZ].some((plan) => plan === planOf(bi, bj)))
+      .map(([bi, bj]) => ({ middle: blockCenter(bi, bj), ...line(sideOf(bi, bj, 1, 0).things.filter(isOut), pose, on === 'people' ? PERSONAS.length : 1) }))
       .reduce((a, b) => (b.cost < a.cost ? b : a));
     const { middle: { x, z }, at } = best;
     const [first, last] = [at[0], at[at.length - 1]];

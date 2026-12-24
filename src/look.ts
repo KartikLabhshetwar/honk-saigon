@@ -34,7 +34,12 @@ export const mood = {
   /** How bright lightning is just now, and how much power the city has for its lamps. */
   bolt: uniform(0),
   power: uniform(1),
+  /** How many metres of the city are drawn. */
+  reach: uniform(300),
 };
+
+/** From which share of that distance on it melts away, and where it is gone. */
+const RIM = [0.68, 0.95];
 
 /** What flies in the wind starts anew after so many metres. Every box that it flies through fits into them a whole number of times. */
 const FETCH = 660;
@@ -469,6 +474,12 @@ const stand = (wind: (at: any, t: any, air: any) => any = (at) => at) =>
     return wind(at, time, (mood.wind as any).xy);
   })();
 
+/** Draws a material on copies that stand where their `place` and `size` say. */
+export function placed<M extends THREE.NodeMaterial>(m: M) {
+  m.positionNode = stand();
+  return rooted(m);
+}
+
 /** The vehicles' picture sheet. The player's number plate is the first of eight in a column, and everyone else takes the upper line of one of the others and the lower line of another. */
 function plated(map: THREE.Texture, seed: any) {
   const at: any = uv();
@@ -483,7 +494,7 @@ const lit = (rough: any, metal: any): any => (lamplight as any).mul(metal.mul(ro
 /** Lacquer, chrome, rubber and glass of vehicles: `tone` holds colour and how open a point is to the sky, `look` roughness, metal, how much of the `dye` it takes and how much it shines. */
 export function machineMaterial(map: THREE.Texture, use: 'one' | 'many' | 'parked') {
   const m = new THREE.MeshStandardNodeMaterial();
-  if (use === 'parked') rooted(m).positionNode = stand();
+  if (use === 'parked') placed(m);
   const look: any = attribute('look', 'vec4');
   const tone: any = attribute('tone', 'vec4');
   const dye: any = use === 'one' ? own('dye', WHITE) : attribute('dye', 'vec3');
@@ -692,11 +703,12 @@ function skyline(dir: any, sky: any) {
   }, sky);
 }
 
-/** Air that thickens with distance and lies low over the street. */
+/** Air that thickens with distance and lies low over the street. Where the city ends to be drawn, nothing is left of it. */
 export function haze() {
   const ray: any = (positionWorld as any).sub(cameraPosition);
   const thick: any = exp(ray.length().mul(mood.density).negate()).oneMinus();
-  return fog(air(ray.normalize()), thick.mul(exp((positionWorld.y as any).max(0).mul(-0.01))).min(0.97));
+  const rim = smoothstep(RIM[0], RIM[1], ray.xz.length().div(mood.reach));
+  return fog(air(ray.normalize()), thick.mul(exp((positionWorld.y as any).max(0).mul(-0.01))).min(0.97).max(rim));
 }
 
 /** A photographed sky around the city, and the light it casts on everything below. */

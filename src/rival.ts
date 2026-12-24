@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { CELL, GRID, nodePos } from './city';
+import { CELL, lineAt, nodePos } from './city';
 import { vnd, type Pillion } from './fares';
 import { length, remaining, rounded, route, walk, type Place } from './nav';
 import type { Traffic } from './traffic';
@@ -30,6 +30,8 @@ const LONGEST = 24;
 const CHEEKY = ['Too slow, my friend!', 'Thanks, I needed that one!', 'See you at the next corner!'];
 const SORE = ['The next one is mine!', 'I had a red light!', 'Fine. Best of three!'];
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+/** How many crossings away he rides off to, and from how many of them around a customer he may come. */
+const OFF = 5;
 
 /** Khoa, who rides for the same customers as the player. */
 export class Rival extends Twist {
@@ -108,8 +110,8 @@ export class Rival extends Twist {
     else if (this.mode === 'load' && fares.gone) {
       this.mode = 'away';
       this.away = 0;
-      const far = (at: number) => (at < 0 ? GRID : 0);
-      traffic.send(nodePos(far(bike.pos.x), far(bike.pos.z)), PACE.usual);
+      const [i, j] = (['x', 'z'] as const).map((k) => lineAt(guest.p[k]) + (guest.p[k] < bike.pos[k] ? -OFF : OFF));
+      traffic.send(nodePos(i, j), PACE.usual);
     } else if (this.mode === 'away' && (this.away += dt) > AWAY && (!guest.seen || this.away > LONGEST)) {
       fares.letGo();
       this.rest(traffic);
@@ -141,10 +143,10 @@ export class Rival extends Twist {
     const [node, back] = [new THREE.Vector3(), new THREE.Vector3()];
     let best = Infinity;
     let spot: [number, number, number] | null = null;
-    for (let i = 0; i <= GRID; i++) {
-      for (let j = 0; j <= GRID; j++) {
+    const [ci, cj] = [lineAt(curb.x), lineAt(curb.z)];
+    for (let i = ci - OFF; i <= ci + OFF; i++) {
+      for (let j = cj - OFF; j <= cj + OFF; j++) {
         DIRS.forEach(([dx, dz], dir) => {
-          if (i - dx < 0 || j - dz < 0 || i - dx > GRID || j - dz > GRID) return;
           nodePos(i, j, node);
           nodePos(i - dx, j - dz, back);
           const left = walk(node, curb);

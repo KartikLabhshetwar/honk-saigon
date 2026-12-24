@@ -1,14 +1,19 @@
 import * as THREE from 'three/webgpu';
 import type { Assets } from './assets';
 import type { Bike } from './bike';
+import { blockOf, isOut, keyOf, type Thing } from './block';
 import { Herd, recast } from './cast';
-import { HALF_BLOCK, isOut, KERB, LOT, type Thing } from './city';
+import { CELL, HALF_BLOCK, KERB, LOT, cellAt } from './city';
 import { Upright } from './motion';
 import { bake, DYES, present, Rig } from './rig';
 import { Sight } from './scenery';
 
 const NEAR = 42;
 const SEEN = 120;
+/** How many blocks around are full of people, from how far away their people are forgotten, and how many of one look can be seen at once. */
+const AROUND = Math.ceil(SEEN / CELL);
+const GONE = SEEN + CELL * 2;
+const ROOM = 64;
 const RECAST = 0.3;
 const WALL = LOT + 1.5;
 const LIP = HALF_BLOCK - 0.15;
@@ -24,6 +29,8 @@ export interface Pavement {
   nz: number;
   things: Thing[];
   next: Pavement[];
+  /** Where along the kerb an alley opens. */
+  mouth?: number;
 }
 
 /** Where someone starts on the pavement and which look they have. */
@@ -34,6 +41,8 @@ export interface Passer {
   look: number;
   yaw: number;
   walks: boolean;
+  /** Stays at home where the picture has to be simple. */
+  extra: boolean;
 }
 
 interface Walker extends Passer {
@@ -68,6 +77,9 @@ export interface Yard {
 /** People on the pavements: the closest ones walk, look around and jump clear of the bike, the rest stand still. */
 export class Crowd {
   private looks: Look[];
+  /** The people of every block close by. */
+  private homes = new Map<number, Walker[]>();
+  private simple: boolean;
   private scene: THREE.Scene;
   private wait = 0;
   private yard: Yard | null = null;
@@ -75,10 +87,23 @@ export class Crowd {
   private fwd = new THREE.Vector3();
   private dummy = new THREE.Object3D();
 
-  constructor(scene: THREE.Scene, passers: Passer[], assets: Assets, coarse: boolean) {
+  constructor(scene: THREE.Scene, assets: Assets, coarse: boolean) {
     this.scene = scene;
-    const styles = assets.pedestrians;
-    const people = passers.map((p): Walker => ({
+    this.simple = coarse;
+    this.looks = assets.pedestrians.map((who) => {
+      const actors = Array.from({ length: coarse ? 2 : 5 }, (): Actor => {
+        const rig = new Rig(who);
+        present(rig.group, scene, false);
+        return { rig, body: new Upright(rig), on: null };
+      });
+      const { body } = actors[0];
+      for (let i = 0; i < 40; i++) body.solve(1 / 30);
+      return { people: [], actors, far: new Herd<Walker>(scene, [[bake(who, body.pose), who.crowd]], ROOM) };
+    });
+  }
+
+  private walker(p: Passer): Walker {
+    const walker = {
       ...p,
       n: this.clear(p.on, Math.max(p.n, WALL), p.t, 0),
       lane: THREE.MathUtils.clamp(p.n, WALL + 0.2, LIP - 0.3),
@@ -87,19 +112,33 @@ export class Crowd {
       drift: 0,
       dye: DYES[Math.floor(Math.random() * DYES.length)],
       pos: new THREE.Vector3(),
-    }));
-    for (const p of people) this.place(p);
-    this.looks = styles.map((who, k) => {
-      const mine = people.filter((p) => p.look % styles.length === k);
-      const actors = Array.from({ length: coarse ? 2 : 5 }, (): Actor => {
-        const rig = new Rig(who);
-        present(rig.group, scene, false);
-        return { rig, body: new Upright(rig), on: null };
-      });
-      const { body } = actors[0];
-      for (let i = 0; i < 40; i++) body.solve(1 / 30);
-      return { people: mine, actors, far: new Herd<Walker>(scene, [[bake(who, body.pose), who.crowd]], mine.length) };
-    });
+    };
+    this.place(walker);
+    return walker;
+  }
+
+  /** Brings people to the blocks that come close, and lets go of those far behind. */
+  private gather({ x, z }: THREE.Vector3) {
+    const { homes } = this;
+    const [ci, cj] = [cellAt(x), cellAt(z)];
+    let moved = false;
+    for (let bi = ci - AROUND; bi <= ci + AROUND; bi++) {
+      for (let bj = cj - AROUND; bj <= cj + AROUND; bj++) {
+        const key = keyOf(bi, bj);
+        if (homes.has(key)) continue;
+        homes.set(key, blockOf(bi, bj).passers.filter((p) => !p.extra || !this.simple).map((p) => this.walker(p)));
+        moved = true;
+      }
+    }
+    for (const [key, people] of homes) {
+      if (!people.length || Math.hypot(people[0].on.center.x - x, people[0].on.center.z - z) < GONE) continue;
+      homes.delete(key);
+      for (const { far } of this.looks) for (const p of people) far.hide(p);
+      moved = true;
+    }
+    if (!moved) return;
+    const all = [...homes.values()].flat();
+    this.looks.forEach((look, k) => (look.people = all.filter((p) => p.look % this.looks.length === k)));
   }
 
   private place(p: Walker) {
@@ -188,6 +227,7 @@ export class Crowd {
 
   private cast(eye: THREE.Vector3, bike: Bike) {
     this.wait = RECAST;
+    this.gather(eye);
     bike.forward(this.fwd);
     for (const { people, actors } of this.looks) {
       recast(

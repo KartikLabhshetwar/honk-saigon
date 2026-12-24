@@ -1,10 +1,11 @@
-import { CELL, GRID, ORIGIN } from '../city';
+import { CELL, lineAt, nodePos } from '../city';
 import type { Place } from '../nav';
 import type { Dot } from '../twist';
 
 const REACH = 105;
 const BELOW = 0.66;
-const FAR = ORIGIN + GRID * CELL;
+/** How many streets on every side of the rider are drawn. */
+const AROUND = 5;
 
 /** Street map that turns with the rider: the way ahead is up, and its rim fades into the picture. */
 export class StreetMap {
@@ -33,11 +34,13 @@ export class StreetMap {
       g.stroke();
     };
     g.beginPath();
-    for (let v = ORIGIN; v <= FAR; v += CELL) {
-      g.moveTo(v, ORIGIN);
-      g.lineTo(v, FAR);
-      g.moveTo(ORIGIN, v);
-      g.lineTo(FAR, v);
+    const { x, z } = nodePos(lineAt(me.x), lineAt(me.z));
+    const far = AROUND * CELL;
+    for (let off = -far; off <= far; off += CELL) {
+      g.moveTo(x + off, z - far);
+      g.lineTo(x + off, z + far);
+      g.moveTo(x - far, z + off);
+      g.lineTo(x + far, z + off);
     }
     stroke('rgba(26,18,13,0.42)', 13);
     stroke('rgba(255,247,232,0.5)', 6);
