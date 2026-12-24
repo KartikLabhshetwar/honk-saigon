@@ -45,6 +45,7 @@ try {
     [{ memory: 2 }, 'short'],
     [{ chip: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)', software: true }, 'bare'],
   ]) assert.equal(lens(fresh(signs)), name, `${signs.chip ?? JSON.stringify(signs)} starts with ${name}`);
+  assert.equal(fresh({ software: true }).rung, LADDER.length - 1, 'a processor that draws starts at the last step');
 
   let pace = fresh();
   assert.equal(run(pace, 600, { best: 0.007, screen: 1 / 120 }), 0, 'a strong computer stays at the best step');

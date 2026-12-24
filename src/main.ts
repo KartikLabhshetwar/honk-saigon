@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import './style.css';
 import { makeRng, nodePos } from './city';
 import { buildCity } from './street';
-import { Finish, Petals, Rain, Sky, blow, haze, mood, patient, pictures, skyPhoto, soften } from './look';
+import { Finish, Petals, Rain, Sky, blow, haze, idle, mood, patient, pictures, skyPhoto, soften } from './look';
 import { Bike, Input } from './bike';
 import { Traffic } from './traffic';
 import { Fares, vnd } from './fares';
@@ -723,13 +723,19 @@ function refine() {
   sun.shadow.mapSize.setScalar(shadow);
 }
 
-/** Finds the step that this machine can carry while the still covers the picture. */
+/** How many milliseconds the start waits for even frames, which never come where a processor draws. */
+const UNEVEN = 1500;
+
+/** Finds the step that this machine can carry while the still covers the picture, and waits a moment for even frames. */
 async function weigh() {
-  await lit;
-  while (pace.judge(await tempo(), busy)) {
-    setScene();
+  for (;;) {
     await lit;
+    await idle(renderer);
+    if (!pace.judge(await tempo(), busy)) break;
+    if (view.lens === quality.lens) refine();
+    else setScene();
   }
+  await Promise.race([steady(), new Promise((r) => setTimeout(r, UNEVEN))]);
 }
 
 /** Follows the ladder when frames come late for a while. */
@@ -945,6 +951,7 @@ function unveil() {
   boot.classList.add('done');
   setTimeout(() => boot.remove(), 1500);
   if (wish) onAction(...wish);
+  else if (seen.software) hud.note('Slow? Turn on hardware acceleration in your browser.');
   catchUp();
 }
 
@@ -954,7 +961,6 @@ bike.setPaint(paintColor(garage));
 fares.hideMarkers();
 strollOut();
 await Promise.all([pictures(), weigh()]);
-await steady();
 loading(1);
 unveil();
 

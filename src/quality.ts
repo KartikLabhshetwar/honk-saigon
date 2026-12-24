@@ -73,8 +73,9 @@ export function signs(): Signs {
 
 /** The step a machine starts on, and the best one that is worth trying there. Phones and tablets have no memory for the whole film. */
 function place({ touch, chip, software, cores, memory }: Signs) {
-  const start = LENSES.indexOf(software ? 'bare' : touch || WEAK.test(chip) || cores < 4 || memory < 4 ? 'short' : 'film');
-  return { start, top: software || touch ? start : 0 };
+  if (software) return { start: END, top: END };
+  const start = LENSES.indexOf(touch || WEAK.test(chip) || cores < 4 || memory < 4 ? 'short' : 'film');
+  return { start, top: touch ? start : 0 };
 }
 
 /** Below 50 frames a second, or 40 behind the still at the start, a step is too much. The next one should be good for 70. */

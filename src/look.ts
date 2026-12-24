@@ -1214,6 +1214,17 @@ export function patient(renderer: THREE.WebGPURenderer) {
   return () => [..._pipelines.caches.values()].map((p) => backend.get(p)).filter((made) => !made.pipeline && !made.error).length;
 }
 
+/** Resolves once whatever draws has done all that it was given so far. */
+export async function idle(renderer: THREE.WebGPURenderer) {
+  const { backend }: any = renderer;
+  if (backend.isWebGPUBackend) return backend.device.queue.onSubmittedWorkDone();
+  const { gl } = backend;
+  const end = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  gl.flush();
+  while (gl.getSyncParameter(end, gl.SYNC_STATUS) === gl.UNSIGNALED) await new Promise(requestAnimationFrame);
+  gl.deleteSync(end);
+}
+
 /** How far the lens follows a street that gets darker or brighter, from 0 to 1, and how bright a street in the sun is, as a power of two. */
 const EAGER = 0.45;
 const IN_SUN = -2.4;
