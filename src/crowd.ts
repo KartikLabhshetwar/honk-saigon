@@ -57,11 +57,20 @@ interface Look {
   far: Herd<Walker>;
 }
 
+/** A piece of ground: its middle, and how far it reaches along x and z from there. */
+export interface Yard {
+  x: number;
+  z: number;
+  wide: number;
+  long: number;
+}
+
 /** People on the pavements: the closest ones walk, look around and jump clear of the bike, the rest stand still. */
 export class Crowd {
   private looks: Look[];
   private scene: THREE.Scene;
   private wait = 0;
+  private yard: Yard | null = null;
   private sight = new Sight();
   private fwd = new THREE.Vector3();
   private dummy = new THREE.Object3D();
@@ -113,6 +122,17 @@ export class Crowd {
     return lane;
   }
 
+  /** Keeps a piece of ground free of people, or opens it again: whoever stood there is not seen, and walkers turn round before it. */
+  clearOut(yard: Yard | null) {
+    this.yard = yard;
+    this.wait = 0;
+  }
+
+  private barred({ pos }: Walker) {
+    const { yard } = this;
+    return yard !== null && Math.abs(pos.x - yard.x) < yard.wide && Math.abs(pos.z - yard.z) < yard.long;
+  }
+
   update(dt: number, eye: THREE.Vector3, bike: Bike) {
     if ((this.wait -= dt) <= 0) this.cast(eye, bike);
     if (dt > 0) for (const { actors } of this.looks) for (const a of actors) if (a.on) this.step(a, a.on, dt, bike);
@@ -148,6 +168,11 @@ export class Crowd {
     }
     if (d < 5 && fast > 9) body.startle();
     this.place(p);
+    if (p.walks && this.barred(p)) {
+      p.t -= p.dir * p.pace * dt;
+      p.dir = -p.dir;
+      this.place(p);
+    }
     const dx = p.pos.x - wasX;
     const dz = p.pos.z - wasZ;
     const speed = Math.min(4.6, Math.hypot(dx, dz) / dt);
@@ -166,7 +191,7 @@ export class Crowd {
     bike.forward(this.fwd);
     for (const { people, actors } of this.looks) {
       recast(
-        actors, people, NEAR,
+        actors, people.filter((p) => !this.barred(p)), NEAR,
         (p) => p.pos.distanceTo(eye) * ((p.pos.x - bike.pos.x) * this.fwd.x + (p.pos.z - bike.pos.z) * this.fwd.z < -6 ? 2 : 1),
         (a, p) => {
           a.on = p;
@@ -193,8 +218,7 @@ export class Crowd {
     for (const { people, actors, far } of this.looks) {
       const acted = new Set(actors.map((a) => a.on));
       for (const p of people) {
-        const seen = sight.to(p.pos.x, p.pos.z, SEEN) < Infinity;
-        if (acted.has(p) || !seen) {
+        if (acted.has(p) || this.barred(p) || sight.to(p.pos.x, p.pos.z, SEEN) === Infinity) {
           far.hide(p);
           continue;
         }

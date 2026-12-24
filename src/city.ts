@@ -56,13 +56,15 @@ export const isOut = ({ decor }: Thing) => !decor || decor === occasion.now;
 
 /** Tells what stands on one side of a block, so that nobody waits inside a cart or has to climb over flowers to reach the road. */
 export const furnish = (bi: number, bj: number, nx: number, nz: number, things: Thing[]) => taken.set(sideOf(bi, bj, nx, nz), things);
+/** What stands on one side of a block today. */
+export const standing = (bi: number, bj: number, nx: number, nz: number) => (taken.get(sideOf(bi, bj, nx, nz)) ?? []).filter(isOut);
 
 export function randomSpot(rand = Math.random): Spot {
   const [bi, bj] = [Math.floor(rand() * GRID), Math.floor(rand() * GRID)];
   const c = blockCenter(bi, bj);
   const [nx, nz] = SIDES[Math.floor(rand() * 4)];
   const wish = (rand() * 2 - 1) * (LOT - 4);
-  const things = (taken.get(sideOf(bi, bj, nx, nz)) ?? []).filter(isOut);
+  const things = standing(bi, bj, nx, nz);
   const t = [...Array(120)].map((_, k) => wish + Math.ceil(k / 2) * (k % 2 ? 0.25 : -0.25))
     .find((at) => Math.abs(at) < LOT - 3 && things.every((o) => Math.hypot(Math.min(0, o.n - WAIT), o.t - at) > o.r + ELBOWS)) ?? wish;
   const at = (d: number) => new THREE.Vector3(c.x + nx * d - nz * t, 0, c.z + nz * d + nx * t);
