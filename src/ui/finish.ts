@@ -7,7 +7,7 @@ import { ICON, challengeList, esc, goalLine, plural } from './parts';
 
 /** What was earned beside the driver. The sum itself is counted up in `.total`, the line below it leads over the goal to three stars. */
 const finish = (shift: string, title: string, share: number | null, body: string, buttons: string) =>
-  `<p class="kicker">${shift}</p><h1>${title}</h1><p class="total"></p>${share === null ? '' : goalLine(share)}${body}<div class="buttons">${buttons}</div><p class="note" role="status"></p>`;
+  `<p class="kicker">${shift}</p><h1 tabindex="-1">${title}</h1><p class="total"></p>${share === null ? '' : goalLine(share)}${body}<div class="buttons">${buttons}</div><p class="note" role="status"></p>`;
 
 export function result(index: number, cash: number, rides: number, best: number, record: boolean, run: Run, savings: number) {
   const { name, goal } = LEVELS[index];

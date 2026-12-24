@@ -34,7 +34,7 @@ export function howto(touch: boolean) {
   return page(
     'How to play',
     'One ride, four stops',
-    `<section>
+    `<section tabindex="0" aria-label="How a shift works">
       <ol class="ride">${steps.map(([scene, name, text]) => `<li><div class="scene">${scene}</div><h2>${name}</h2><p>${text}</p></li>`).join('')}</ol>
       <div class="controls">${touch ? thumbs + keyboard : keyboard + thumbs}</div>
       <div class="topics">

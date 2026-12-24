@@ -150,21 +150,33 @@ export class Hud {
 
   /** Presses the main button of the open screen, unless the keyboard is on another control. */
   primary() {
-    if (!this.on || this.el.card.contains(document.activeElement)) return false;
+    const at = document.activeElement;
+    if (!this.on || (this.el.card.contains(at) && !at!.matches('.result h1'))) return false;
     this.el.card.querySelector<HTMLElement>('.primary')?.click();
     return true;
   }
 
-  /** Moves on along the choices of the open page, if the key belongs to them and the keyboard is not on a link. The keys come in pairs: back, on. */
+  /** The row of choices on the open page that a key moves along, unless the keyboard is on a link. */
+  private row(code: string) {
+    const row = this.on && !document.activeElement?.matches('a') ? this.el.card.querySelector<HTMLElement>('[data-keys]') : null;
+    return row?.dataset.keys!.split(' ').includes(code) ? row : null;
+  }
+
+  /** Whether the game keeps a key from the browser: arrows and the space bar on a ride, on a page only the arrows that move its choices. */
+  holds({ code, repeat }: KeyboardEvent) {
+    if (code === 'Space') return !this.on || repeat;
+    return code.startsWith('Arrow') && (!this.on || this.on === 'start' || this.row(code) !== null);
+  }
+
+  /** Moves on along the choices of the open page. Their keys come in pairs: back, on. */
   arrow(code: string) {
-    const row = this.el.card.querySelector<HTMLElement>('[data-keys]');
-    const by = [-1, 1, -1, 1][row?.dataset.keys!.split(' ').indexOf(code) ?? -1];
-    if (!this.on || !row || !by || document.activeElement?.matches('a')) return false;
+    const row = this.row(code);
+    if (!row) return;
     const all = [...row.querySelectorAll<HTMLElement>('[data-action]')];
+    const by = row.dataset.keys!.split(' ').indexOf(code) % 2 ? 1 : -1;
     const next = all[all.findIndex((b) => b.ariaPressed === 'true') + by];
     if (row.contains(document.activeElement)) next?.focus();
     next?.click();
-    return true;
   }
 
   private set(k: string, v: string) {
@@ -280,7 +292,6 @@ export class Hud {
   /** The finish screen: what was earned, counted up beside the driver. */
   private finish(cash: number, body: string) {
     this.screen('result', body);
-    this.el.card.querySelector<HTMLElement>('.primary')!.focus({ preventScroll: true });
     const total = new Counter('VND');
     total.set(0, true);
     this.el.card.querySelector('.total')!.append(total.el);

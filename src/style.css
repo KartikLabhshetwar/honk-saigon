@@ -79,6 +79,7 @@ button {
 }
 
 :where(button, a, summary):focus-visible { outline: 2px solid var(--amber); outline-offset: 4px; border-radius: 4px; }
+:where(section):focus-visible { outline: 2px solid var(--amber); outline-offset: -6px; border-radius: 8px; }
 
 #hud, #overlay, #touch { position: fixed; inset: 0; pointer-events: none; }
 #hud[hidden], #overlay[hidden] { display: none; }

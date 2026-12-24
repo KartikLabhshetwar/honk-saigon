@@ -520,6 +520,7 @@ async function share() {
 }
 
 window.addEventListener('keydown', (e) => {
+  if (hud.holds(e)) e.preventDefault();
   if (e.repeat || shutter.busy) return;
   if (e.code === 'Enter') {
     if (hud.primary()) e.preventDefault();
@@ -534,7 +535,7 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'KeyR' && (hud.on === 'pause' || state === 'result')) cut(ride);
   else if (hud.on === 'start' && (e.code === 'ArrowUp' || e.code === 'ArrowRight')) step(1);
   else if (hud.on === 'start' && (e.code === 'ArrowDown' || e.code === 'ArrowLeft')) step(-1);
-  else if (hud.arrow(e.code)) e.preventDefault();
+  else hud.arrow(e.code);
 });
 document.addEventListener('visibilitychange', () => document.hidden && pause());
 

@@ -26,7 +26,6 @@ export class Input {
 
   constructor() {
     window.addEventListener('keydown', (e) => {
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
       if (e.code === 'KeyH' && !e.repeat) this.honkQueued = true;
       if (e.key === 'Shift' && !e.repeat) this.boostQueued = true;
       for (const c of codesOf(e)) this.keys.add(c);
