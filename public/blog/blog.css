@@ -169,9 +169,18 @@ a:hover {
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
   font-size: 1.35em;
   line-height: 1.1;
   letter-spacing: -0.03em;
+}
+
+.brand img {
+  flex: none;
+  width: 1.45em;
+  background: none;
 }
 
 .site-nav {
@@ -182,6 +191,7 @@ a:hover {
 
 .site-nav .button {
   padding: 0.66em 1.25em 0.7em;
+  white-space: nowrap;
 }
 
 .scene, .card {
@@ -537,6 +547,19 @@ th:last-child, td:last-child {
 }
 
 @media (max-width: 30rem) {
+  .site-header, .site-nav {
+    gap: 0.65rem;
+  }
+
+  .brand {
+    font-size: 1.05em;
+  }
+
+  .site-nav .button {
+    padding-right: 1em;
+    padding-left: 1em;
+  }
+
   table {
     font-size: 0.84em;
   }

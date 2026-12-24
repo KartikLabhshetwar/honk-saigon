@@ -12,9 +12,9 @@ That length is the point. You can play one shift while the kettle boils, and a b
 
 ## 2. There is nothing to install and nothing to sign up for
 
-Open [honksaigon.fun](/) and press Ride. There is no download, no account and no app store. Your progress, stars, savings and story chapters are saved in your own browser.
+Open [honksaigon.fun](/) and press Ride. There is no download, no account and no app store. Your progress, stars, savings and story chapters are saved in your own browser. If you want your score on the leaderboard, a name is enough.
 
-It plays on desktop with the keyboard and on phones and tablets with touch controls that appear by themselves, in landscape or portrait. The game uses WebGPU when your browser has it and falls back to WebGL 2 when it does not, so most modern browsers can run it.
+It plays on desktop with the keyboard and on phones and tablets with touch controls that appear by themselves, in landscape or portrait. It measures how fast your device draws and adjusts the picture by itself, so an old laptop plays the same game as a new one. Chrome and Edge 94, Firefox 100, Safari 15.4 and everything newer can run it.
 
 ## 3. The traffic is the puzzle
 
@@ -25,6 +25,7 @@ The game rewards you for riding like a local, and then a little more than that:
 - **Near misses pay.** Pass close to a scooter at speed and you earn cash. Chain several within about two seconds and the chain climbs to x5, worth 15,000 VND on its own. Crash before it pays out and the pot is gone.
 - **The horn is a tool.** Press H and the scooters ahead of you shuffle aside. In Saigon the horn means "I am here", and in the game it clears your lane.
 - **Bold riding fills your boost.** Near misses, jumps and clean stops fill it up. Then you press Shift and have almost three seconds to use it.
+- **The whole city is open.** It has no walls and no edge. Take any street, cut through parks, squares and alleys, and the road sign finds the way again from wherever you are.
 - **You can jump.** Wooden ramps stand in some of the streets. Hit one fast enough and you fly over the traffic, and you are paid for every rider below you.
 - **Crashes are forgiving.** A rider you bump swerves out of your way and drives on, so you never get stuck in a pile-up. You just lose part of the tip.
 
@@ -85,7 +86,7 @@ Honk Saigon is made by one developer, [Kartik Labhshetwar](https://x.com/code_ka
 
 The faces are photographed heads from Microsoft Rocketbox, under the MIT license. The bodies and clothes start from MakeHuman, and the skies, road surfaces and many street props are photographs and scans from Poly Haven, both CC0. Every level has its own sky, so the light changes from a low morning sun to grey rain to a street with nothing but headlights.
 
-There is no background music, because the street is the soundtrack. The sounds are recordings from Freesound and the Versilian Community Sample Library, such as a real scooter horn, a real engine and the traffic of Ho Chi Minh City. All of them are CC0.
+The street is the soundtrack: a real scooter horn, a real engine and the traffic of Ho Chi Minh City, recorded by people who share their sounds on Freesound and in the Versilian Community Sample Library. Every regular has the voice of a real person. Quiet music by independent artists plays underneath, and you can switch it off without losing the street.
 
 There are no ads to skip before you play and no paywall in front of the later levels.
 

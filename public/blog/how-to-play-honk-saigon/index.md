@@ -82,13 +82,14 @@ About two rides in five come with a wish. You hear it when the customer sits dow
 
 **Speeding through a police checkpoint** on Neon Night costs an 8,000 VND fine. Stay below about 29 km/h and the officer waves you on.
 
-## Five beginner tips
+## Six beginner tips
 
 1. **Use Space to brake hard.** Space brakes harder than S and never throws you into reverse. Tap it before corners and pickups.
 2. **Keep a little speed in corners.** Steering is weak when you are almost stopped. Ease off the throttle before a turn, but do not stop dead.
 3. **Honk before you squeeze through.** Press H and the scooters ahead of you move aside. It is often faster than braking.
 4. **Brake early in the rain.** In Monsoon Hour the roads get slippery and your grip drops. Start braking sooner than you think.
 5. **Go around events.** A flooded street, a police checkpoint or a lion dance shows up as a warning. A parallel street is usually the quickest way around.
+6. **Take shortcuts.** The city is open in every direction. Parks, squares and alleys are often shorter than the street, and the road sign plans the way again from wherever you are.
 
 ## How can you practise without a clock?
 

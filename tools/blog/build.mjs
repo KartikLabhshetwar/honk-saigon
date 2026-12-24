@@ -279,7 +279,7 @@ ${jsonLd(page.ld)}
 
 const SITE_HEADER = `<a class="skip button" href="#main">Skip to content</a>
 <header class="site-header">
-<a class="brand" href="/">Honk Saigon</a>
+<a class="brand" href="/"><img src="/favicon.svg" width="32" height="32" alt="">Honk Saigon</a>
 <nav class="site-nav" aria-label="Site">
 <a href="/blog/">Blog</a>
 <a class="button" href="/">Play free</a>
@@ -433,8 +433,8 @@ function indexPage(posts, parts) {
     description: BLOG_DESCRIPTION,
     url,
     ogType: 'website',
-    image: `${SITE}/og.png`,
-    imageAlt: 'Honk Saigon logo, a rider in a conical hat honking on a scooter, over a Saigon street skyline',
+    image: `${SITE}/og.jpg`,
+    imageAlt: 'Honk Saigon: a motorbike taxi rider in a green jacket heads up a Saigon street into the low sun',
     extraMeta: [],
     markdownHref: '/blog/index.md',
     ld,

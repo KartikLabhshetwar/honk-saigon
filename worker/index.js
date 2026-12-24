@@ -29,7 +29,7 @@ const NOT_FOUND_HTML = `<!doctype html>
 </head>
 <body>
 <header class="site-header">
-<a class="brand" href="/">Honk Saigon</a>
+<a class="brand" href="/"><img src="/favicon.svg" width="32" height="32" alt="" />Honk Saigon</a>
 <nav class="site-nav" aria-label="Site"><a href="/blog/">Blog</a></nav>
 </header>
 <main class="index-header">
