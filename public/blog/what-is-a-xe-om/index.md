@@ -50,7 +50,7 @@ The scooter swarm is the star of the show. Bikes pour out of side streets, cyclo
 
 ## What of the real Saigon is in the game?
 
-The road sign names real streets from the centre of the city, such as Đồng Khởi, Nguyễn Huệ and Lê Lợi. The daytime traffic you hear was recorded in Ho Chi Minh City, and so was the crowd at the market. The ten levels follow the city's day and year: the morning commute, the monsoon, the lion dance, the flower market before Lunar New Year, and a night when Vietnam plays football and everybody rides out with a flag.
+The road sign names real streets from the centre of the city, such as Đồng Khởi, Nguyễn Huệ and Lê Lợi. The daytime traffic you hear was recorded in Ho Chi Minh City, and so was the crowd at the market. The ten levels follow the city's day and year: the morning commute, the monsoon, the lion dance, the flower market at Lunar New Year, and a night when Vietnam plays football and fans ride out with flags.
 
 The rest is made up. The streets form a neat grid, the shops are invented, and no real xe om driver jumps over traffic from a wooden ramp.
 

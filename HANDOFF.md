@@ -1,6 +1,14 @@
 # Honk Saigon (working title: Xe Ôm Rush): handoff
 
-Goal: ship a playable browser game in about one hour. Repo: https://github.com/KartikLabhshetwar/honk-saigon (private, Apache-2.0).
+**This is the plan from the first day, 22 December 2026, kept as a record.** [README.md](README.md) describes the game as it is now. The rules on originality and on code below still hold. These parts of the plan do not:
+
+- The game uses pictures, models and recordings from outside. All of them are openly licensed and listed in [CREDITS.md](CREDITS.md).
+- Players find their way with a road sign that names the streets and with rings on the road. The floating marker and the on-screen arrow are gone.
+- The single shift became ten levels, each with its own clock and goal, plus Night Shift, Daily Shift and Free Ride.
+- Every stretch goal is in the game: rain, a small map, sound and touch controls. The sounds are recordings, not oscillators.
+- `src/` has grown far beyond the layout below.
+
+Goal: ship a playable browser game in about one hour. Repo: https://github.com/KartikLabhshetwar/honk-saigon (Apache-2.0).
 
 ## Ground rules (read first)
 
