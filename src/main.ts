@@ -291,11 +291,10 @@ async function openBoard(id: string) {
 async function greet() {
   const back = new URLSearchParams(location.search).get('x');
   if (back) history.replaceState(null, '', location.pathname);
-  const drawn = net.account.online;
   await account;
   const saved = back === 'ok' ? await net.claim() : null;
   if (saved && state === 'menu') await openBoard(saved.board);
-  else if (!drawn && hud.on === 'start') openStart();
+  else if (hud.on === 'start') openStart();
   if (back === 'denied') hud.note('X did not connect. You can try again.');
 }
 
