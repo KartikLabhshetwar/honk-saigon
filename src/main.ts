@@ -259,6 +259,7 @@ function ride() {
   hud.ghost(null);
   clock = level.time;
   elapsed = 0;
+  raining = false;
   if (!daily || daily.scored) net.startRun(boardId());
   countT = COUNTDOWN;
   countShown = '';
@@ -504,14 +505,13 @@ function land() {
 
 /** Spends the tank when the player asks for it, and ends the burst on a crash or an empty tank. */
 function push(dt: number) {
-  const was = boost.on;
   if (input.takeBoost() && boost.start()) {
     bike.shake(0.16);
     bike.dust += 5;
   }
   boost.update(dt);
   bike.boosting = boost.on;
-  if (was !== boost.on) sfx.boost(boost.on);
+  sfx.boost(boost.on);
 }
 
 function play(dt: number) {
