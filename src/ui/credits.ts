@@ -1,19 +1,36 @@
-import { sheet } from './parts';
+import { page } from './parts';
 
 const out = (href: string, label: string) => `<a href="${href}" target="_blank" rel="noopener">${label}</a>`;
 
-/** Who and what the game is made of. */
+type Credit = [role: string, names: string, more?: string];
+
+const PICTURE: Credit[] = [
+  ['Game and code', 'Kartik Labhshetwar', `${out('https://x.com/code_kartik', '@code_kartik')} on X, ${out('https://github.com/KartikLabhshetwar', 'GitHub')}`],
+  ['Film look and movement', `Inspired by ${out('https://claude.ai/artifact/Ad1AgixsAzWAp4y6p6zkCA', 'Low Sun')}`, `by ${out('https://x.com/brandongalang', '@brandongalang')}. No code or pictures of it are used here.`],
+  ['Faces', out('https://github.com/microsoft/Microsoft-Rocketbox', 'Microsoft Rocketbox'), `Photographed heads. Copyright 2020 Microsoft, ${out('/models/people/LICENSE-rocketbox.txt', 'MIT license')}`],
+  ['Bodies and clothes', out('https://static.makehumancommunity.org/', 'MakeHuman and its community'), 'CC0'],
+  ['Skies, surfaces and street props', out('https://polyhaven.com', 'Poly Haven'), 'CC0'],
+  ['Lettering', 'Lâm Bảo, Tony Le, ViệtAnh Nguyễn', 'Be Vietnam Pro, SIL Open Font License'],
+  ['Engine', out('https://threejs.org', 'three.js'), 'MIT license'],
+];
+
+const SOUND: Credit[] = [
+  ['Music', out('https://loyaltyfreakmusic.com', 'Komiku'), 'From Komiku Incredible Kart Game, Poupi’s incredible adventures and Helice Awesome Dance Adventure'],
+  ['Đàn tranh, marimba, bells, woodblock and whistle', out('https://github.com/sgossner/VCSL', 'Versilian Community Sample Library'), 'Versilian Studios'],
+  ['Engines, horns and wind', 'Singular_Estudio, richwise, 3bagbrew, derjuli, rsn267, SieuAmThanh, 13FPanska_Mikova_Adela, innov8_Music, boedie, AntumDeluge, mcpable, kyles'],
+  ['Streets and markets', 'polymorpheva, _Evile, kyles, alexandereberle, cynthia_1968, felix.blume, SieuAmThanh'],
+  ['Weather', 'Borgory, conleec, kijjaz, SieuAmThanh, BonnyOrbit, macdaddyno1, ahill86, JSilverSound, TRP, loganzsound'],
+  ['Voices, crowds and drums', 'cloyen, Lancemartin, BeeProductive, Nox_Sound, D.jones, nomerodin1, cordilleradelosandes, Jor92'],
+  ['Crashes and coins', 'audible-edge, roisin.gleeson, qubodup, Feed_, SpeedyVelcro, apinasaundi, leonelmail, xkeril, D4XX, jalastram, CapsLok'],
+];
+
+const roll = (title: string, credits: Credit[], note = '') =>
+  `<div class="roll"><h2>${title}</h2><dl>${credits.map(([role, names, more]) => `<div><dt>${role}</dt><dd><b>${names}</b>${more ? `<small>${more}</small>` : ''}</dd></div>`).join('')}</dl>${note}</div>`;
+
+/** Who and what the game is made of, as the end credits of a film. */
 export const credits = () =>
-  sheet(
+  page(
     'Credits',
-    `<dl class="credits">
-        <div><dt>Game and code</dt><dd>Kartik Labhshetwar, ${out('https://x.com/code_kartik', '@code_kartik')} on X, ${out('https://github.com/KartikLabhshetwar', 'GitHub')}</dd></div>
-        <div><dt>Film look and movement</dt><dd>Inspired by ${out('https://claude.ai/artifact/Ad1AgixsAzWAp4y6p6zkCA', 'Low Sun')} by ${out('https://x.com/brandongalang', '@brandongalang')}. No code or pictures of it are used here.</dd></div>
-        <div><dt>Faces</dt><dd>Photographed heads from ${out('https://github.com/microsoft/Microsoft-Rocketbox', 'Microsoft Rocketbox')}, Copyright 2020 Microsoft, ${out('/models/people/LICENSE-rocketbox.txt', 'MIT license')}.</dd></div>
-        <div><dt>Bodies and clothes</dt><dd>CC0 models from ${out('https://static.makehumancommunity.org/', 'MakeHuman')} and its community.</dd></div>
-        <div><dt>Skies, surfaces and street props</dt><dd>CC0 photographs and scans from ${out('https://polyhaven.com', 'Poly Haven')}.</dd></div>
-        <div><dt>Lettering</dt><dd>Be Vietnam Pro by the Be Vietnam Pro authors, SIL Open Font License.</dd></div>
-        <div><dt>Engine</dt><dd>${out('https://threejs.org', 'three.js')} with its WebGPU renderer.</dd></div>
-        <div><dt>Music and sound</dt><dd>Every source and license is in ${out('https://github.com/KartikLabhshetwar/honk-saigon/blob/main/CREDITS.md', 'CREDITS.md')}.</dd></div>
-      </dl>`,
+    'The people and the sources behind the game',
+    `<section>${roll('Picture', PICTURE)}${roll('Sound', SOUND, `<p class="quiet">All music and sound is CC0. The names above are authors on ${out('https://freesound.org', 'Freesound')}. ${out('https://github.com/KartikLabhshetwar/honk-saigon/blob/main/CREDITS.md', 'CREDITS.md')} lists every file with its source.</p>`)}</section>`,
   );
