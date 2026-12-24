@@ -102,7 +102,7 @@ test('every link on the pages leads to a page and an anchor that exist', () => {
   }
 });
 
-test('every picture on the pages exists', { todo: 'five new screenshots are still to come, remove this note then' }, () => {
+test('every picture on the pages exists', () => {
   const missing = SERVED.flatMap((page) => [...new Set(addresses(page))].filter((to) => isPicture(to) && !existsSync(new URL(`public${to}`, root))).map((to) => `${to} on ${page}`));
   assert.deepEqual(missing.sort(), []);
 });

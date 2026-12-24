@@ -45,7 +45,7 @@ The near misses only count with a rider on board. The combo needs three drop-off
 
 Brake earlier than you think. Rain starts a few seconds into the shift and does not stop, and the bike slides when you turn hard. After about 12 seconds a street near your route floods for 40 seconds. Deep water slows you to about 16 km/h, so take the parallel street. About 18 seconds after the first flood is gone, another street goes under.
 
-![Monsoon Hour in Honk Saigon: rain, a grey sky, and shop fronts mirrored in the standing water](/screenshots/monsoon-hour.jpg)
+![Monsoon Hour in Honk Saigon: a customer waves in the rain beside the amber ring, and the houses are mirrored in the wet road](/screenshots/monsoon-hour.jpg)
 
 - Clear Monsoon Hour without a single crash
 - Deliver Grandma Tu with zero crashes

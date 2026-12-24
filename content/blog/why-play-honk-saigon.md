@@ -34,7 +34,7 @@ The game rewards you for riding like a local, and then a little more than that:
 - **You can jump.** Wooden ramps stand in some of the streets. Hit one fast enough and you fly over the traffic, and you are paid for every rider below you.
 - **Crashes are forgiving.** A rider you bump swerves out of your way and drives on, so you never get stuck in a pile-up. You just lose part of the tip.
 
-![Monsoon Hour in Honk Saigon: rain, a grey sky, and shop fronts mirrored in the standing water](/screenshots/monsoon-hour.jpg)
+![Monsoon Hour in Honk Saigon: a customer waves in the rain beside the amber ring, and the houses are mirrored in the wet road](/screenshots/monsoon-hour.jpg)
 
 ## 4. Your passengers are people, not parcels
 
