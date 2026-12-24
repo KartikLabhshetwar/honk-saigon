@@ -58,7 +58,7 @@ Ten levels, each with its own time limit, earnings goal, traffic density, weathe
 - Night Shift: an endless mode unlocked by clearing Festival Eve. Traffic and impatience keep rising; beat your best.
 - Daily Shift: one seeded shift per day, the same for every player. It takes turns through the ten levels, with a goal 20% higher. Your first run counts, retries are practice, and a Share button copies your result and streak.
 - Free Ride: the second button on every level you have opened. The street, weather, traffic and rule of that level stay, but there is no clock and no goal. The cash goes into your savings, and nothing counts for stars, challenges, best scores or the leaderboard.
-- Leaderboard: one board for each level, the Night Shift and each Daily Shift. Anyone can read it. After a shift, type a name to put your score on it. There is no email and no password, and connecting an X account instead is optional.
+- Leaderboard: one board for each level, the Night Shift and each Daily Shift. Anyone can read it. After a shift, type a name to put your score on it. There is no email and no password, and connecting an X account instead is optional. Before the first ride of a visit the game asks players without an account to connect X, and they can ride without it.
 - Garage: every shift's earnings go into savings. Spend them on a louder horn, rain tires, a comfy seat, a tuned engine and paint colours.
 
 ## Sound

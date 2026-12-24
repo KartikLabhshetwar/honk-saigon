@@ -9,7 +9,7 @@ import type { Dot, Twist } from './twist';
 import { CHAIN_COMBO_AT } from './chain';
 import type { Run } from './goals';
 import type { Garage } from './garage';
-import { account } from './ui/account';
+import { account, invite } from './ui/account';
 import { board } from './ui/board';
 import { contacts } from './ui/contacts';
 import { Counter, calm } from './ui/counter';
@@ -263,6 +263,10 @@ export class Hud {
 
   account(user: User, sure: boolean, signIn: boolean) {
     this.screen('sheet account', account(user, sure, signIn));
+  }
+
+  invite(ride: string) {
+    this.screen('sheet account invite', invite(ride));
   }
 
   /** Fills the finish screen's leaderboard line once the server answers. */

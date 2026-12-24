@@ -24,3 +24,15 @@ export function account({ handle, name, avatar: picture }: User, sure: boolean, 
     </section>`,
   );
 }
+
+/** Asks the player to connect X before the first ride of a visit, with a way to ride without it. */
+export const invite = (ride: string) =>
+  page(
+    'Before you ride',
+    'Save your scores on the leaderboard',
+    `<section>
+      <h2>Ride as yourself</h2>
+      <p>Connect X and your best shifts go on the leaderboard with your X name and picture. The game cannot post for you or read your messages.</p>
+      <div class="buttons"><button class="primary" data-action="connect">${ICON.x}Connect X</button><button class="text" data-action="${ride}">Play without X</button></div>
+    </section>`,
+  );
