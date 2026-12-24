@@ -9,7 +9,8 @@ import type { Traffic } from './traffic';
 
 /** How fast the procession walks. */
 export const LION_SPEED = 1.6;
-const BEAT = 2.3;
+/** How many beats the drum has a second. */
+export const BEAT = 2.3;
 const TAU = Math.PI * 2;
 const FRONT = 0.45;
 const REAR = -0.68;

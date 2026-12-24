@@ -121,6 +121,10 @@ export class Bike {
   accelMul = 1;
   topMul = 1;
   dust = 0;
+  /** What is heard of the bike, each from 0 to 1: the hand on the gas, tyres that slide and a wheel that has just hit a kerb. */
+  gas = 0;
+  slide = 0;
+  thump = 0;
   private drive: Drive = { speed: 0, pace: 0, steer: 0, bank: 0, surge: 0, planted: 1 };
   private time = 0;
   private prevSpeed = 0;
@@ -254,6 +258,7 @@ export class Bike {
 
   update(dt: number, input: Controls, grip: number) {
     const thr = input.throttle;
+    this.gas = this.waits ? 0 : Math.max(0, thr);
     const most = this.waits ? Math.max(CRAWL, this.speed - HALT * dt) : MAX * this.topMul;
     if (thr > 0) this.speed += ACCEL * thr * this.accelMul * dt * (this.speed < 0 ? 2.5 : 1);
     else if (thr < 0) this.speed += (this.speed > 0 ? 22 : 6) * thr * dt;
@@ -300,6 +305,9 @@ export class Bike {
     this.stopped = speed < 0.8 ? this.stopped + dt : 0;
     drive.planted = THREE.MathUtils.clamp(this.planted.to(speed < 1.4 && this.crashT < 0.4 ? 1 : 0, dt), 0, 1);
 
+    const across = Math.abs(this.vel.x * Math.cos(this.yaw) - this.vel.z * Math.sin(this.yaw));
+    this.slide = speed > 3 ? Math.min(1, speed / 9) * Math.max(drive.surge < -11 ? 1 : 0, THREE.MathUtils.clamp((across - 2.5) / 4, 0, 1)) : 0;
+    this.thump = 0;
     const kerb = groundHeight(this.pos.x, this.pos.z);
     if (kerb !== this.kerb) {
       const knock = (kerb > this.kerb ? 1 : 0.6) * Math.min(1, 0.25 + drive.pace * 1.4);
@@ -307,6 +315,7 @@ export class Bike {
       this.driver.body.jolt(knock * 1.6);
       this.rider?.body.jolt(knock * 2.2);
       this.kerb = kerb;
+      this.thump = knock;
       this.dust += knock * 4;
     }
     const biting = drive.surge < -11 && speed > 3 ? 1 : drive.surge > 5 && speed < 8 ? 0.7 : drive.pace > 0.55 && Math.abs(this.steer) > 0.75 ? 0.45 : 0;
@@ -348,13 +357,17 @@ export class Bike {
   idle(dt: number, why: Pause) {
     this.speed *= Math.exp(-dt * 5);
     this.steer *= Math.exp(-dt * 5);
+    this.gas = 0;
     const { body } = this.driver;
     body.rest = why === 'wait' ? 1 : 0;
     body.fist = why === 'win' ? 1 : 0;
     if (why === 'win') this.grin = 0.9;
     if (why === 'ready') {
       this.grin = 0.9;
-      if (Math.sin(this.time * 5.2) > 0.97) this.squat.v -= 0.22;
+      if (Math.sin(this.time * 5.2) > 0.97) {
+        this.squat.v -= 0.22;
+        this.gas = 1;
+      }
     }
     this.animate(dt);
   }

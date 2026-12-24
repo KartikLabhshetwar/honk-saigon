@@ -13,7 +13,7 @@ import { steady, type Show } from './show';
 import type { Traffic } from './traffic';
 
 export type StreetKind = 'flood' | 'lion' | 'checkpoint';
-export type StreetEvent = 'crash' | 'fine' | null;
+export type StreetEvent = 'crash' | 'warning' | 'fine' | null;
 
 const KIND_OF: Partial<Record<Track, StreetKind>> = { monsoon: 'flood', festival: 'lion', night: 'checkpoint' };
 const FIRST = 12;
@@ -30,6 +30,8 @@ const BIKE_R = 0.7;
 const SLIDE = 6;
 export const FINE = 8000;
 const BAND = 9.5;
+/** From how far a police officer whistles at a bike that comes too fast. */
+const EARSHOT = 38;
 const OFFSTAGE = new THREE.Vector3(0, -60, 2000);
 
 const ANNOUNCE: Record<StreetKind, [string, string]> = {
@@ -49,7 +51,8 @@ export class StreetEvents {
   readonly tail = new THREE.Vector3();
   private dir = 1;
   private wait = FIRST;
-  private time = 0;
+  /** Seconds since the event began. */
+  time = 0;
   private life = 0;
   private inside = false;
   private fined = false;
@@ -238,7 +241,8 @@ export class StreetEvents {
         this.fined = false;
       }
       this.inside = inside;
-      return null;
+      const coming = loc.x * (bike.vel.x * this.axis.x + bike.vel.z * this.axis.z) < 0;
+      return coming && bike.speed > CHECK_SPEED && Math.abs(loc.x) < EARSHOT && Math.abs(loc.y) < BAND ? 'warning' : null;
     }
     return this.pushOut(bike, dt) ? 'crash' : null;
   }
