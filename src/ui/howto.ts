@@ -43,6 +43,7 @@ export function howto(touch: boolean) {
           ['<span class="combo">Combo x3</span>', 'Each clean ride adds 25% to the tip. A crash ends it'],
           [tank(touch), 'Near misses, jumps, perfect stops and drop-offs fill it'],
           [`Jump! 0.9 s in the air +${vnd(6000)}`, 'Take the ramps, over the other riders'],
+          ['Shortcuts', 'Cut through alleys, parks and squares. The sign finds the way from anywhere'],
         ])}
         ${list('Customers with a wish', [
           [tag(MODIFIER_TAG.rush), 'Half the time, double tip'],

@@ -12,6 +12,7 @@ from glb import Writer
 from kit import Q, darkness, gathered, grid_of, scatter
 from market import MARKET
 from outside import OUTSIDE, pit, wood_of
+from park import PARK
 from scan import WORK, flat
 from shops import SHOPS
 from sides import SIDES
@@ -23,7 +24,7 @@ SKYWARD = np.arange(0.35, 4.6, WIDE)
 LIT = 0.55
 THIN = 0.3
 TREES = {"treeround": (1.62, 1.75, 1.57, 1250, 280), "treetall": (1.45, 2.2, -1.2, 1180, 265)}
-HUNG = {"cables", "drops", "festoon", "pennants", "newyear", "champions"}
+HUNG = {"cables", "drops", "festoon", "pennants", "newyear", "champions", "laundry", "pendant", "falls"}
 DETAIL = {"near": 0.8, "far": 0.45}
 
 
@@ -159,10 +160,13 @@ def make(job):
     rng = np.random.default_rng(sum(map(ord, name)))
     if name in TREES:
         return name, level, grown(tree.dissect(), name, level == "far")
-    kind, maker = next((k, table[name]) for k, table in (("shop", SHOPS), ("front", FRONTS), ("side", SIDES), ("outside", OUTSIDE | MARKET)) if name in table)
+    kind, maker = next((k, table[name]) for k, table in (("shop", SHOPS), ("front", FRONTS), ("side", SIDES), ("outside", OUTSIDE | MARKET | PARK)) if name in table)
     made = maker(rng)
     pieces, lamps = made if isinstance(made, tuple) else (made, [])
-    return name, level, baked(pieces, lamps, AROUND[kind]() if name not in HUNG else np.zeros((1, 3)))
+    meshes = baked(pieces, lamps, AROUND[kind]() if name not in HUNG else np.zeros((1, 3)))
+    if name == "grass":
+        meshes["leaf"]["normals"][:] = [0, 1, 0]
+    return name, level, meshes
 
 
 def write(path, meshes):
@@ -202,7 +206,7 @@ def main(names):
         art.signs(os.path.join(pictures, "signs.webp"))
     here["yard"].light()
     tree.wood(tree.dissect())
-    kinds = [*SHOPS, *FRONTS, *SIDES, *OUTSIDE, *MARKET, *TREES]
+    kinds = [*SHOPS, *FRONTS, *SIDES, *OUTSIDE, *MARKET, *PARK, *TREES]
     keep = os.path.join(WORK, "built")
     os.makedirs(keep, exist_ok=True)
     jobs = [(name, level) for name in names or kinds for level in ("near", "far")]

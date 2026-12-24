@@ -38,7 +38,7 @@ export interface Person {
 }
 
 /** Cloth colours seen on any street here. */
-export const DYES = [0xe9e6df, 0x9fb4c8, 0x2f3b52, 0xb9b2a4, 0x6d7f6a, 0x8c3b36, 0xd9b9a8, 0x3c3f45, 0xc9c27f, 0x7e93a8, 0xc78fa0, 0x5b4a6a].map((hex) => new THREE.Color(hex));
+export const DYES = [0xe9e6df, 0x9fb4c8, 0x2f3b52, 0xc8641e, 0x6d7f6a, 0x8c3b36, 0x4f8f8b, 0x3c3f45, 0xc2bf4a, 0x7e93a8, 0xb5476a, 0x5b4a6a].map((hex) => new THREE.Color(hex));
 
 /** Faces a skin can pull, in the order its model stores them. */
 export const FACES = ['happy', 'scared', 'angry', 'blink'] as const;

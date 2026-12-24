@@ -1,12 +1,13 @@
 import * as THREE from 'three/webgpu';
 import type { Assets } from './assets';
 import type { Bike } from './bike';
-import { blockOf, isOut, keyOf, type Thing } from './block';
+import { blockOf, isOut, keyOf } from './block';
 import { Herd, recast } from './cast';
 import { CELL, HALF_BLOCK, KERB, LOT, cellAt } from './city';
 import { Upright } from './motion';
 import { bake, DYES, present, Rig } from './rig';
 import { Sight } from './scenery';
+import type { Thing } from './site';
 
 const NEAR = 42;
 const SEEN = 120;
@@ -33,7 +34,14 @@ export interface Pavement {
   mouth?: number;
 }
 
-/** Where someone starts on the pavement and which look they have. */
+/** A piece of ground that somebody keeps to, from where to where. */
+export interface Room {
+  n: [low: number, high: number];
+  t: [low: number, high: number];
+}
+const PAVED: Room = { n: [WALL, LIP], t: [-LIP, LIP] };
+
+/** Where someone starts on a block and which look they have. */
 export interface Passer {
   on: Pavement;
   n: number;
@@ -43,6 +51,8 @@ export interface Passer {
   walks: boolean;
   /** Stays at home where the picture has to be simple. */
   extra: boolean;
+  /** Somewhere in a park or an alley that they keep to. Everybody else goes round the block on its pavement. */
+  room?: Room;
 }
 
 interface Walker extends Passer {
@@ -102,15 +112,17 @@ export class Crowd {
     });
   }
 
-  private walker(p: Passer): Walker {
+  /** Brings somebody to life. People of one block who stand side by side never wear the same colour. */
+  private walker(p: Passer, tint: number): Walker {
+    const [low, high] = (p.room ?? PAVED).n;
     const walker = {
       ...p,
-      n: this.clear(p.on, Math.max(p.n, WALL), p.t, 0),
-      lane: THREE.MathUtils.clamp(p.n, WALL + 0.2, LIP - 0.3),
-      dir: p.n > (WALL + LIP) / 2 ? 1 : -1,
+      n: p.room ? p.n : this.clear(p.on, Math.max(p.n, WALL), p.t, 0),
+      lane: THREE.MathUtils.clamp(p.n, low + 0.2, high - 0.3),
+      dir: p.n > (low + high) / 2 ? 1 : -1,
       pace: 1.05 + Math.random() * 0.5,
       drift: 0,
-      dye: DYES[Math.floor(Math.random() * DYES.length)],
+      dye: DYES[(p.look * 5 + tint) % DYES.length],
       pos: new THREE.Vector3(),
     };
     this.place(walker);
@@ -126,7 +138,8 @@ export class Crowd {
       for (let bj = cj - AROUND; bj <= cj + AROUND; bj++) {
         const key = keyOf(bi, bj);
         if (homes.has(key)) continue;
-        homes.set(key, blockOf(bi, bj).passers.filter((p) => !p.extra || !this.simple).map((p) => this.walker(p)));
+        const tint = Math.floor(Math.random() * DYES.length);
+        homes.set(key, blockOf(bi, bj).passers.filter((p) => !p.extra || !this.simple).map((p) => this.walker(p, tint)));
         moved = true;
       }
     }
@@ -189,25 +202,26 @@ export class Crowd {
     const fast = Math.abs(bike.speed);
     const wasX = p.pos.x;
     const wasZ = p.pos.z;
+    const { n, t } = p.room ?? PAVED;
     if (d < DODGE && d > 0.01) {
       const { nx, nz } = p.on;
       const jump = (4.6 * dt) / d;
-      p.n = THREE.MathUtils.clamp(p.n + (ox * nx + oz * nz) * jump, WALL, LIP);
-      p.t = THREE.MathUtils.clamp(p.t + (oz * nx - ox * nz) * jump, -LIP, LIP);
+      p.n = THREE.MathUtils.clamp(p.n + (ox * nx + oz * nz) * jump, ...n);
+      p.t = THREE.MathUtils.clamp(p.t + (oz * nx - ox * nz) * jump, ...t);
       if (fast > 2) body.startle();
     } else if (p.walks) {
       const goal = this.clear(p.on, p.lane, p.t, p.dir);
       p.drift += (THREE.MathUtils.clamp((goal - p.n) * 2.6, -1.1, 1.1) - p.drift) * Math.min(1, dt * 5);
       p.n += p.drift * dt;
       p.t += p.dir * p.pace * dt;
-      if (p.t * p.dir > p.n) {
+      if (!p.room && p.t * p.dir > p.n) {
         p.on = p.on.next[p.dir > 0 ? 0 : 1];
         p.t = -p.dir * p.n;
       }
     }
     if (d < 5 && fast > 9) body.startle();
     this.place(p);
-    if (p.walks && this.barred(p)) {
+    if (p.walks && (this.barred(p) || p.t < t[0] || p.t > t[1])) {
       p.t -= p.dir * p.pace * dt;
       p.dir = -p.dir;
       this.place(p);

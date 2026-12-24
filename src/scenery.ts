@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu';
-import { LAYERS, blockOf, forget, isBuilt, type Copy, type Layer } from './block';
+import { blockOf, forget, isBuilt } from './block';
 import { CELL, ORIGIN, LOT, cellAt, covered } from './city';
 import type { Decor } from './levels';
 import { mood } from './look';
+import { LAYERS, type Copy, type Layer } from './site';
 
 const PLACE = { place: 4, size: 3 };
 /** What is stored for every copy, by what it is made of: where it stands and its turn, its size, its dye and the colour of its lamps, or its picture and how brightly that is lit. */

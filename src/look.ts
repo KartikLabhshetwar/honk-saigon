@@ -8,7 +8,7 @@ import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { taau } from 'three/addons/tsl/display/TAAUNode.js';
 import { bring } from './bring';
-import { CELL, LOT, ORIGIN } from './city';
+import { CELL, LIGHTS, LOT, ORIGIN, PLAN, TOWN, alleyOf, planOf } from './city';
 import { RANK, later } from './later';
 import type { Level } from './levels';
 import { dice, soft } from './noise';
@@ -165,7 +165,8 @@ export function lay({ grey, bump }: Surface, size: number, depth = 1) {
   const up = facing(n, vec3(0, 0, 1), vec3(0, 1, 0), vec3(0, 1, 0));
   const tilt: any = photo(bump, at).xy.mul(2).sub(1).mul(depth);
   const bent = n.add(across.mul(tilt.x)).add(up.mul(tilt.y)).normalize();
-  return { tone: photo(grey, at).r.mul(2), normal: (cameraViewMatrix as any).transformDirection(bent) };
+  const image = photo(grey, at);
+  return { image, tone: image.r.mul(2), normal: (cameraViewMatrix as any).transformDirection(bent) };
 }
 
 /** Metres from the middle of the nearest street (x) and metres along it (y), with a number of its own for every street (z). */
@@ -188,6 +189,16 @@ const LANTERN_GAP = 1.62;
 const SILK = new THREE.Vector3(1, 0.32, 0.12);
 /** How bright the lamps of the police are. */
 const BEACON = 1.8;
+/** The lamps of parks and alleys are weaker than those of the streets, but light everything around them. */
+const GLIMMER = new THREE.Vector3(1, 0.7, 0.4).multiplyScalar(1.9);
+/** The plan of the city for the shaders: what fills a block, and on which side of its middle an alley runs. */
+const plans = new THREE.DataTexture(new Uint8Array(TOWN * TOWN * 2), TOWN, TOWN, THREE.RGFormat);
+for (let k = 0; k < TOWN * TOWN; k++) {
+  const at = [k % TOWN, Math.floor(k / TOWN)] as const;
+  plans.image.data!.set([planOf(...at) * 32, alleyOf(...at) > 0 ? 255 : 0], k * 2);
+}
+plans.wrapS = plans.wrapT = THREE.RepeatWrapping;
+plans.needsUpdate = true;
 
 /** Light that street lamps, lanterns and open shops throw at night, as the glow of a white surface at this point. */
 export const lamplight = Fn(() => {
@@ -235,11 +246,22 @@ export const lamplight = Fn(() => {
     const block: any = floor(q.div(CELL));
     const side: any = select(wide, at.x.sign(), at.y.sign().mul(2));
     const seed: any = vec3(select(wide, at.y, at.x).mul(0.27), block.x.mul(3.7).add(side), block.y.mul(5.1).add(side));
-    const open = smoothstep(-0.35, 0.35, soft(seed));
+    const plan: any = (texture(plans, block.add(0.5).div(TOWN)) as any).level(0).toVar();
+    const kind: any = plan.r.mul(255 / 32).toVar();
+    const open = smoothstep(-0.35, 0.35, soft(seed)).mul(step(kind, float(PLAN.park - 0.5)));
     const tint = mix(vec3(1, 0.6, 0.28), vec3(1, 0.86, 0.68), smoothstep(-0.4, 0.4, soft(seed.add(19))));
     const wall = select(wide, vec3(at.x.sign().negate(), 0, 0), vec3(0, 0, at.y.sign().negate())) as any;
     const spill: any = exp(out.max(0).mul(-0.36)).mul(step(-0.4, out)).mul(smoothstep(6, 1.5, p.y)).mul(wall.dot(n).mul(0.55).add(n.y.mul(0.2)).add(0.42).max(0));
     light.addAssign((tint as any).mul(open).mul(spill).mul(mix(float(0.24), float(0.9), mood.power)));
+    If(kind.greaterThan(0.5).and(out.lessThan(2)), () => {
+      const { park, alley } = LIGHTS;
+      const aside: any = plan.g.mul(2).sub(1).mul(Math.abs(alleyOf(0, 0)));
+      const ends: any = at.sign().mul(alley.off);
+      const lane: any = select(kind.lessThan(PLAN.alleyX + 0.5), vec3(ends.x, alley.y, aside), vec3(aside, alley.y, ends.y));
+      const lamp: any = select(kind.lessThan(PLAN.park - 0.5), lane, vec3(at.x.sign().mul(park.off), park.y, at.y.sign().mul(park.off)));
+      const to: any = lamp.sub(vec3(at.x, p.y, at.y)).toVar();
+      light.addAssign((vec3(GLIMMER) as any).mul(to.normalize().dot(n).mul(0.8).add(0.2).max(0)).mul(9).div(to.dot(to).add(9)).mul(mood.power));
+    });
     light.mulAssign(mood.night);
   });
   return light;
@@ -600,8 +622,9 @@ function breeze(at: any, t: any, air: any) {
 /** A hanging wire is never thinner than about a pixel, so far ones stay whole lines. */
 const taut = (at: any) => at.add((normalLocal as any).mul(at.distance(cameraPosition).mul(0.0005)));
 
-/** How bright shop lamps look by day and by night. */
+/** How bright shop lamps look by day and by night, and how strong a lamp may be to leave a glimmer when the power is out. */
 const LAMPS = [0.75, 4.6];
+const CANDLES = 1.3;
 
 /** How many times a picture is halved before it is drawn here: far leaves need more cover, or they thin out to nothing. */
 function shrunk(map: THREE.Texture) {
@@ -625,7 +648,7 @@ export function streetMaterial(map: THREE.Texture, bump: THREE.Texture, use: 'so
   const look: any = attribute('look', 'vec4');
   const dye: any = attribute('dye', 'vec3');
   const colour: any = attribute('lamp', 'vec3');
-  const lamp = abs(colour).mul(mix(step(0, colour.x).mul(LAMPS[0]), float(LAMPS[1]), mood.night)).mul(mix(float(0.03), float(1), mood.power));
+  const lamp = abs(colour).mul(mix(step(0, colour.x).mul(LAMPS[0]), float(LAMPS[1]), mood.night)).mul(mix(step(abs(colour.x), float(CANDLES)).mul(0.03), float(1), mood.power));
   const image: any = leaf ? texture(map).bias(finer.sub(0.7)) : photo(map);
   const shape = photo(bump);
   const p: any = positionWorld;
@@ -699,6 +722,24 @@ export function boardMaterial(map: THREE.Texture) {
   m.colorNode = mix(vec3(0.16, 0.165, 0.17), image.rgb.mul(grime.mul(0.22).add(0.86)), face);
   m.roughnessNode = mix(float(0.5), grime.mul(0.2).add(0.42), face);
   m.emissiveNode = image.rgb.mul(face).mul(attribute('glow', 'float')).mul(mood.night).mul(mood.power).mul(1.35).add((m.colorNode as any).mul(lamplight));
+  return m;
+}
+
+/** The water of a fountain: level in its bowls, and torn into streams where it falls. Frames laid over each other make those look clear. */
+export function fallsMaterial(layered: boolean) {
+  const m = placed(solid({ side: THREE.DoubleSide }));
+  const p: any = positionGeometry;
+  const level: any = step(0.9, (normalGeometry as any).y);
+  const way: any = p.xz.normalize();
+  const run = (size: number, pace: number): any => soft(vec3(way.x.mul(size), p.y.mul(1.3).add((time as any).mul(pace)), way.y.mul(size)));
+  const torn: any = run(8, 2.3).mul(0.55).add(run(21, 3.6).mul(0.65)).add(0.42);
+  const wave = (turn: number): any => soft(vec3(p.x.mul(5), (time as any).mul(1.3).add(turn), p.z.mul(5))).mul(0.16);
+  const still = (cameraViewMatrix as any).transformDirection(vec3(wave(0), 1, wave(40)).normalize());
+  m.maskNode = level.greaterThan(0.5).or((layered ? restless.mul(0.8).add(0.1) : float(0.45)).lessThan(torn));
+  m.colorNode = mix(vec3(0.62, 0.68, 0.7), vec3(0.02, 0.042, 0.04), level);
+  m.normalNode = select(level.greaterThan(0.5), still, normalView);
+  m.roughnessNode = mix(float(0.3), float(0.06), level);
+  m.emissiveNode = (m.colorNode as any).mul(lamplight);
   return m;
 }
 

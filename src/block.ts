@@ -1,77 +1,21 @@
 import * as THREE from 'three/webgpu';
-import { COATS } from './assets';
-import { ALLEY, CELL, HALF_BLOCK, KERB, LOT, PLAN, ROAD, SIDES, alleyOf, blockCenter, cellAt, chanceAt, covered, inCell, isOpen, nodePos, planOf } from './city';
-import type { Passer, Pavement } from './crowd';
+import { ALLEY, CELL, HALF_BLOCK, KERB, LOT, PLAN, ROAD, SIDES, alleyOf, cellAt, covered, inCell, isOpen, nodePos, planOf } from './city';
+import type { Pavement } from './crowd';
+import { furnish } from './grounds';
 import type { Decor } from './levels';
 import type { Place } from './nav';
 import { rampOf } from './ramps';
-
-/** The boxes of a block come in layers, and each layer is drawn as one. */
-export const LAYERS = ['walks', 'kerb', 'lines', 'houses', 'trim', 'signs'] as const;
-export type Layer = (typeof LAYERS)[number];
-
-/** One thing from the street's models: its place and turn, its size, its dye and the colour of its lamps. */
-export interface Copy {
-  kind: string;
-  data: number[];
-}
-
-/** Things that stand together and are shown or skipped as one. */
-export interface Cluster extends Place {
-  copies: Copy[];
-  /** Only out for this occasion. */
-  decor?: Decor;
-  /** The share of the usual distance from which on the simple shapes will do. */
-  near?: number;
-  /** Left out where the picture has to be simple. */
-  extra?: boolean;
-}
-
-/** Something that takes up room on one side of a block: n is metres out from its middle, t is metres along the kerb. */
-export interface Thing {
-  n: number;
-  t: number;
-  r: number;
-  /** Only out for this occasion. */
-  decor?: Decor;
-}
-
-/** A piece of a block that is full of houses: its middle and how far it reaches from there. */
-interface Wall extends Place {
-  wide: number;
-  long: number;
-}
-
-/** Everything on one block of the city and on the two streets at its near corner. */
-export interface Block extends Place {
-  boxes: Record<Layer, Float32Array>;
-  clusters: Cluster[];
-  sides: Pavement[];
-  walls: Wall[];
-  /** Round things that stop a bike. */
-  solids: (Place & { r: number })[];
-  passers: Passer[];
-}
+import { BULBS, CLOTHS, DARK, LACQUERS, LAYERS, SODIUM, Site, WHITE, along, atNight, dyes, type Block, type Cluster, type Dye, type Front, type Layer, type Thing } from './site';
 
 /** What the city is dressed up for right now. */
 export const occasion: { now?: Decor } = {};
 /** Whether a thing stands there today. */
 export const isOut = ({ decor }: Thing) => !decor || decor === occasion.now;
 
-type Dye = readonly number[];
-const dyes = (...hex: number[]): Dye[] => hex.map((h) => new THREE.Color(h).toArray());
 const PAINTS = dyes(0xe6d6a8, 0xdfbf6a, 0xded8c6, 0xd3c6a4, 0xabcbb4, 0x9fc0cf, 0xd99a7a, 0xdeb3a2, 0xb7b2a6, 0x7fb0a6, 0xd2983c, 0xcfae84, 0xc0cf9f, 0xece4d2, 0xe9dfc6, 0xe3c98a, 0xc46f52, 0x8fb3c9);
 const CEMENT = PAINTS[8];
 const SHUTTERS = dyes(0x2f5d4e, 0x3c6f73, 0x2f4f6e, 0x5b3a28, 0xd8d4c8, 0x7a7f80, 0x7d2a22, 0x9a8a5a);
-const CLOTHS = dyes(0x9c1f22, 0x1f6b55, 0x24508a, 0xb9781d, 0x2e7d8c, 0x7c2b3c, 0xa33a1e);
-const BULBS = dyes(0xffb867, 0xffd19a, 0xffe6c4, 0xe3ecff);
-const LACQUERS = COATS.map((c) => c.toArray());
-const SODIUM = [1, 0.7, 0.38];
-const WHITE = [1, 1, 1];
-const DARK = [0, 0, 0];
 const SHINE = [-1.2, -1.2, -1.2];
-/** A lamp in a dye that burns only at night, so bright. */
-const atNight = (dye: Dye, strength: number) => dye.map((v) => -v * strength);
 /** In the order of the pictures in signs.webp. */
 export const SHOPS = ['bakery', 'orchard', 'coffee', 'noodles', 'garage', 'tailor', 'lanterns', 'grocery', 'shut', 'clinic'];
 const OPEN = [0, 1, 2, 2, 3, 3, 4, 5, 6, 7, 7, 8, 9];
@@ -109,50 +53,6 @@ const SIGN_H = 153 / 2048;
 /** Where a named picture sits in signs.webp: wide boards on top, three for each kind of shop, tall ones along the bottom. */
 const board = (name: number) => [(name % 3) * SIGN_W, 1 - (Math.floor(name / 3) + 1) * SIGN_H, SIGN_W - 0.001, SIGN_H - 0.001];
 const blade = (k: number) => [k / 16, 0, 1 / 16, 0.25];
-
-/** A straight line that things stand along: the place it is measured from, and the way out from the houses. */
-interface Front extends Place {
-  nx: number;
-  nz: number;
-}
-type At = (n: number, t: number) => readonly [x: number, z: number];
-const along = ({ x, z, nx, nz }: Front): At => (n, t) => [x + nx * n - nz * t, z + nz * n + nx * t];
-
-/** A block while it is being built. */
-class Site {
-  readonly middle: THREE.Vector3;
-  readonly chance: () => number;
-  /** A chance of its own for what occasions bring, so that the houses stay the same for all of them. */
-  readonly festive: () => number;
-  readonly boxes = Object.fromEntries(LAYERS.map((l) => [l, [] as number[]])) as Record<Layer, number[]>;
-  readonly clusters: Cluster[] = [];
-  readonly solids: Block['solids'] = [];
-
-  constructor(bi: number, bj: number) {
-    this.middle = blockCenter(bi, bj);
-    this.chance = chanceAt(bi, bj, 1);
-    this.festive = chanceAt(bi, bj, 2);
-  }
-
-  pick<T>(from: readonly T[]) {
-    return from[Math.floor(this.chance() * from.length)];
-  }
-
-  box(layer: Layer, [x, z]: readonly [number, number], y: number, wide: number, tall: number, deep: number, yaw = 0, more: Dye = []) {
-    this.boxes[layer].push(x, y, z, yaw, wide, tall, deep, ...more);
-  }
-
-  /** A place for things that belong together. */
-  stand([x, z]: readonly [number, number], more: Partial<Cluster> = {}) {
-    const cluster: Cluster = { x, z, copies: [], ...more };
-    this.clusters.push(cluster);
-    return cluster;
-  }
-
-  put(cluster: Cluster, kind: string, [x, z]: readonly [number, number], y: number, yaw: number, size: Dye = WHITE, dye: Dye = WHITE, lamp: Dye = DARK) {
-    cluster.copies.push({ kind, data: [x, y, z, yaw, ...size, ...dye, ...lamp] });
-  }
-}
 
 /** How a row of houses is built: from where to where along its line, how deep they are, and which of its ends show their side to a street or an alley. */
 interface Row {
@@ -286,10 +186,9 @@ function build(site: Site, bi: number, bj: number) {
   }
 }
 
-/** Puts poles, cables, trees, carts, seats, parked bikes and what each occasion brings on the pavements, and says where people walk. */
+/** Puts poles, cables, trees, carts, seats, parked bikes, people and what each occasion brings on the pavements. */
 function dress(site: Site, bi: number, bj: number) {
   const { chance, festive, middle } = site;
-  const passers: Passer[] = [];
   const plan = planOf(bi, bj);
   const open = isOpen(bi, bj);
   const alleyX = plan === PLAN.alleyX;
@@ -377,10 +276,10 @@ function dress(site: Site, bi: number, bj: number) {
       }
     }
     for (const extra of [false, true]) {
-      passers.push({ on, n: LOT + 1.2 + chance() * 1.5, t: (chance() - 0.5) * LOT * 1.8, look: Math.floor(chance() * 1000), walks: chance() < 0.6, yaw: yaw + (chance() - 0.5) * 3, extra });
+      site.bring({ on, n: LOT + 1.2 + chance() * 1.5, t: (chance() - 0.5) * LOT * 1.8, walks: chance() < 0.6, yaw: yaw + (chance() - 0.5) * 3, extra });
     }
   }
-  return { sides, passers };
+  return sides;
 }
 
 /** Paints the lane dashes and zebra crossings of the streets that leave the near corner of a block, and puts up their ramps. */
@@ -402,30 +301,34 @@ function pave(site: Site, bi: number, bj: number) {
   }
 }
 
-/** Where the houses of a block stop whoever rides into them. */
-function wallsOf(bi: number, bj: number, { x, z }: Place): Wall[] {
+/** Makes the houses of a block stop whoever rides into them. */
+function close({ middle: { x, z }, walls }: Site, bi: number, bj: number) {
   const plan = planOf(bi, bj);
-  if (plan >= PLAN.park) return [];
-  if (plan === PLAN.houses) return [{ x, z, wide: LOT, long: LOT }];
-  return [-1, 1].map((way) => {
+  if (plan === PLAN.houses) return void walls.push({ x, z, wide: LOT, long: LOT });
+  for (const way of [-1, 1]) {
     const from = alleyOf(bi, bj) + way * ALLEY;
     const half = Math.abs(way * LOT - from) / 2;
     const middle = (way * LOT + from) / 2;
-    return plan === PLAN.alleyX ? { x, z: z + middle, wide: LOT, long: half } : { x: x + middle, z, wide: half, long: LOT };
-  });
+    walls.push(plan === PLAN.alleyX ? { x, z: z + middle, wide: LOT, long: half } : { x: x + middle, z, wide: half, long: LOT });
+  }
 }
 
 function raise(bi: number, bj: number): Block {
   const site = new Site(bi, bj);
   const { x, z } = site.middle;
   const size = HALF_BLOCK * 2;
-  site.box('walks', [x, z], 0, size - 0.3, KERB, size - 0.3);
+  if (planOf(bi, bj) !== PLAN.square) site.box('walks', [x, z], 0, size - 0.3, KERB, size - 0.3);
   for (const [nx, nz] of SIDES) site.box('kerb', [x + nx * (HALF_BLOCK - 0.15), z + nz * (HALF_BLOCK - 0.15)], 0, size, 0.25, 0.34, Math.atan2(nx, nz));
   pave(site, bi, bj);
-  if (!isOpen(bi, bj)) build(site, bi, bj);
-  const { sides, passers } = dress(site, bi, bj);
+  if (!isOpen(bi, bj)) {
+    build(site, bi, bj);
+    close(site, bi, bj);
+  }
+  const sides = dress(site, bi, bj);
+  furnish(site, bi, bj, sides);
   const boxes = Object.fromEntries(LAYERS.map((l) => [l, new Float32Array(site.boxes[l])])) as Block['boxes'];
-  return { x, z, boxes, clusters: site.clusters, sides, walls: wallsOf(bi, bj, site.middle), solids: site.solids, passers };
+  const { clusters, walls, solids, plants, passers } = site;
+  return { x, z, boxes, clusters, sides, walls, solids, plants, passers };
 }
 
 const blocks = new Map<number, Block>();
@@ -472,31 +375,40 @@ export function randomSpot(rand: () => number, { x, z }: Place): Spot {
   return { pos: at(WAIT), curb: at(HALF_BLOCK + 2.5), facing: Math.atan2(nx, nz) };
 }
 
+/** From how high up low things are not in the way, and what counts as touching. */
+const OVER = 1;
+const TOUCH = 0.001;
+
 /** Pushes somebody of that size out of houses, trees and carts, and tells whether they were in there. */
 export function collideCity(p: THREE.Vector3, r: number) {
   let hit = false;
   const { walls, solids } = blockOf(cellAt(p.x), cellAt(p.z));
-  for (const { x, z, wide, long } of walls) {
+  const leave = (x: number, z: number, away: number) => {
+    const [ox, oz] = [p.x - x, p.z - z];
+    const d = Math.hypot(ox, oz);
+    if (d >= away || d < TOUCH) return;
+    p.x = x + (ox / d) * away;
+    p.z = z + (oz / d) * away;
+    hit = true;
+  };
+  for (const { x, z, wide, long, low } of walls) {
+    if (low && p.y > OVER) continue;
     const [dx, dz] = [p.x - x, p.z - z];
-    const [ex, ez] = [wide + r - Math.abs(dx), long + r - Math.abs(dz)];
-    if (ex <= 0 || ez <= 0) continue;
+    const [ex, ez] = [wide - Math.abs(dx), long - Math.abs(dz)];
+    if (Math.min(ex, ez) < -TOUCH) {
+      leave(x + THREE.MathUtils.clamp(dx, -wide, wide), z + THREE.MathUtils.clamp(dz, -long, long), r);
+      continue;
+    }
     if (ex < ez) p.x = x + Math.sign(dx) * (wide + r);
     else p.z = z + Math.sign(dz) * (long + r);
     hit = true;
   }
-  for (const s of solids) {
-    const ox = p.x - s.x;
-    const oz = p.z - s.z;
-    const d = Math.hypot(ox, oz);
-    const min = s.r + r;
-    if (d < min && d > 0.001) {
-      p.x = s.x + (ox / d) * min;
-      p.z = s.z + (oz / d) * min;
-      hit = true;
-    }
-  }
+  for (const s of solids) if (!s.low || p.y <= OVER) leave(s.x, s.z, s.r + r);
   return hit;
 }
+
+/** Whether a hedge or flowers grow in a place. */
+export const overgrown = ({ x, z }: Place) => blockOf(cellAt(x), cellAt(z)).plants.some((p) => Math.abs(x - p.x) < p.wide && Math.abs(z - p.z) < p.long);
 
 /** Points at the nearest door and returns how many metres of open ground lie before its wall. */
 export function nearestDoor(p: THREE.Vector3, out: THREE.Vector3) {
