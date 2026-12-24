@@ -7,7 +7,7 @@ import { Bike, Input } from './bike';
 import { Traffic } from './traffic';
 import { Fares, vnd } from './fares';
 import { Hud, type Errand } from './hud';
-import { Sfx } from './audio';
+import { PLACES, Sfx } from './audio';
 import { LEVELS, NIGHT_INDEX, NIGHT_SHIFT, loadNightBest, loadProgress, nightRamp, nightUnlocked, saveNightBest, saveProgress, starsFor, timeBonus } from './levels';
 import { loadAssets } from './assets';
 import { ahead, bearing, route } from './nav';
@@ -17,6 +17,7 @@ import { Run, loadGoals } from './goals';
 import { dailyLevel, dailyRng, dayNumber, finishDaily, loadDaily, shareText, startDaily } from './daily';
 import { bank, buyUpgrade, choosePaint, loadGarage, paintColor, perks, saveGarage, type UpgradeId } from './garage';
 import { StreetEvents } from './events';
+import { BEAT } from './liondance';
 import { steady } from './show';
 import { Effects } from './effects';
 import { Net } from './net';
@@ -68,7 +69,7 @@ const bike = new Bike(scene, assets);
 const traffic = new Traffic(scene, Math.max(...LEVELS.map((l) => l.traffic)), Math.max(...LEVELS.map((l) => l.cyclos)), assets, coarse);
 const fares = new Fares(scene, assets);
 const chain = new Chain();
-const sfx = new Sfx();
+const sfx = new Sfx(coarse);
 const hud = new Hud(root, onAction);
 const shutter = new Shutter(root);
 const net = new Net();
@@ -118,7 +119,7 @@ const goals = loadGoals();
 let run = new Run(goals, 0);
 const garage = loadGarage();
 let perk = perks(garage);
-let lastMood = 'neutral' as typeof fares.mood;
+let lastLine = 0;
 let endless = false;
 let nightBest = loadNightBest();
 let rampTraffic = 0;
@@ -199,7 +200,7 @@ function showMenu() {
   setTouch(false);
   sfx.setEngine(0, false);
   sfx.setRain(false);
-  sfx.setAmbience(false, false);
+  sfx.setAmbience(false);
   sfx.playMusic('menu');
   hud.countdown('');
   strollOut();
@@ -264,7 +265,7 @@ function ride() {
   hud.legend(true);
   setTouch(true);
   sfx.playMusic(level.track);
-  sfx.setAmbience(true, level.night);
+  sfx.setAmbience(true, PLACES[level.track]);
 }
 
 /** Changes the scene while the picture is dark and brings it back once its light is ready. */
@@ -280,13 +281,14 @@ function pause() {
   resumeTo = state;
   state = 'pause';
   setTouch(false);
-  sfx.setEngine(0, false);
+  sfx.hold(true);
   hud.pause(sfx.muted);
 }
 
 function resume() {
   if (state !== 'pause') return;
   state = resumeTo;
+  sfx.hold(false);
   hud.hideOverlay();
   setTouch(true);
 }
@@ -300,7 +302,7 @@ function finish() {
   hud.showHud(false);
   sfx.setEngine(0, false);
   sfx.setRain(false);
-  sfx.setAmbience(false, false);
+  sfx.setAmbience(false);
   won = endless ? fares.cash > nightBest : starsFor(fares.cash, level.goal) > 0;
   showResult(banked);
   const id = boardId();
@@ -313,19 +315,24 @@ function showResult(banked: number) {
     const record = fares.cash > nightBest;
     nightBest = Math.max(nightBest, fares.cash);
     saveNightBest(nightBest);
-    if (record) sfx.levelComplete();
-    else sfx.levelFail();
+    if (record) {
+      sfx.record();
+      sfx.cheer();
+    } else sfx.levelFail();
     hud.nightResult(fares.cash, fares.rides, nightBest, record);
     return;
   }
   const earned = starsFor(fares.cash, level.goal);
-  if (earned > 0) sfx.levelComplete();
-  else sfx.levelFail();
+  const prevBest = progress.best[levelIndex] ?? 0;
+  if (earned === 0) sfx.levelFail();
+  else if (!daily && prevBest > 0 && fares.cash > prevBest) sfx.record();
+  else sfx.levelComplete();
+  sfx.stars(earned);
+  if (earned === 3) sfx.cheer();
   if (daily) {
     hud.dailyResult(daily.day, level, fares.cash, fares.rides, !daily.scored, daily.scored ? finishDaily(fares.cash) : loadDaily());
     return;
   }
-  const prevBest = progress.best[levelIndex] ?? 0;
   const record = fares.cash > prevBest;
   progress.best[levelIndex] = Math.max(prevBest, fares.cash);
   progress.stars[levelIndex] = Math.max(progress.stars[levelIndex] ?? 0, earned);
@@ -339,7 +346,7 @@ function onAction(action: string, arg?: string) {
   if (shutter.busy) return;
   boardShown = '';
   sfx.start();
-  sfx.uiClick();
+  sfx.uiClick(action === 'back' || action === 'menu');
   if (action === 'level') browse(Number(arg));
   else if (action === 'daily') browse('daily');
   else if (action === 'share') void share();
@@ -477,6 +484,7 @@ function play(dt: number) {
   let crashed = bike.update(dt, input, 9 - 6.5 * wet * perk.wetLoss);
   const street = events.update(dt, bike, fares, traffic);
   crashed = street === 'crash' || crashed;
+  if (street === 'fine' || street === 'warning') sfx.whistle(camera, events.mid, street === 'fine');
   if (street === 'fine') sfx.chime(false);
   traffic.update(dt, bike);
   const hit = traffic.collide(bike);
@@ -534,13 +542,13 @@ function play(dt: number) {
     if (bonus > 0) {
       clock += bonus;
       hud.timeBonus(bonus);
+      sfx.timeBonus();
     }
   }
   if (ev === 'fail') sfx.chime(false);
-  sfx.setEngine(bike.speed, true);
-  if (fares.mood !== lastMood) {
-    lastMood = fares.mood;
-    if (lastMood !== 'neutral' && fares.phase === 'riding') sfx.bark(fares.persona.id, lastMood);
+  if (fares.talkCount !== lastLine) {
+    lastLine = fares.talkCount;
+    sfx.bark(fares.speaker.id, fares.mood);
   }
   if (!fares.holding) clock -= dt;
   elapsed += dt;
@@ -653,8 +661,12 @@ renderer.setAnimationLoop((time) => {
   if (state !== 'pause') {
     city.crowd.update(dt, camera.position, bike);
     effects.ride(bike, wet, dt, events.wading);
+    if (state === 'play' || state === 'countdown') sfx.ride(bike, wet, events.wading);
     effects.update(dt, camera);
   }
+  const riding = state !== 'menu' && state !== 'result';
+  sfx.hear(camera, riding ? traffic.list : []);
+  sfx.drums(camera, riding && events.kind === 'lion' && events.active ? events.tail : null, events.time * BEAT, BEAT);
   weather(dt);
   sun.target.position.copy(bike.pos).addScaledVector(bike.forward(rel), 22);
   sun.position.copy(sun.target.position).addScaledVector(mood.sunDir.value, 160);

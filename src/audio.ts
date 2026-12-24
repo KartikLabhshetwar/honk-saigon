@@ -1,40 +1,77 @@
+import type { Camera } from 'three/webgpu';
+import type { Bike } from './bike';
 import type { Track } from './levels';
 import type { PersonaId } from './personas';
+import type { Sound } from './sound/bank';
+import { Engine } from './sound/engine';
+import { Ear, Loop, Mixer, type Cue, type Point } from './sound/mix';
+import { Street, type Vehicle } from './sound/street';
 
 export type BarkMood = 'happy' | 'scared' | 'angry' | 'neutral';
+export type Place = 'day' | 'evening' | 'night' | 'market' | 'storm' | 'match' | 'blackout';
 
 const MUTE_KEY = 'honk-saigon-muted';
-const MUSIC_GAIN = 0.28;
+const MUSIC_GAIN = 0.54;
 const MUSIC_FADE = 1.6;
-const BASE = `${import.meta.env.BASE_URL}audio/`;
-
-const SFX = {
-  horn: 'sfx/horn.mp3',
-  engine: 'sfx/engine.mp3',
-  engineRev: 'sfx/engine-rev.mp3',
-  crashMetal1: 'sfx/crash-metal-1.mp3',
-  crashMetal2: 'sfx/crash-metal-2.mp3',
-  crashPlastic1: 'sfx/crash-plastic-1.mp3',
-  crashPlastic2: 'sfx/crash-plastic-2.mp3',
-  coins: 'sfx/coins.mp3',
-  register: 'sfx/register.mp3',
-  whoosh: 'sfx/whoosh.mp3',
-  click: 'sfx/click.mp3',
-  ambDay: 'sfx/ambience-day.mp3',
-  ambNight: 'sfx/ambience-night.mp3',
-  rain: 'sfx/rain.mp3',
-  note: 'sfx/note.mp3',
-  pickup: 'sfx/pickup.mp3',
-  lose: 'sfx/level-fail.mp3',
-  voiceF: 'voice/voice-female.mp3',
-  voiceM: 'voice/voice-male.mp3',
-} as const;
-
-type SfxName = keyof typeof SFX;
-
+const TOP_SPEED = 19;
 const PHRASE = 0.9;
+/** How many beats a second the recording of the lion dance has. */
+const DRUM_PACE = 2.5;
+const { max, min, random } = Math;
 
-const VOICES: Record<PersonaId, { file: SfxName; rate: number }> = {
+/** Where every shift takes place. */
+export const PLACES: Record<Track, Place> = {
+  menu: 'day',
+  morning: 'day',
+  noon: 'market',
+  monsoon: 'day',
+  night: 'night',
+  festival: 'evening',
+  sunset: 'evening',
+  flowers: 'market',
+  storm: 'storm',
+  match: 'match',
+  blackout: 'blackout',
+};
+
+/** How loud a place is, how often people honk there, and what else is heard now and then: the sounds, the pauses between them in seconds and their loudness. */
+const STREETS: Record<Place, { vol: number; bustle: number; also?: { sounds: Sound[]; gap: [number, number]; vol: number } }> = {
+  day: { vol: 0.5, bustle: 1 },
+  evening: { vol: 0.52, bustle: 1.2 },
+  night: { vol: 0.57, bustle: 0.9 },
+  market: { vol: 0.53, bustle: 1.3 },
+  storm: { vol: 0.58, bustle: 0.5 },
+  match: { vol: 0.63, bustle: 3, also: { sounds: ['airHorn', 'vuvuzela', 'cheerSmall', 'vuvuzela', 'roar'], gap: [1.5, 5], vol: 0.3 } },
+  blackout: { vol: 0.49, bustle: 0.4, also: { sounds: ['dog1', 'dog2'], gap: [5, 14], vol: 0.2 } },
+};
+
+const WET: Sound[] = ['rainLight', 'rainHeavy', 'spray', 'splash1', 'splash2', 'wade', 'windHowl', 'thunderNear1', 'thunderNear2', 'thunderFar1', 'thunderFar2'];
+/** The sounds that belong to single shifts. */
+const NEEDS: Partial<Record<Track, Sound[]>> = {
+  monsoon: WET,
+  storm: WET,
+  night: ['whistleLong', 'whistleShort', ...WET],
+  festival: ['lionDrums', ...WET],
+  match: ['airHorn', 'vuvuzela', 'cheerSmall', 'roar'],
+  blackout: ['dog1', 'dog2'],
+};
+const DOWNPOURS: Track[] = ['monsoon', 'storm'];
+
+/** Semitones from the zither, which is tuned to B, to the key of each track. */
+const KEYS: Record<Track, number> = { menu: -3, morning: 0, noon: 3, monsoon: 4, night: -4, festival: 3, sunset: -4, flowers: 0, storm: -1, match: 0, blackout: -1 };
+const SLOT = 1.1;
+/** What the zither plays: for every note its step on the scale, when it comes and how loud it is. */
+type Tune = [step: number, at: number, vol: number][];
+const TICK: Tune = [[2, 0, 0.42]];
+const GO: Tune = [[5, 0, 0.46], [7, 0.02, 0.46]];
+const WELCOME: Tune = [[2, 0, 0.37], [4, 0.08, 0.4], [5, 0.16, 0.46]];
+const THANKS: Tune = [[4, 0.1, 0.3], [5, 0.18, 0.3], [7, 0.26, 0.38]];
+const MORE_TIME: Tune = [[6, 0, 0.33], [7, 0.07, 0.33], [8, 0.14, 0.4]];
+const SORRY: Tune = [[3, 0, 0.46], [0, 0.17, 0.5]];
+const CASHED: Tune = [[5, 0, 0.32], [7, 0.07, 0.36]];
+const STARS: Tune = [[5, 0.6, 0.42], [7, 0.82, 0.44], [9, 1.04, 0.46]];
+
+const VOICES: Record<PersonaId, { file: Sound; rate: number }> = {
   aunty: { file: 'voiceF', rate: 1.04 },
   student: { file: 'voiceM', rate: 1.18 },
   business: { file: 'voiceM', rate: 0.9 },
@@ -44,10 +81,10 @@ const VOICES: Record<PersonaId, { file: SfxName; rate: number }> = {
 };
 
 const MOODS: Record<BarkMood, { rate: number; vol: number }> = {
-  happy: { rate: 1.06, vol: 0.42 },
-  scared: { rate: 1.16, vol: 0.48 },
-  angry: { rate: 0.93, vol: 0.5 },
-  neutral: { rate: 1, vol: 0.38 },
+  happy: { rate: 1.06, vol: 0.9 },
+  scared: { rate: 1.16, vol: 0.98 },
+  angry: { rate: 0.93, vol: 1 },
+  neutral: { rate: 1, vol: 0.82 },
 };
 
 function readMuted(): boolean {
@@ -66,9 +103,9 @@ function writeMuted(m: boolean) {
   }
 }
 
-function pick<T>(items: T[]): T {
-  return items[Math.floor(Math.random() * items.length)];
-}
+const pick = <T,>(items: readonly T[]): T => items[Math.floor(random() * items.length)];
+const between = (lo: number, hi: number) => lo + random() * (hi - lo);
+const clamp = (x: number) => min(1, max(0, x));
 
 interface MusicVoice {
   track: Track;
@@ -76,53 +113,46 @@ interface MusicVoice {
   src?: AudioBufferSourceNode;
 }
 
-interface Loop {
-  gain: GainNode;
-  src?: AudioBufferSourceNode;
-}
+/** The loops that follow the ride. */
+type Follower = 'windRide' | 'windHowl' | 'skid' | 'spray' | 'wade' | 'rainLight' | 'rainHeavy' | 'lionDrums';
 
+/** Everything the game sounds like. Every method may be called before `start`. */
 export class Sfx {
-  private ctx?: AudioContext;
-  private master?: GainNode;
-  private bus?: GainNode;
-  private musicBus?: GainNode;
-  private duckGain?: GainNode;
-  private pending = new Map<string, Promise<AudioBuffer | null>>();
-  private buffers = new Map<string, AudioBuffer>();
+  private coarse: boolean;
+  private mix?: Mixer;
+  private engine?: Engine;
+  private street?: Street;
+  private loops = new Map<Follower, Loop>();
+  private bed?: { place: Place; loop: Loop };
+  private ear = new Ear();
   private music?: MusicVoice;
   private wantTrack?: Track;
+  private place?: Place;
+  private raining = false;
+  private wading = false;
   private isMuted = readMuted();
   private musicVolume = 1;
-  private idle?: Loop;
-  private rev?: Loop;
-  private rain?: Loop;
-  private day?: Loop;
-  private night?: Loop;
   private horn?: GainNode;
   private lastBark = 0;
+  private lastWhistle = 0;
+  private nextThunder = 0;
+  private nextGuest = 0;
+
+  constructor(coarse = false) {
+    this.coarse = coarse;
+  }
 
   start() {
-    if (this.ctx) return void this.ctx.resume();
-    const ctx = (this.ctx = new AudioContext());
-    this.master = ctx.createGain();
-    this.master.gain.value = this.isMuted ? 0 : 1;
-    const limiter = new DynamicsCompressorNode(ctx, { threshold: -6, knee: 0, ratio: 20, attack: 0.001, release: 0.12 });
-    this.master.connect(limiter).connect(ctx.destination);
-    this.bus = ctx.createGain();
-    this.bus.connect(this.master);
-    this.musicBus = ctx.createGain();
-    this.musicBus.gain.value = MUSIC_GAIN * this.musicVolume;
-    this.duckGain = ctx.createGain();
-    const comp = ctx.createDynamicsCompressor();
-    this.musicBus.connect(this.duckGain).connect(comp).connect(this.master);
-
-    this.idle = this.loop('engine');
-    this.rev = this.loop('engineRev');
-    this.rain = this.loop('rain');
-    this.day = this.loop('ambDay');
-    this.night = this.loop('ambNight');
-    for (const name of Object.keys(SFX) as SfxName[]) void this.load(SFX[name]);
+    if (this.mix) return this.mix.wake();
+    const mix = (this.mix = new Mixer(new AudioContext(), this.isMuted));
+    this.engine = new Engine(mix);
+    this.street = new Street(mix, this.coarse ? 4 : 7);
+    for (const name of ['windRide', 'windHowl', 'skid', 'spray', 'wade', 'rainLight', 'rainHeavy'] as const) this.loops.set(name, new Loop(mix, name, mix.world));
+    this.loops.set('lionDrums', new Loop(mix, 'lionDrums', mix.world, true));
+    this.setMusicVolume(this.musicVolume);
     if (this.wantTrack) this.playMusic(this.wantTrack);
+    if (this.place) this.setAmbience(true, this.place);
+    if (this.raining) this.setRain(true);
     if (import.meta.env.DEV) (globalThis as { honkAudio?: Sfx }).honkAudio = this;
   }
 
@@ -133,37 +163,27 @@ export class Sfx {
   setMuted(m: boolean) {
     this.isMuted = m;
     writeMuted(m);
-    if (this.ctx && this.master) this.master.gain.setTargetAtTime(m ? 0 : 1, this.ctx.currentTime, 0.05);
+    this.mix?.mute(m);
   }
 
   setMusicVolume(v: number) {
-    this.musicVolume = Math.min(1, Math.max(0, v));
-    if (this.ctx && this.musicBus) this.musicBus.gain.setTargetAtTime(MUSIC_GAIN * this.musicVolume, this.ctx.currentTime, 0.1);
+    this.musicVolume = clamp(v);
+    this.mix?.music.gain.setTargetAtTime(MUSIC_GAIN * this.musicVolume, this.mix.now, 0.1);
+  }
+
+  /** Silences the game while it is paused. The drums start again afterwards, on the beat of the dance that stood still. */
+  hold(on: boolean) {
+    this.mix?.hold(on);
+    if (!on) this.loops.get('lionDrums')?.set(0, 0);
   }
 
   playMusic(track: Track) {
     this.wantTrack = track;
-    if (!this.ctx || !this.musicBus || this.music?.track === track) return;
-    this.fadeOutMusic();
-    const ctx = this.ctx;
-    const gain = ctx.createGain();
-    gain.gain.value = 0;
-    gain.connect(this.musicBus);
-    const voice: MusicVoice = { track, gain };
-    this.music = voice;
-    const path = `music/${track}.mp3`;
-    void this.load(path).then((buf) => {
-      this.pending.delete(path);
-      this.buffers.delete(path);
-      if (!buf || this.music !== voice) return;
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      src.loop = true;
-      src.connect(gain);
-      src.start();
-      voice.src = src;
-      gain.gain.setTargetAtTime(1, ctx.currentTime, MUSIC_FADE / 3);
-    });
+    const { mix } = this;
+    if (!mix) return;
+    mix.bank.stock(NEEDS[track] ?? []);
+    if (this.music?.track !== track) this.begin(mix, track);
+    mix.hold(false);
   }
 
   stopMusic() {
@@ -171,181 +191,278 @@ export class Sfx {
     this.fadeOutMusic();
   }
 
-  setEngine(speed: number, on: boolean) {
-    if (!this.ctx || !this.idle || !this.rev) return;
-    const t = this.ctx.currentTime;
-    const s = Math.min(1, Math.abs(speed) / 19);
-    const blend = Math.min(1, s / 0.4) * (Math.PI / 2);
-    this.idle.src?.playbackRate.setTargetAtTime(0.95 + s * 0.8, t, 0.1);
-    this.rev.src?.playbackRate.setTargetAtTime(0.75 + s * 0.6, t, 0.1);
-    this.idle.gain.gain.setTargetAtTime(on ? Math.cos(blend) * 0.13 : 0, t, 0.12);
-    this.rev.gain.gain.setTargetAtTime(on ? Math.sin(blend) * (0.13 + s * 0.12) : 0, t, 0.12);
+  /** The bike from frame to frame: engine and wind, tyres, water and kerbs. */
+  ride(bike: Pick<Bike, 'speed' | 'gas' | 'slide' | 'thump'>, wet: number, wading: boolean) {
+    const pace = clamp(Math.abs(bike.speed) / TOP_SPEED);
+    this.setEngine(bike.speed, true, bike.gas);
+    this.skid(bike.slide * (1 - 0.8 * wet));
+    this.loop('spray', wading || wet < 0.35 ? 0 : 0.42 * wet * pace ** 1.3, 0.3, 0.8 + 0.4 * pace);
+    this.loop('wade', wading ? 0.55 * clamp(pace * 4) : 0, 0.3, 0.9 + pace);
+    if (wading && !this.wading) this.splash();
+    this.wading = wading;
+    if (bike.thump > 0) this.land(bike.thump * 0.6);
+  }
+
+  /** `gas` is how far the grip is turned, from 0 to 1. */
+  setEngine(speed: number, on: boolean, gas = 0.5) {
+    this.engine?.run(speed, on, gas);
+    const pace = on ? clamp(Math.abs(speed) / TOP_SPEED) : 0;
+    this.loop('windRide', 0.58 * pace * pace, 0.4, 0.75 + 0.5 * pace);
+    if (!on) for (const name of ['skid', 'spray', 'wade'] as const) this.loop(name, 0, 0.2);
+  }
+
+  /** Tyres that slide over the road, from 0 to 1. */
+  skid(amount: number) {
+    this.loop('skid', 0.62 * clamp(amount), amount > 0 ? 0.05 : 0.18, 0.94 + 0.12 * clamp(amount));
+  }
+
+  /** Holds the bike at more than full gas, with the wind to go with it. */
+  boost(on: boolean) {
+    const { engine, mix } = this;
+    if (!engine || !mix || on === engine.push > 0) return;
+    engine.push = on ? 1 : 0;
+    if (on) mix.play('whoosh', mix.world, { vol: 0.54, rate: 0.62, echo: 0.3 });
+  }
+
+  /** The wheels leave the ground. */
+  launch() {
+    if (!this.engine || !this.mix) return;
+    this.engine.box.flying = true;
+    this.mix.play('whoosh', this.mix.world, { vol: 0.5, rate: 0.78, echo: 0.25 });
+  }
+
+  /** The wheels come down on the road, from a kerb to a big jump. */
+  land(strength: number) {
+    if (!this.engine || !this.mix) return;
+    const hard = clamp(strength);
+    const { world } = this.mix;
+    this.engine.box.flying = false;
+    this.mix.play('bump', world, { vol: 0.45 + 0.85 * hard, rate: 1.15 - 0.3 * hard, echo: 0.1 });
+    if (hard < 0.6) return;
+    this.mix.play('crashPlastic2', world, { vol: 0.65 * hard, rate: 0.9, at: 0.03 });
+    this.mix.play('crashBody', world, { vol: 0.4 * hard, rate: 1.1, at: 0.02, echo: 0.2 });
+  }
+
+  /** The bike goes into deep water. */
+  splash() {
+    this.mix?.play(pick(['splash1', 'splash2']), this.mix.world, { vol: 0.85, rate: between(0.86, 1), echo: 0.15 });
+    this.mix?.duck(0.6, 0.6);
   }
 
   setRain(on: boolean) {
-    if (this.ctx && this.rain) this.rain.gain.gain.setTargetAtTime(on ? 0.5 : 0, this.ctx.currentTime, 0.8);
+    this.raining = on;
+    const pours = DOWNPOURS.includes(this.wantTrack ?? 'menu');
+    this.loop('rainLight', on ? (pours ? 0.3 : 0.6) : 0, on ? 3 : 1.5);
+    this.loop('rainHeavy', on && pours ? 0.95 : 0, on ? 4 : 1.5);
+    this.wind(on && pours ? 0.3 : 0);
+    if (this.mix) this.nextThunder = this.mix.now + 1.5;
   }
 
-  setAmbience(on: boolean, night: boolean) {
-    if (!this.ctx || !this.day || !this.night) return;
-    const t = this.ctx.currentTime;
-    this.day.gain.gain.setTargetAtTime(on && !night ? 0.36 : 0, t, 0.8);
-    this.night.gain.gain.setTargetAtTime(on && night ? 0.36 : 0, t, 0.8);
+  setAmbience(on: boolean, place: Place = 'day') {
+    this.place = on ? place : undefined;
+    if (!this.mix || (on && this.bed?.place === place)) return;
+    this.bed?.loop.set(0, 1.2);
+    this.bed = undefined;
+    if (!on) return;
+    this.bed = { place, loop: new Loop(this.mix, place, this.mix.world) };
+    this.bed.loop.set(STREETS[place].vol, 2);
+    this.nextGuest = this.mix.now + 4;
+  }
+
+  /** The howling of the weather, from 0 to 1. */
+  wind(strength: number) {
+    this.loop('windHowl', clamp(strength), 1.2, 0.9 + 0.2 * clamp(strength));
+  }
+
+  /** From a far rumble at 0 to a strike in the next street at 1. */
+  thunder(strength: number) {
+    const { mix } = this;
+    if (!mix) return;
+    const near = strength > 0.6;
+    mix.play(pick<Sound>(near ? ['thunderNear1', 'thunderNear2'] : ['thunderFar1', 'thunderFar2']), mix.world, { vol: 0.45 + 0.75 * clamp(strength), rate: between(0.9, 1.05) });
+    if (near) mix.duck(0.55, 1.6);
+  }
+
+  /** The traffic around the camera, and whatever else the street has to say. */
+  hear(camera: Camera, list: readonly Vehicle[]) {
+    const { mix, place } = this;
+    if (!mix) return;
+    this.street!.hear(camera, list, place ? STREETS[place].bustle : 1);
+    if (this.raining && place !== 'storm' && mix.now > this.nextThunder) {
+      if (this.nextThunder > 0) this.thunder(random() ** 2);
+      this.nextThunder = mix.now + between(11, 24);
+    }
+    const also = place && STREETS[place].also;
+    if (!also || mix.now < this.nextGuest) return;
+    this.nextGuest = mix.now + between(...also.gap);
+    mix.play(pick(also.sounds), mix.world, { vol: also.vol * between(0.5, 1), rate: between(0.95, 1.05), pan: between(-0.8, 0.8), low: between(1800, 5000), echo: 0.5 });
+  }
+
+  /** The drums of the lion dance, heard from where they are; `beat` is how far the dance has come and `pace` how many beats it has a second. */
+  drums(camera: Camera, at: Point | null, beat = 0, pace = DRUM_PACE) {
+    const drums = this.loops.get('lionDrums');
+    if (!drums) return;
+    if (!at) return drums.set(0, 0.8);
+    const { far, side } = this.aim(camera, at);
+    drums.set(1.6 * (14 / (14 + far)) ** 1.5, 0.3, pace / DRUM_PACE, beat / DRUM_PACE);
+    drums.place(side * 0.85, 900 + 13000 * Math.exp(-far / 22), 0.2);
+  }
+
+  /** The whistle of a police officer: a short one to warn, a long one to stop. */
+  whistle(camera: Camera, at: Point, long = false) {
+    const { mix } = this;
+    if (!mix || (!long && mix.now - this.lastWhistle < 1.7)) return;
+    this.lastWhistle = mix.now;
+    const { far, side } = this.aim(camera, at);
+    const cue = { vol: 1.05 * (24 / (24 + far)), pan: side * 0.85, low: 2500 + 12000 * Math.exp(-far / 25), echo: 0.5 };
+    if (long) mix.play('whistleLong', mix.world, cue);
+    else for (const wait of [0, 0.2]) mix.play('whistleShort', mix.world, { ...cue, at: wait });
   }
 
   honk() {
-    this.duck(0.5);
-    if (this.ctx) this.horn?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.01);
-    this.horn = this.play('horn', 0.72, 0.97 + Math.random() * 0.06);
+    const { mix } = this;
+    if (!mix) return;
+    mix.duck(0.6, 0.4);
+    this.horn?.gain.setTargetAtTime(0, mix.now, 0.01);
+    this.horn = mix.play('horn', mix.world, { vol: 0.83, rate: between(0.97, 1.03), echo: 0.3 }) ?? undefined;
+    this.street!.answer(2);
   }
 
   chime(up: boolean) {
-    this.duck(0.5);
-    if (up) this.play('pickup', 0.45);
-    else this.notes([0.75, 0.53], 0.36, 0.14);
+    this.mix?.duck(0.6, 0.5);
+    this.tune(up ? WELCOME : SORRY);
   }
 
   coin() {
-    this.play('register', 0.42);
-    this.play('coins', 0.36, 1, 0.12);
+    this.cue('register', { vol: 0.42 });
+    this.cue('coins', { vol: 0.36, at: 0.12 });
+    this.tune(THANKS);
+  }
+
+  timeBonus() {
+    this.tune(MORE_TIME, 0.55);
   }
 
   nearMiss(step = 1) {
-    this.play('whoosh', 0.5, 0.95 + Math.random() * 0.1 + (step - 1) * 0.05);
-    if (step > 1) this.play('note', 0.28, 2 ** ((step - 1) / 6), 0.04);
+    const { mix, street } = this;
+    if (!mix || !street) return;
+    mix.play('whoosh', mix.world, { vol: 0.8, rate: between(0.95, 1.05) + (step - 1) * 0.05, pan: street.side * 0.8, echo: 0.15 });
+    this.tune([[min(9, 2 + step), 0.03, 0.39]]);
+    if (random() < 0.4) street.answer(1);
   }
 
   chainCash() {
-    this.play('coins', 0.42, 1.15);
+    this.cue('coins', { vol: 0.44, rate: 1.12 });
+    this.tune(CASHED);
   }
 
-  /** Rattle of a steel shop shutter. */
-  shutter() {
-    const buf = this.buffers.get(SFX.crashMetal2);
-    if (!this.ctx || !this.bus || !buf) return;
-    for (let i = 0; i < 9; i++) this.grain(buf, i * 0.034, 0.01, 0.07, 1.7 + (i % 3) * 0.16, 0.16);
-  }
-
-  uiClick() {
-    this.play('click', 0.6);
+  uiClick(back = false) {
+    this.cue('tap', { vol: 0.54, rate: back ? 0.8 : 1 });
   }
 
   levelComplete() {
-    this.duck(2.2);
-    this.notes([0.75, 1, 1.26, 1.5, 2], 0.32, 0.1);
+    this.finale('clear', 2);
   }
 
   levelFail() {
-    this.duck(2.4);
-    this.play('lose', 0.45);
+    this.finale('fail', 2.2);
+  }
+
+  /** A new best shift. */
+  record() {
+    this.finale('record', 3);
+  }
+
+  /** One note for each star as it lands. */
+  stars(count: number) {
+    this.tune(STARS.slice(0, count));
+  }
+
+  cheer() {
+    this.cue(this.wantTrack === 'match' ? 'roar' : 'cheer', { vol: 0.6, at: 0.5 });
   }
 
   countdown(final: boolean) {
-    if (final) this.play('note', 0.62, 1.5);
-    else this.play('note', 0.48);
+    this.tune(final ? GO : TICK);
   }
 
   crash() {
-    this.play(pick<SfxName>(['crashMetal1', 'crashMetal2']), 0.9, 0.9 + Math.random() * 0.2);
-    this.play(pick<SfxName>(['crashPlastic1', 'crashPlastic2']), 0.7, 0.9 + Math.random() * 0.25, 0.03);
+    const { mix } = this;
+    if (!mix) return;
+    const { world } = mix;
+    mix.duck(0.35, 0.9);
+    this.engine!.box.cut(0.5);
+    mix.play('crashBody', world, { vol: 1.1, rate: between(0.85, 1), echo: 0.2 });
+    mix.play(pick(['crashMetal1', 'crashMetal2']), world, { vol: 0.88, rate: between(0.9, 1.1), echo: 0.3 });
+    mix.play(pick(['crashPlastic1', 'crashPlastic2']), world, { vol: 0.73, rate: between(0.9, 1.15), at: 0.03 });
+    mix.play('crashDebris', world, { vol: 0.55, rate: between(0.92, 1.08), at: 0.06, echo: 0.1 });
+    this.street!.answer(2);
   }
 
   bark(id: PersonaId, mood: BarkMood) {
+    const { mix } = this;
     const { file, rate } = VOICES[id];
     const feel = MOODS[mood];
-    const buf = this.buffers.get(SFX[file]);
-    if (!this.ctx || !buf || this.ctx.currentTime - this.lastBark < 0.5) return;
-    this.lastBark = this.ctx.currentTime;
-    const phrase = Math.floor(Math.random() * Math.round(buf.duration / PHRASE));
-    this.play(file, feel.vol, rate * feel.rate * (0.97 + Math.random() * 0.06), 0, phrase * PHRASE, PHRASE);
+    const buf = mix?.bank.get(file);
+    if (!mix || !buf || mix.now - this.lastBark < 0.5) return;
+    this.lastBark = mix.now;
+    const phrase = Math.floor(random() * Math.round(buf.duration / PHRASE));
+    mix.duck(0.5, 0.75, 0.75);
+    mix.play(file, mix.voice, { vol: feel.vol, rate: rate * feel.rate * between(0.97, 1.03), from: phrase * PHRASE, len: PHRASE, echo: 0.06 });
   }
 
-  private notes(rates: number[], vol: number, gap: number) {
-    rates.forEach((rate, i) => this.play('note', vol, rate, i * gap));
+  private cue(name: Sound, cue: Cue) {
+    this.mix?.play(name, this.mix.ui, cue);
   }
 
-  private loop(name: SfxName): Loop {
-    const ctx = this.ctx!;
-    const loop: Loop = { gain: ctx.createGain() };
-    loop.gain.gain.value = 0;
-    loop.gain.connect(this.bus!);
-    void this.load(SFX[name]).then((buf) => {
-      if (!buf) return;
-      const src = (loop.src = ctx.createBufferSource());
-      src.buffer = buf;
-      src.loop = true;
-      src.connect(loop.gain);
-      src.start(0, Math.random() * buf.duration);
+  /** Plays notes on the zither, in the key of the music. */
+  private tune(notes: Tune, wait = 0) {
+    const rate = this.key;
+    for (const [step, at, vol] of notes) this.cue('notes', { vol, rate, at: wait + at, from: step * SLOT, len: SLOT });
+  }
+
+  private get key() {
+    return 2 ** (KEYS[this.wantTrack ?? 'menu'] / 12);
+  }
+
+  private finale(name: Sound, time: number) {
+    this.mix?.duck(0.3, time);
+    this.cue(name, { vol: 0.95, rate: this.key });
+  }
+
+  private loop(name: Follower, vol: number, ease: number, rate = 1) {
+    this.loops.get(name)?.set(vol, ease, rate);
+  }
+
+  private aim(camera: Camera, at: Point) {
+    this.ear.aim(camera);
+    return this.ear.find(at);
+  }
+
+  private begin(mix: Mixer, track: Track) {
+    this.fadeOutMusic();
+    const gain = new GainNode(mix.ctx, { gain: 0 });
+    gain.connect(mix.music);
+    const voice: MusicVoice = (this.music = { track, gain });
+    void mix.bank.music(track).then((src) => {
+      if (!src || this.music !== voice) return;
+      voice.src = src;
+      src.connect(gain);
+      src.start(0, src.loopStart);
+      gain.gain.setTargetAtTime(1, mix.now, MUSIC_FADE / 3);
     });
-    return loop;
-  }
-
-  private load(path: string): Promise<AudioBuffer | null> {
-    const cached = this.pending.get(path);
-    if (cached) return cached;
-    const ctx = this.ctx;
-    if (!ctx) return Promise.resolve(null);
-    const job = fetch(BASE + path)
-      .then((r) => (r.ok ? r.arrayBuffer() : null))
-      .then((data) => (data ? ctx.decodeAudioData(data) : null))
-      .then((buf) => {
-        if (buf) this.buffers.set(path, buf);
-        return buf;
-      })
-      .catch(() => null);
-    this.pending.set(path, job);
-    return job;
-  }
-
-  private play(name: SfxName, vol: number, rate = 1, at = 0, offset = 0, len?: number): GainNode | undefined {
-    if (!this.ctx || !this.bus) return;
-    const buf = this.buffers.get(SFX[name]);
-    if (!buf) return;
-    const src = this.ctx.createBufferSource();
-    src.buffer = buf;
-    src.playbackRate.value = rate;
-    const g = this.ctx.createGain();
-    g.gain.value = vol;
-    src.connect(g).connect(this.bus);
-    src.onended = () => g.disconnect();
-    src.start(this.ctx.currentTime + at, offset, len);
-    return g;
-  }
-
-  private grain(buf: AudioBuffer, at: number, offset: number, len: number, rate: number, vol: number) {
-    const ctx = this.ctx!;
-    const t = ctx.currentTime + at;
-    const dur = len / rate;
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    src.playbackRate.value = rate;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(vol, t + 0.015);
-    g.gain.setValueAtTime(vol, t + dur * 0.7);
-    g.gain.linearRampToValueAtTime(0, t + dur);
-    src.connect(g).connect(this.bus!);
-    src.onended = () => g.disconnect();
-    src.start(t, offset, len);
   }
 
   private fadeOutMusic() {
     const old = this.music;
     this.music = undefined;
-    if (!old || !this.ctx) return;
-    const t = this.ctx.currentTime;
-    old.gain.gain.cancelScheduledValues(t);
-    old.gain.gain.setTargetAtTime(0, t, MUSIC_FADE / 4);
-    old.src?.stop(t + MUSIC_FADE * 1.5);
-    setTimeout(() => old.gain.disconnect(), MUSIC_FADE * 1600);
-  }
-
-  private duck(hold: number) {
-    if (!this.ctx || !this.duckGain) return;
-    const g = this.duckGain.gain;
-    const t = this.ctx.currentTime;
-    g.cancelScheduledValues(t);
-    g.setTargetAtTime(0.35, t, 0.03);
-    g.setTargetAtTime(1, t + hold, 0.2);
+    if (!old || !this.mix) return;
+    const { now } = this.mix;
+    const time = this.mix.fade(MUSIC_FADE);
+    old.gain.gain.cancelScheduledValues(now);
+    old.gain.gain.setTargetAtTime(0, now, time / 4);
+    if (!old.src) return old.gain.disconnect();
+    old.src.onended = () => old.gain.disconnect();
+    old.src.stop(now + time * 2.5);
   }
 }
