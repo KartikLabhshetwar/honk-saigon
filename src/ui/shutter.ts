@@ -1,37 +1,30 @@
-const DROP_MS = 300;
-const LIFT_MS = 520;
+const CLOSE_MS = 220;
+const OPEN_MS = 520;
 
-/** Steel shop shutter that rolls down over the screen, runs a change behind it, then rolls back up. */
+/** Dips the picture to black, runs a change behind it and brings the picture back. A low sun glows there when that takes long. */
 export class Shutter {
   busy = false;
   private el = document.createElement('div');
-  private onMove: () => void;
 
-  constructor(root: HTMLElement, onMove: () => void) {
-    this.onMove = onMove;
+  constructor(root: HTMLElement) {
     this.el.className = 'shutter';
     this.el.setAttribute('aria-hidden', 'true');
-    this.el.innerHTML = '<b>Honk Saigon</b><i></i>';
     root.append(this.el);
   }
 
-  async run(swap: () => void) {
+  async run(swap: () => Promise<unknown>) {
     if (this.busy) return;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      swap();
-      return;
-    }
     this.busy = true;
-    this.onMove();
-    await this.move('translateY(-101%)', 'translateY(0)', DROP_MS, 'cubic-bezier(0.55, 0, 0.9, 0.6)');
-    swap();
-    await new Promise((r) => setTimeout(r, 120));
+    this.el.classList.add('on');
+    await this.fade(0, 1, CLOSE_MS);
+    await swap();
+    await new Promise((r) => setTimeout(r, 90));
     this.busy = false;
-    this.onMove();
-    await this.move('translateY(0)', 'translateY(-101%)', LIFT_MS, 'cubic-bezier(0.5, 0, 0.2, 1)');
+    this.el.classList.remove('on');
+    await this.fade(1, 0, OPEN_MS);
   }
 
-  private move(from: string, to: string, duration: number, easing: string) {
-    return this.el.animate([{ transform: from }, { transform: to }], { duration, easing, fill: 'forwards' }).finished;
+  private fade(from: number, to: number, duration: number) {
+    return this.el.animate([{ opacity: from }, { opacity: to }], { duration, easing: 'ease-in-out', fill: 'forwards' }).finished;
   }
 }

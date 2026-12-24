@@ -1,23 +1,15 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
+import { testAssets } from './lib/assets.mjs';
 
 const vite = await createServer({ logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
 try {
   const THREE = await vite.ssrLoadModule('three/webgpu');
   const { Fares } = await vite.ssrLoadModule('/src/fares.ts');
-  const { PERSONAS, MOODS } = await vite.ssrLoadModule('/src/personas.ts');
+  const { PERSONAS } = await vite.ssrLoadModule('/src/personas.ts');
   const { dailyRng, dailyLevel, dayNumber } = await vite.ssrLoadModule('/src/daily.ts');
 
-  const figure = () => {
-    const root = new THREE.Group();
-    const arm = new THREE.Group();
-    arm.name = 'ArmR';
-    const head = new THREE.Group();
-    head.name = 'Head';
-    root.add(arm, head, ...MOODS.map((m) => Object.assign(new THREE.Group(), { name: `Face_${m}` })));
-    return root;
-  };
-  const assets = { standing: Object.fromEntries(PERSONAS.map((p) => [p.id, figure()])) };
+  const assets = await testAssets(vite);
   const bike = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), speed: 0, yaw: 0, seatPos: (o) => o.copy(bike.pos), setPassenger() {}, setMood() {}, react() {} };
   const jitter = (v, amount) => bike.pos.copy(v).add(new THREE.Vector3((Math.random() - 0.5) * amount, 0, (Math.random() - 0.5) * amount));
   const key = (v) => `${v.x.toFixed(3)},${v.z.toFixed(3)}`;

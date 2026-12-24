@@ -1,0 +1,30 @@
+body[data-page~="pause"] #hud > :not(.when, .map) { opacity: 0; transition-delay: 0s; }
+body[data-page~="sheet"] #hud { visibility: hidden; }
+.swatch > i { background: radial-gradient(circle at 34% 28%, rgb(255 255 255 / 0.55), transparent 46%, rgb(0 0 0 / 0.45)), var(--c); }
+
+@supports not (translate: 0) {
+  .stop, .shifts li button::before { transform: translateY(-50%); }
+  .start .note, .goals i { transform: translateX(-50%); }
+}
+
+@supports not (container-type: inline-size) {
+  @media (max-width: 1300px) {
+    .upgrades li { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 1em; padding: 0.55em 0; }
+    .upgrades p { grid-column: 1 / 3; font-size: 0.94em; }
+    .upgrades .steps { grid-row: 1; width: 4.8em; justify-self: start; }
+    .price { min-width: 0; padding-inline: 0.95em; font-size: 0.96em; }
+    .swatch { align-items: center; font-size: 0.86em; line-height: 1.25; text-align: center; }
+    .swatch b { white-space: normal; }
+    .swatch small i { display: none; }
+  }
+}
+
+@supports not selector(:popover-open) {
+  @media (max-aspect-ratio: 1/1), (max-height: 560px) {
+    .shifts { position: static; order: 1; grid-area: 9 / 1 / auto / -1; margin-top: 2em; }
+    .shifts .back { display: none; }
+  }
+  @media (max-aspect-ratio: 1/1) {
+    .board > section { display: flex; flex-direction: column; }
+  }
+}

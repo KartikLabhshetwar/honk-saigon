@@ -67,7 +67,17 @@ try {
   r.get('student').rides = 1;
   assert.equal(r.caller('tourist', seq(0.4, 0)), 'student', 'Priya fan club perk doubles the call chance');
 
-  console.log('regulars ok: stages, migration, perks, story progress, callers');
+  for (const { id } of PERSONAS) Object.assign(r.get(id), { rides: 0, lastCrashed: false, lastLate: false });
+  const { memoryCrash, memoryLate, memorySmooth } = PERSONAS.find((p) => p.id === 'chef').lines;
+  assert.deepEqual([r.memory('chef'), r.mood('chef')], ['', 'neutral'], 'strangers remember nothing');
+  r.record('chef', false, 0, 0);
+  assert.deepEqual([r.memory('chef'), r.mood('chef')], [memoryLate, 'angry'], 'whoever walked off is cross');
+  r.record('chef', true, 2, 5000);
+  assert.deepEqual([r.memory('chef'), r.mood('chef')], [memoryCrash, 'angry'], 'a crash is remembered');
+  r.record('chef', true, 0, 5000);
+  assert.deepEqual([r.memory('chef'), r.mood('chef'), r.closest()], [memorySmooth, 'happy', 'chef'], 'a clean ride makes up for it');
+
+  console.log('regulars ok: stages, migration, perks, story progress, callers, memories');
 } finally {
   await vite.close();
 }

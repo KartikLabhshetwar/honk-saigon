@@ -1,5 +1,9 @@
 import { starsFor } from './levels';
 import type { PersonaId } from './personas';
+import { keep, recall } from './saved';
+
+/** Things that are counted over a shift. */
+export type Feat = 'jump' | 'over' | 'perfect' | 'rival' | 'envelope' | 'trail' | 'fan' | 'lights';
 
 export interface RunStats {
   near: number;
@@ -11,6 +15,7 @@ export interface RunStats {
   fails: number;
   clean: PersonaId[];
   cleared: boolean;
+  feats: Partial<Record<Feat, number>>;
 }
 
 export interface Challenge {
@@ -26,6 +31,7 @@ const nearShift = (n: number): Challenge => ({ text: `${n} near misses in one sh
 const clean = (id: PersonaId, name: string): Challenge => ({ text: `Deliver ${name} with zero crashes`, target: 1, value: (s) => +s.clean.includes(id) });
 const noCrash = (level: string): Challenge => ({ text: `Clear ${level} without a single crash`, target: 1, value: (s) => +(s.cleared && s.crashes === 0) });
 const noWalkOff = (level: string): Challenge => ({ text: `Clear ${level} with no rider walking off`, target: 1, value: (s) => +(s.cleared && s.fails === 0) });
+const feat = (kind: Feat, target: number, text: string): Challenge => ({ text, target, value: (s) => s.feats[kind] ?? 0 });
 
 export const CHALLENGES: Challenge[][] = [
   [rides(3), clean('aunty', 'Aunty Lan'), noCrash('Morning Commute')],
@@ -33,6 +39,11 @@ export const CHALLENGES: Challenge[][] = [
   [noCrash('Monsoon Hour'), clean('grandma', 'Grandma Tu'), noWalkOff('Monsoon Hour')],
   [nearShift(10), clean('tourist', 'Priya'), combo(4)],
   [nearRide(6), clean('business', 'Mr. Hoang'), rides(7)],
+  [feat('rival', 4, 'Beat Khoa to 4 customers'), feat('perfect', 5, '5 perfect stops in one shift'), clean('student', 'Minh')],
+  [feat('envelope', 30, 'Collect 30 red envelopes'), feat('trail', 3, 'Collect 3 full trails of envelopes'), noWalkOff('Flower Market')],
+  [feat('jump', 4, 'Jump 4 ramps in the storm'), rides(6), noCrash('Typhoon Warning')],
+  [feat('fan', 25, 'Honk with 25 fans'), combo(5), nearShift(15)],
+  [feat('lights', 40, 'Bring the lights back with 40 seconds to spare'), feat('over', 1, 'Fly over a scooter'), rides(8)],
 ];
 
 const GOALS_KEY = 'honk-saigon-goals';
@@ -46,7 +57,7 @@ export interface Goals {
 /** Loads challenge completions (bitmask per level) and best-run ghosts (cash per second in 500 VND steps). */
 export function loadGoals(): Goals {
   try {
-    const g = JSON.parse(localStorage.getItem(GOALS_KEY) ?? '') as Goals;
+    const g = JSON.parse(recall(GOALS_KEY) ?? '') as Goals;
     if (Array.isArray(g.done) && Array.isArray(g.ghost)) return g;
   } catch {
     return { done: [], ghost: [] };
@@ -54,13 +65,7 @@ export function loadGoals(): Goals {
   return { done: [], ghost: [] };
 }
 
-export function saveGoals(g: Goals) {
-  try {
-    localStorage.setItem(GOALS_KEY, JSON.stringify(g));
-  } catch {
-    return;
-  }
-}
+export const saveGoals = (g: Goals) => keep(GOALS_KEY, JSON.stringify(g));
 
 export const isDone = (g: Goals, level: number, i: number) => ((g.done[level] ?? 0) & (1 << i)) !== 0;
 export const doneCount = (g: Goals, level: number) => CHALLENGES[level].filter((_, i) => isDone(g, level, i)).length;
@@ -87,7 +92,7 @@ export class Run {
   }
 
   private static blank(): RunStats {
-    return { near: 0, rideNear: 0, bestRideNear: 0, crashes: 0, combo: 0, rides: 0, fails: 0, clean: [], cleared: false };
+    return { near: 0, rideNear: 0, bestRideNear: 0, crashes: 0, combo: 0, rides: 0, fails: 0, clean: [], cleared: false, feats: {} };
   }
 
   get challenges() {
@@ -117,6 +122,10 @@ export class Run {
 
   fail() {
     this.stats.fails++;
+  }
+
+  feat(kind: Feat, n = 1) {
+    this.stats.feats[kind] = (this.stats.feats[kind] ?? 0) + n;
   }
 
   /** Marks and saves challenges met this run, returning the ones not announced before. */

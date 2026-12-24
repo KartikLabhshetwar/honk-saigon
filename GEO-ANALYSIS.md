@@ -1,6 +1,6 @@
 # GEO / AEO Analysis: honksaigon.fun
 
-Date: 2026-12-23. Scope: the repo source (index.html, public/, worker/). The live site was not crawled.
+Date: 2026-12-23, last changed 2026-12-24 (see "Round 3" at the end). Scope: the repo source (index.html, public/, worker/). The live site was not crawled.
 
 Google's position is that GEO and AEO are still SEO, so every finding below is a normal SEO basic applied to AI search.
 
@@ -16,7 +16,7 @@ Update, same day: the blog, gameplay screenshots and launch drafts are now in pl
 | Authority and brand | 20 | 8 | 12 |
 | Technical accessibility | 20 | 13 | 19 |
 
-These are judgment scores, not measurements.
+These are judgment scores, not measurements. They are from 23 December and were not given again after Round 3.
 
 ## Platform breakdown
 
@@ -47,7 +47,7 @@ No change needed. If you ever want to block training but stay citable, disallow 
 
 ## llms.txt
 
-Present and valid. Its summary now includes level lengths, modes, author, license and an update date. Google says llms.txt has no effect on Google Search, so this file only matters for other AI tools.
+Present and valid. Its summary includes the number and length of the levels, the modes, author, license and an update date. Google Search ignores llms.txt ([Google's guide to AI features](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide)), so this file only matters for other AI tools.
 
 ## Brand mentions
 
@@ -55,10 +55,10 @@ Not checked (needs live lookups). Known profiles: GitHub repo, X @code_kartik. N
 
 ## Passage-level citability
 
-- The first paragraph is a self-contained "Honk Saigon is..." definition of about 110 words. It now covers price, platform, shift length and what you need to play.
-- New question-shaped H2s match how people ask: "How do you play Honk Saigon?", "What levels and modes are there?".
-- A new FAQ adds six short, quotable Q&A blocks (free?, requirements, phones, what is a xe om, saves, who made it).
-- The level table (time limit, VND goal, street event) is data you can't find anywhere else, and AI tools like citing that.
+- The first paragraph is a self-contained "Honk Saigon is..." definition of 100 words. It covers price, platform, modes and what you need to play.
+- Question-shaped H2s match how people ask: "How do you play Honk Saigon?", "What levels are there?", "What modes are there besides the levels?".
+- The FAQ has 13 questions. Every answer says the main thing in its first sentence and makes sense on its own, in 29 to 49 words.
+- The level table (time limit, VND goal, what is special) is data you can't find anywhere else, and AI tools like citing that.
 
 ## Server-side rendering check
 
@@ -77,13 +77,14 @@ Not checked (needs live lookups). Known profiles: GitHub repo, X @code_kartik. N
 ## Schema recommendations
 
 - Done: `VideoGame` now has `datePublished`, `dateModified` and `author.sameAs` (X, GitHub).
-- Optional: add a `screenshot` or `trailer` (VideoObject) to `VideoGame` once a gameplay screenshot or video exists. `og.png` is a logo, not gameplay.
-- Skipped: `FAQPage` JSON-LD. Google shows FAQ rich results only for government and health sites, and AI tools read the visible FAQ anyway. The test also allows only one JSON-LD block.
+- Done: `screenshot` lists four pictures from the game. `og.jpg` shows the name over the street.
+- Optional: add a `trailer` (VideoObject) once a gameplay video exists.
+- Skipped: `FAQPage` JSON-LD. Google stopped showing FAQ rich results on 7 May 2026 ([Google Search updates](https://developers.google.com/search/updates#removing-faq-rich-result)), and AI tools read the visible FAQ anyway. The test also allows only one JSON-LD block.
 
 ## Content reformatting suggestions
 
-- Add one real gameplay screenshot with descriptive alt text next to the level table (helps the multi-modal score).
-- Every time you ship a feature, update the about block, `public/index.md`, the `dateModified` field and the sitemap `lastmod` together. Pages that sit unchanged for 6 months or more get cited much less.
+- Done: the about text shows four pictures from the game, each with alt text.
+- Every time you ship a feature, update the about block, `public/index.md`, the `dateModified` field and the sitemap `lastmod` together. Pages that sit unchanged for 6 months or more get cited much less. `npm test` fails when a level table, a star target or a challenge in the texts no longer matches the code, or when `public/index.md` says something else than the about block.
 
 ## Round 2 (2026-12-23)
 
@@ -91,3 +92,12 @@ Not checked (needs live lookups). Known profiles: GitHub repo, X @code_kartik. N
 - **Gameplay screenshots.** Six real frames in `public/screenshots/`, captured with `tools/brand/screenshots.mjs`. The `VideoGame` JSON-LD now lists four of them under `screenshot`, and the homepage text shows one.
 - **Off-site drafts.** `LAUNCH-POSTS.md` has drafts for Reddit, Show HN, a YouTube Short script and X. Nothing was posted.
 - **Still open.** You have to post the launch drafts yourself, and only real brand mentions will move the Authority score. The blog pages do not negotiate `Accept: text/markdown`, because the Worker only runs on `/`. Each one links its Markdown copy with `<link rel="alternate">` instead.
+
+## Round 3 (2026-12-24)
+
+- **Why.** The game was rebuilt with ten levels, a boost, ramps and a new look, while every page still described the five-level game, with a green arrow and a pink marker that no longer exist.
+- **Homepage.** `index.html` and `public/index.md` cover all ten levels, the three extra modes, the boost, ramps, perfect stops and the wishes of the passengers. The FAQ grew from 6 to 13 questions. Without JavaScript the page scrolls now. Before, the game's stylesheet kept it from scrolling.
+- **Blog.** The four posts are corrected, and "All ten levels of Honk Saigon and how to beat them" is new: the time, goal, rule and challenges of each level, and how to beat it. The blog and the 404 page have the look of the game's own screens.
+- **Tests.** `test/pages.test.mjs` compares every level table, star target and challenge in the texts with `src/levels.ts` and `src/goals.ts`. It also follows every link, anchor and picture on the pages.
+- **Schema.** Nothing new was needed. The `VideoGame` block and the `BlogPosting` blocks have new descriptions, dates and pictures.
+- **Still open.** The drafts in `LAUNCH-POSTS.md` fit the new game. Posting them, and a gameplay video, are still the steps that can move the Authority score.

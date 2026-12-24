@@ -3,66 +3,15 @@
 <head>
 <meta charset="utf-8" />
 <style>
-  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
-  body {
-    position: relative;
-    font-family: "Avenir Next", sans-serif;
-    background: linear-gradient(180deg, #e9c39a 0%, #d6a77c 46%, #b9855f 72%);
-  }
-  .sun { position: absolute; left: 820px; top: 40px; width: 300px; height: 300px; border-radius: 50%; background: radial-gradient(circle, rgba(255,236,200,.85), rgba(255,236,200,0) 68%); }
-  svg.city { position: absolute; left: 0; bottom: 0; }
-  .lockup { position: absolute; left: 80px; top: 70px; display: flex; align-items: center; gap: 44px; }
-  .lockup img { width: 236px; height: 236px; filter: drop-shadow(8px 8px 0 rgba(42,26,16,.35)); }
-  .kicker { color: #2a1a10; font-size: 21px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; margin: 0 0 10px 4px; }
-  h1 { margin: 0; font-size: 132px; line-height: .86; font-weight: 700; letter-spacing: -.02em; text-transform: uppercase; color: #fff6e4; text-shadow: 6px 6px 0 #c0262d, 12px 12px 0 rgba(0,0,0,.28); }
-  .url { position: absolute; right: 56px; bottom: 44px; padding: 14px 26px; border-radius: 999px; background: linear-gradient(180deg, #ffc546, #f29a12); color: #2a1a10; font-size: 28px; font-weight: 700; box-shadow: 0 6px 0 #b06200, 0 16px 30px rgba(0,0,0,.35); }
+  @font-face { font-family: "Be Vietnam Pro"; font-weight: 800; src: url("../../public/fonts/bevietnam-800.woff2"); }
+  body { position: relative; margin: 0; width: 1200px; height: 630px; overflow: hidden; background: url("street.jpg") 50% 58% / cover; font: 800 27px/1.2 "Be Vietnam Pro"; color: #fff7e8; }
+  body::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(20 15 12 / 0.66), rgb(20 15 12 / 0.16) 46%, transparent 62%), linear-gradient(0deg, rgb(20 15 12 / 0.72), transparent 56%); }
+  img { position: absolute; left: 52px; bottom: 92px; width: 590px; }
+  p { position: absolute; left: 56px; bottom: 50px; margin: 0; }
 </style>
 </head>
 <body>
-  <div class="sun"></div>
-  <svg class="city" width="1200" height="330" viewBox="0 0 1200 330"></svg>
-  <div class="lockup">
-    <img src="../../public/favicon.svg" alt="" />
-    <div>
-      <div class="kicker">A Saigon motorbike taxi game</div>
-      <h1>Honk<br />Saigon</h1>
-    </div>
-  </div>
-  <div class="url">honksaigon.fun</div>
-<script>
-  const svg = document.querySelector("svg.city");
-  const ns = "http://www.w3.org/2000/svg";
-  const add = (tag, attrs) => { const el = document.createElementNS(ns, tag); for (const k in attrs) el.setAttribute(k, attrs[k]); svg.appendChild(el); return el; };
-  let seed = 7;
-  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const walls = ["#c98a7a", "#d9b65a", "#7d9c8c", "#a7ad6a", "#c97f4f", "#b9a1c4", "#d7c28e"];
-  const drawRow = (base, minH, maxH, shade) => {
-    for (let x = -10; x < 1210; ) {
-      const w = 54 + rand() * 50, h = minH + rand() * (maxH - minH), top = base - h;
-      add("rect", { x, y: top, width: w, height: h + 4, fill: walls[Math.floor(rand() * walls.length)] });
-      add("rect", { x, y: top, width: w, height: h + 4, fill: `rgba(42,26,16,${shade})` });
-      add("rect", { x: x - 3, y: top - 6, width: w + 6, height: 7, fill: "rgba(42,26,16,.35)" });
-      for (let wy = top + 16; wy < base - 30; wy += 34)
-        for (let wx = x + 9; wx < x + w - 16; wx += 22) add("rect", { x: wx, y: wy, width: 12, height: 15, fill: "rgba(42,26,16,.55)" });
-      x += w + 2;
-    }
-  };
-  drawRow(250, 70, 150, 0.32);
-  drawRow(290, 60, 120, 0.12);
-  add("rect", { x: 0, y: 286, width: 1200, height: 44, fill: "#2b211b" });
-  for (let x = 30; x < 1200; x += 70) add("rect", { x, y: 306, width: 36, height: 5, rx: 2, fill: "rgba(255,246,228,.5)" });
-  const poles = [120, 430, 760, 1080];
-  for (const p of poles) add("rect", { x: p, y: 120, width: 7, height: 170, fill: "#2a1a10" });
-  for (let i = 0; i < poles.length - 1; i++)
-    for (let k = 0; k < 4; k++) {
-      const a = poles[i] + 3, b = poles[i + 1] + 3, y = 126 + k * 9, sag = 34 + k * 8;
-      add("path", { d: `M${a} ${y} Q${(a + b) / 2} ${y + sag * 2} ${b} ${y}`, stroke: "#2a1a10", "stroke-width": 1.6, fill: "none", opacity: 0.85 });
-    }
-  for (const [x, y] of [[270, 196], [590, 200], [910, 198], [330, 186], [650, 190]]) {
-    add("line", { x1: x, y1: y - 16, x2: x, y2: y - 6, stroke: "#2a1a10", "stroke-width": 1.5 });
-    add("ellipse", { cx: x, cy: y + 4, rx: 10, ry: 12, fill: "#c0262d" });
-    add("rect", { x: x - 6, y: y - 9, width: 12, height: 4, fill: "#ffb020" });
-  }
-</script>
+  <img src="name.svg" alt="" />
+  <p>The motorbike taxi game, free in your browser</p>
 </body>
 </html>

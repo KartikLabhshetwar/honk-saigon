@@ -1,14 +1,20 @@
 import type { PersonaId } from './personas';
 
-export type Modifier = 'rush' | 'fragile' | 'twoStop';
+export type Modifier = 'rush' | 'fragile' | 'twoStop' | 'thrill' | 'quiet';
 
-export const MODIFIER_CHANCE = 1 / 3;
+export const MODIFIER_CHANCE = 0.4;
 export const RUSH_TIME = 0.55;
 export const RUSH_TIP = 2;
 export const FRAGILE_TIP = 1.5;
+export const THRILL_TIP = 2;
+/** How many close calls and jumps a thrill seeker asks for. */
+export const THRILLS = 3;
+export const QUIET_TIP = 1.6;
 export const STOP_TIME = 6;
 
-export const MODIFIER_TAG: Record<Modifier, string> = { rush: 'RUSH', fragile: 'FRAGILE', twoStop: 'TWO STOPS' };
+const KINDS: Modifier[] = ['rush', 'fragile', 'twoStop', 'thrill', 'quiet'];
+
+export const MODIFIER_TAG: Record<Modifier, string> = { rush: 'RUSH', fragile: 'FRAGILE', twoStop: 'TWO STOPS', thrill: 'THRILL', quiet: 'QUIET' };
 
 export const CARGO: Record<PersonaId, string> = {
   aunty: 'tray of banh mi',
@@ -19,16 +25,21 @@ export const CARGO: Record<PersonaId, string> = {
   chef: 'pot of pho',
 };
 
-/** Rolls a ride modifier about one ride in three, or null for a plain ride. */
-export function rollModifier(r = Math.random()): Modifier | null {
-  if (r >= MODIFIER_CHANCE) return null;
-  const k = r / MODIFIER_CHANCE;
-  return k < 1 / 3 ? 'rush' : k < 2 / 3 ? 'fragile' : 'twoStop';
+/** What happened on a ride. */
+export interface Deeds {
+  crashes: number;
+  thrills: number;
+  honks: number;
 }
 
-/** Applies a modifier to the raw tip: rush doubles it, fragile pays a bonus when clean and nothing after a crash. */
-export function modifyTip(raw: number, mod: Modifier | null, crashes: number) {
-  if (mod === 'rush') return raw * RUSH_TIP;
-  if (mod === 'fragile') return crashes > 0 ? 0 : raw * FRAGILE_TIP;
-  return raw;
+/** Rolls what a customer asks for on two rides in five, or null for a plain ride. */
+export const rollModifier = (r = Math.random()): Modifier | null => (r < MODIFIER_CHANCE ? KINDS[Math.floor((r / MODIFIER_CHANCE) * KINDS.length)] : null);
+
+/** How the special wish of a customer changes the tip, with 1 for no change. */
+export function tipFactor(mod: Modifier | null, { crashes, thrills, honks }: Deeds) {
+  if (mod === 'rush') return RUSH_TIP;
+  if (mod === 'fragile') return crashes > 0 ? 0 : FRAGILE_TIP;
+  if (mod === 'thrill') return thrills >= THRILLS ? THRILL_TIP : 1;
+  if (mod === 'quiet') return honks > 0 ? 1 : QUIET_TIP;
+  return 1;
 }

@@ -17,8 +17,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
     <title>Honk Saigon: Motorbike Taxi Browser Game</title>
-    <meta name="description" content="A browser arcade game about driving a motorbike taxi through rush-hour Saigon. Weave through the scooter swarm and get your rider there before their patience runs out." />
-    <meta name="theme-color" content="#c0262d" />
+    <meta name="description" content="Drive a motorbike taxi through rush-hour Saigon in a free browser game. Ten levels, from monsoon rain to a city-wide blackout. No download, no account." />
+    <meta name="theme-color" content="#14100c" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -27,69 +27,97 @@
     <meta property="og:site_name" content="Honk Saigon" />
     <meta property="og:title" content="Honk Saigon: a Saigon motorbike taxi game" />
     <meta property="og:description" content="Weave through the scooter swarm and get your rider there before their patience runs out. Free in your browser." />
-    <meta property="og:image" content="https://honksaigon.fun/og.png" />
+    <meta property="og:image" content="https://honksaigon.fun/og.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Honk Saigon logo, a rider in a conical hat honking on a scooter, over a Saigon street skyline" />
+    <meta property="og:image:alt" content="Honk Saigon: a motorbike taxi rider in a green jacket heads up a Saigon street into the low sun" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Honk Saigon: a Saigon motorbike taxi game" />
     <meta name="twitter:description" content="Weave through the scooter swarm and get your rider there before their patience runs out. Free in your browser." />
-    <meta name="twitter:image" content="https://honksaigon.fun/og.png" />
+    <meta name="twitter:image" content="https://honksaigon.fun/og.jpg" />
     <meta name="keywords" content="motorbike taxi game, browser game, xe om" />
     <link rel="canonical" href="https://honksaigon.fun/" />
     <link rel="alternate" type="text/markdown" href="/index.md" />
     <style>
-      @media (scripting: enabled) {
-        .about { display: none; }
+      .js .about, html:not(.js) #boot { display: none; }
+      html:not(.js), html:not(.js) body { height: auto; overflow: visible; overscroll-behavior: auto; font-size: 17px; line-height: 1.6; user-select: auto; -webkit-user-select: auto; touch-action: auto; }
+      .about { max-width: 44rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+      .about h1 { font-size: 2.4rem; line-height: 1.05; letter-spacing: -0.04em; }
+      .about h2 { margin: 2.4em 0 0.5em; line-height: 1.2; }
+      .about h3 { margin: 1.5em 0 0.2em; }
+      .about p, .about ul, .about table, .about img { margin: 0 0 1em; }
+      .about ul { padding-left: 1.2em; list-style: disc; }
+      .about a { color: #ffc163; }
+      .about img { width: 100%; height: auto; }
+      .about table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 0.9em; }
+      .about th, .about td { padding: 0.5em 1.2em 0.5em 0; border-bottom: 1px solid rgb(255 247 232 / 0.16); text-align: left; }
+      @media (min-width: 45rem) { .about td:nth-child(-n + 3) { white-space: nowrap; } }
+      #boot { --edge: 24px; --edge: clamp(18px, 3.1vw, 64px); --foot: calc(var(--edge) * 0.8 + env(safe-area-inset-bottom, 0px)); --wide: 47vw; --wide: min(47vw, 84vh); position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 100; overflow: hidden; background: #14100c radial-gradient(ellipse 62% 58% at 48% 42%, #8a6a3c, #3d2c19 46%, #14100c); color: #fff7e8; font: 500 16px/1.4 system-ui, sans-serif; font: 500 clamp(13px, 0.55vw + 0.62vh + 2px, 19px)/1.4 "Be Vietnam Pro", system-ui, sans-serif; transition: opacity 0.45s; }
+      #boot > * { position: absolute; margin: 0; left: calc(var(--edge) + env(safe-area-inset-left, 0px)); }
+      #boot img, #boot video { left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+      #boot img:not([src]), #boot video { visibility: hidden; }
+      #boot video.on { visibility: visible; }
+      #boot::after { content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(90deg, rgb(20 15 12 / 0.66), rgb(20 15 12 / 0.16) 46%, transparent 62%), linear-gradient(0deg, rgb(20 15 12 / 0.62) 3em, transparent 46%), linear-gradient(180deg, rgb(20 15 12 / 0.78), rgb(20 15 12 / 0.58) 5.5em, transparent 16em); }
+      #boot > :not(img):not(video) { z-index: 1; }
+      #boot .name { bottom: calc(var(--foot) + 5.6em); width: var(--wide); overflow: visible; }
+      #boot .name circle { animation: sunrise 1.4s 0.1s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+      #boot .drive { bottom: calc(var(--foot) - 0.3em); width: var(--wide); }
+      #boot .note { margin: 0; opacity: 1; white-space: nowrap; font-size: 1.12em; font-weight: 800; }
+      #boot .road { position: relative; height: 3.9em; --at: calc(0.07 + 0.93 * var(--p, 0)); }
+      #boot .road > * { position: absolute; left: 0; right: 3.95em; bottom: 0.5em; }
+      #boot .road::before { content: ""; position: absolute; left: 0; right: 2.2em; bottom: 0.5em; height: 3px; background: repeating-linear-gradient(90deg, rgb(255 247 232 / 0.45) 0 0.9em, transparent 0 1.6em); }
+      #boot .road i { height: 3px; background: #ffc163; transform-origin: 0 50%; transform: scaleX(var(--at)); }
+      #boot .road span { transform: translateX(calc(var(--at) * 100%)); }
+      #boot .road i, #boot .road span { transition: transform 0.7s ease-out; animation: setoff 1.6s ease-out; }
+      #boot .road i { animation-name: stretch; }
+      #boot .road svg { display: block; width: 3.5em; margin-left: -0.35em; fill: currentColor; animation: purr 0.13s ease-in-out infinite alternate; }
+      #boot .road b { left: auto; right: 0; bottom: 0; width: 4.4em; height: 1.1em; box-sizing: border-box; border: 0.2em solid #ffc163; border-radius: 50%; box-shadow: 0 0 1.1em rgb(255 193 99 / 0.55), inset 0 0 0.7em rgb(255 193 99 / 0.4); animation: beckon 0.9s ease-in-out infinite alternate; }
+      @keyframes sunrise { from { transform: translateY(570px); } }
+      @keyframes setoff { from { transform: none; } }
+      @keyframes stretch { from { transform: scaleX(0); } }
+      @keyframes purr { to { transform: translateY(-0.05em) rotate(-0.25deg); } }
+      @keyframes beckon { from { opacity: 0.55; } }
+      @media (max-aspect-ratio: 1/1) {
+        #boot { --wide: calc(100vw - 2 * var(--edge)); font-size: 15px; font-size: clamp(13px, 3.7vw, 17px); }
+        #boot::after { background: linear-gradient(0deg, rgb(20 15 12 / 0.86), rgb(20 15 12 / 0.5) 30%, transparent 56%), linear-gradient(180deg, rgb(20 15 12 / 0.5), transparent 22%); }
       }
-      @media (scripting: none) {
-        #boot { display: none; }
-      }
-      #boot { --p: 0; position: fixed; inset: 0; z-index: 100; overflow: hidden; background: linear-gradient(#12697f 0%, #4fb0a5 34%, #ffd98a 66%, #ffb347 74%); transition: transform 0.7s cubic-bezier(0.6, 0, 0.3, 1) 0.35s; }
-      #boot > * { position: absolute; }
-      #boot .far { left: 0; width: 300vw; bottom: 26vh; height: 40vh; background: url(/art/cover/skyline.webp) 0 100% / auto 100% repeat-x; opacity: 0.55; animation: boot-far 40s linear infinite; }
-      #boot .way { left: 0; right: 0; bottom: 0; height: 26vh; overflow: hidden; background: #3a2c45; border-top: 5px solid #2a1430; }
-      #boot .way::before, #boot .way::after { content: ""; position: absolute; left: 0; width: 200vw; }
-      #boot .way::before { top: 0; height: 2.4vh; background: repeating-linear-gradient(90deg, #c8202f 0 7vh, #fff1d6 7vh 14vh); border-bottom: 4px solid #2a1430; animation: boot-kerb 0.5s linear infinite; }
-      #boot .way::after { top: 13vh; height: 1.6vh; background: repeating-linear-gradient(90deg, #ffe3ad 0 9vh, transparent 9vh 20vh); animation: boot-line 0.38s linear infinite; }
-      #boot .bike { left: 50%; bottom: 10vh; height: 44vh; margin-left: -23vh; animation: boot-ride 0.24s ease-in-out infinite alternate; transition: translate 0.75s cubic-bezier(0.6, -0.3, 0.8, 0.6); }
-      #boot .stone { left: calc(100% - var(--p) * (50% - 27vh)); bottom: 21vh; width: 15vh; height: 20vh; margin-left: -10vh; box-sizing: border-box; border: 0.5vh solid #2a1430; border-radius: 7.5vh 7.5vh 0.6vh 0.6vh; background: linear-gradient(#c8202f 0 40%, #fff1d6 40%); color: #2a1430; text-align: center; font: 400 2vh/1.1 "Bungee", Impact, sans-serif; transition: left 0.5s ease-out; }
-      #boot .stone b { display: block; margin: 3vh 0 2vh; color: #fff1d6; font-weight: 400; }
-      #boot .stone span { display: block; font-size: 5vh; line-height: 1; }
-      #boot .note { left: 0; right: 0; top: 13vh; margin: 0; padding: 0 20px; text-align: center; color: #fff1d6; font: 800 max(17px, 2.6vh)/1.4 "Be Vietnam Pro", system-ui, sans-serif; text-shadow: 0 2px 0 #2a1430; }
-      #boot.done { transform: translateY(-101%); }
-      #boot.done .bike { translate: 110vw 0; }
-      @keyframes boot-far { to { transform: translateX(-48.1vh); } }
-      @keyframes boot-kerb { to { transform: translateX(-14vh); } }
-      @keyframes boot-line { to { transform: translateX(-20vh); } }
-      @keyframes boot-ride { from { transform: translateY(0) rotate(-0.6deg); } to { transform: translateY(-0.9vh) rotate(0.5deg); } }
-      @media (max-aspect-ratio: 1/1) { #boot .bike { height: 74vw; margin-left: -39vw; bottom: 12vh; } }
-      @media (prefers-reduced-motion: reduce) { #boot, #boot *, #boot *::before, #boot *::after { animation: none !important; } }
+      @media (prefers-reduced-motion: reduce) { #boot * { animation: none !important; } }
+      #boot.open { z-index: 0; }
+      #boot.open > :not(img):not(video), #boot.open::after { display: none; }
+      .loading .start [data-action="ride"] { background: linear-gradient(90deg, #fff7e8 calc(var(--p, 0) * 100%), rgb(255 247 232 / 0.6) 0); }
+      #boot.done { opacity: 0; pointer-events: none; }
+      #boot.stuck { z-index: 100; }
+      #boot.stuck::after, #boot.stuck > .why { display: block; }
+      #boot.stuck > .drive, #boot.stuck > video { display: none; }
+      #boot.stuck > .name { display: block; top: calc(var(--edge) * 0.8 + env(safe-area-inset-top, 0px)); bottom: auto; width: 10.3em; }
+      #boot .why { right: var(--edge); bottom: var(--foot); max-width: 34em; }
+      #boot h1 { margin: 0 0 0.35em -0.045em; font-size: 2.6em; font-size: clamp(2.3em, 5vw, 5em); font-weight: 800; line-height: 1; letter-spacing: -0.04em; }
+      #boot .why p { margin: 0 0 1.5em; font-size: 1.1em; }
+      #boot button { min-height: 44px; padding: 0.5em 1.9em 0.6em; border: 0; border-radius: 3em; background: #fff7e8; color: #14100c; font: inherit; font-weight: 800; cursor: pointer; }
+      #boot button:focus { outline: 3px solid #ffc163; outline-offset: 3px; }
     </style>
-    <link rel="preload" as="image" href="/art/cover/side.webp" />
-    <link rel="preload" as="image" href="/art/cover/word.webp" />
-    <link rel="preload" as="font" type="font/woff2" href="/fonts/bungee-latin.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/bevietnam-800.woff2" crossorigin />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "VideoGame",
         "name": "Honk Saigon",
         "alternateName": "Honk Saigon motorbike taxi game",
-        "description": "A free 3D browser game about driving a motorbike taxi (xe om) through rush-hour Saigon. Pick up passengers, weave through scooters and cyclos, and drop riders off before their patience runs out across five levels, an endless Night Shift and a seeded Daily Shift.",
+        "description": "A free 3D browser game about driving a motorbike taxi (xe om) through rush-hour Saigon. Pick up passengers, weave through scooters and cyclos, and drop riders off before their patience runs out. The game has ten levels, an endless Night Shift, a Daily Shift that is the same for every player and a Free Ride without a clock.",
         "datePublished": "2026-12-22",
-        "dateModified": "2026-12-23",
+        "dateModified": "2026-12-24",
         "url": "https://honksaigon.fun/",
-        "image": "https://honksaigon.fun/og.png",
+        "image": "https://honksaigon.fun/og.jpg",
         "screenshot": [
-          "https://honksaigon.fun/screenshots/morning-commute.jpg",
-          "https://honksaigon.fun/screenshots/monsoon-hour.jpg",
-          "https://honksaigon.fun/screenshots/neon-night.jpg",
-          "https://honksaigon.fun/screenshots/festival-eve.jpg"
+          "https://honksaigon.fun/screenshots/golden-hour.jpg",
+          "https://honksaigon.fun/screenshots/festival-eve.jpg",
+          "https://honksaigon.fun/screenshots/typhoon-warning.jpg",
+          "https://honksaigon.fun/screenshots/blackout.jpg"
         ],
         "applicationCategory": "GameApplication",
         "operatingSystem": "Any (web browser)",
         "gamePlatform": "Web browser",
-        "genre": ["Arcade", "Driving"],
+        "genre": ["Arcade", "Driving", "Open world"],
         "playMode": "SinglePlayer",
         "inLanguage": "en",
         "isAccessibleForFree": true,
@@ -108,84 +136,170 @@
     ></script>
   </head>
   <body>
-    <div id="app"></div>
+    <script>document.documentElement.className = 'js';</script>
+    <svg style="position: absolute; width: 0; height: 0" aria-hidden="true">
+      <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#ffd27a" /><stop offset=".5" stop-color="#ff9a3d" /><stop offset="1" stop-color="#df4a2a" /></linearGradient>
+      <clipPath id="ground"><path d="M0-790h5907V12H0z" /></clipPath>
+      <symbol id="letters" viewBox="0 -790 5907 1010"><path d="M0 0V-740H173V-453H439V-740H612V0H439V-305H173V0ZM1287 0V-530H1458V-455H1463Q1473 -471 1490 -491Q1508 -511 1538 -526Q1567 -540 1611 -540Q1675 -540 1714 -511Q1752 -482 1769 -438Q1786 -393 1786 -346V0H1615V-314Q1615 -348 1597 -374Q1579 -401 1538 -401Q1493 -401 1476 -372Q1458 -342 1458 -307V0ZM1859 0V-760H2030V-324L2193 -530H2383L2185 -288L2392 0H2195L2030 -232V0ZM2963 10Q2888 10 2836 -8Q2783 -25 2748 -53Q2714 -81 2694 -112Q2673 -143 2664 -171Q2654 -199 2651 -216Q2648 -234 2648 -234H2823Q2823 -234 2827 -218Q2831 -203 2846 -183Q2860 -163 2890 -148Q2919 -132 2969 -132Q3031 -132 3058 -157Q3086 -182 3086 -214Q3086 -243 3066 -260Q3045 -277 2999 -286L2900 -303Q2838 -314 2784 -338Q2729 -362 2696 -406Q2662 -450 2662 -520Q2662 -589 2696 -640Q2731 -692 2795 -721Q2859 -750 2946 -750Q3014 -750 3062 -734Q3110 -717 3142 -692Q3174 -666 3194 -638Q3213 -609 3222 -583Q3232 -557 3235 -541Q3238 -525 3238 -525H3067Q3067 -525 3064 -538Q3060 -550 3048 -566Q3035 -583 3010 -596Q2985 -609 2942 -609Q2882 -609 2857 -584Q2832 -558 2832 -530Q2832 -499 2860 -483Q2887 -467 2929 -459L3034 -441Q3095 -430 3146 -404Q3197 -378 3228 -334Q3259 -290 3259 -225Q3259 -158 3224 -104Q3190 -51 3124 -20Q3058 10 2963 10ZM3523 -540Q3575 -540 3608 -523Q3640 -506 3656 -488Q3673 -471 3675 -467H3683V-530H3854V0H3683V-63H3675Q3673 -59 3656 -41Q3640 -23 3608 -6Q3575 10 3523 10Q3465 10 3422 -14Q3379 -37 3350 -76Q3321 -116 3307 -165Q3293 -214 3293 -265Q3293 -316 3307 -365Q3321 -414 3350 -454Q3379 -493 3422 -516Q3465 -540 3523 -540ZM3577 -403Q3540 -403 3515 -382Q3490 -362 3478 -330Q3466 -299 3466 -265Q3466 -231 3478 -200Q3490 -168 3515 -148Q3540 -127 3577 -127Q3614 -127 3638 -148Q3663 -168 3676 -200Q3688 -231 3688 -265Q3688 -299 3676 -330Q3663 -362 3638 -382Q3614 -403 3577 -403ZM4020 -593Q3977 -593 3949 -621Q3921 -649 3921 -687Q3921 -727 3949 -755Q3977 -783 4020 -783Q4063 -783 4091 -755Q4119 -727 4119 -687Q4119 -649 4091 -621Q4063 -593 4020 -593ZM3934 0V-530H4105V0ZM4459 213Q4384 213 4335 194Q4286 176 4258 148Q4229 121 4216 94Q4203 66 4200 48Q4196 29 4196 29H4361Q4361 29 4368 42Q4374 55 4394 68Q4415 82 4457 82Q4511 82 4540 51Q4568 20 4568 -35V-90H4560Q4550 -74 4530 -56Q4511 -38 4481 -26Q4451 -13 4409 -13Q4351 -13 4308 -35Q4264 -57 4234 -95Q4205 -133 4190 -180Q4176 -227 4176 -276Q4176 -326 4190 -373Q4205 -420 4234 -458Q4264 -495 4308 -518Q4351 -540 4409 -540Q4451 -540 4481 -528Q4511 -515 4531 -497Q4551 -479 4560 -463H4568V-530H4739V-35Q4739 29 4710 86Q4680 142 4618 178Q4557 213 4459 213ZM4460 -146Q4498 -146 4523 -165Q4548 -184 4560 -214Q4573 -244 4573 -276Q4573 -310 4560 -340Q4548 -369 4523 -388Q4498 -407 4460 -407Q4423 -407 4398 -388Q4373 -369 4360 -340Q4347 -310 4347 -276Q4347 -244 4360 -214Q4373 -184 4398 -165Q4423 -146 4460 -146ZM5075 10Q4985 10 4922 -28Q4859 -66 4826 -129Q4792 -192 4792 -265Q4792 -338 4826 -401Q4859 -464 4922 -502Q4985 -540 5075 -540Q5166 -540 5229 -502Q5292 -464 5326 -401Q5359 -338 5359 -265Q5359 -192 5326 -129Q5292 -66 5229 -28Q5166 10 5075 10ZM5075 -128Q5128 -128 5158 -168Q5187 -209 5187 -265Q5187 -321 5158 -362Q5128 -402 5075 -402Q5023 -402 4993 -362Q4963 -321 4963 -265Q4963 -209 4993 -168Q5023 -128 5075 -128ZM5408 0V-530H5579V-455H5584Q5594 -471 5612 -491Q5629 -511 5658 -526Q5688 -540 5732 -540Q5796 -540 5834 -511Q5873 -482 5890 -438Q5907 -393 5907 -346V0H5736V-314Q5736 -348 5718 -374Q5700 -401 5659 -401Q5614 -401 5596 -372Q5579 -342 5579 -307V0Z" /></symbol>
+    </svg>
     <div id="boot">
-      <div class="far"></div>
-      <div class="way"></div>
-      <div class="stone" aria-hidden="true"><b>SÀI GÒN</b><span>12</span>km</div>
-      <img class="bike" src="/art/cover/side.webp" alt="" />
-      <p class="note" role="status">Riding into Saigon</p>
+      <img alt="" fetchpriority="high" />
+      <video muted playsinline loop autoplay disablepictureinpicture aria-hidden="true" tabindex="-1"></video>
+      <svg class="name" viewBox="0 -790 5907 1010" fill="currentColor" role="img" aria-label="Honk Saigon"><use href="#letters" y="-790" width="5907" height="1010" /><g clip-path="url(#ground)"><circle cx="954" cy="-265" r="276" fill="url(#sun)" /></g></svg>
+      <div class="drive" role="progressbar" aria-label="Loading">
+        <p class="note">A customer waves three streets away</p>
+        <div class="road"><i></i><b></b><span><svg viewBox="0 0 100 92.6" aria-hidden="true"><path fill-rule="evenodd" d="M76.9 67.6c.4 1.6 3.2 7.1 3.2 7.8c0 1.3-1.4 2.1-.1 3.8c3 3.8 9.2-2.7 2-4.9c-.9-2.5-1.7-5.3-2.9-7.6c-1.1.1-1.4.3-2.2.9zM19.2 65.8c-.5 1.9-.8 4.2-1.4 6.3c-2.7.8-3.5 1.4-5 3.9c-2.1.2-4.2-.4-6.3-.3c-.4 1.4-.4 2.6.1 3.9c2 .2 5.3.2 7.1.8c1.4.4 2.3 1.5 3.9 1.6c1.9.2 3.8-.5 5.7-.5c1.7 0 3.4.4 5 .5c1.7-2.7 1.9-7.2-.2-9.8c-2.2.3-6 .5-8.1-.2c.2-1.9.9-4 1.3-5.8c-.9-.5-1-.6-2.1-.4zM46.2 11.7c-2.3 2.4-5.1 4.9-6.9 8c-1.6 2.7-3.9 13-4.1 16.3c-.1 2.5.2 5.1-.1 7.6c-.1 1-.7 2.4-.2 3.4c.4.6 1 .9 1.4 1.4c.1.2-.1.4 0 .5l-.5.2l-.2 0c-3 .1-5.6-1.2-8.5-1.5c-3.1-.3-14.4-.9-16.1 1.8c-.8 1.5.7 2.8 1.6 3.6c-1.2 1.3-3.6 3.4-1.8 5.4c.5.6.9.6 1.7 1.4l-4.1 2.1c-.4-.3-1-.9-1.4-1.1c-.4-.1-4.2 0-4.8.1c-.5 1-.5 1.4-.1 2.5l2.7.9l0 .5c-.7 1.3-2 2.4-2.8 3.8c-2.3 4.4-3.1 10.6-.6 15c1.2-.1 2-.4 2.9-1.1c-.1-2.3-.8-4.5-.6-6.9c.6-8.4 9.4-14.3 17.5-12.4c2.8.7 4.9 2.5 7.2 4l1.6-.4c1.7.8 3.3 2.2 5.1 2.9c1.9.8 4.2.5 5.9 1.5c-2.7 3.4-5.6.6-9.1 1.8c-.3 1.8.3 3.7.1 5.6l-.4 3.1c.5.3.8.6 1.5.7c1.4.2 2.9-.3 4.3-.3c3.4.1 8.7 2 11.8 1c0-.6.2-1.1.1-1.6c.9-.4 2-.7 2.8-1.2c.9-.7 1.4-2 2.5-2.3c1-.2 2 .4 4.3-.3c1 1 1.1 1.6 2.7 1.5c0-.3.3-.4.3-.7c0-.3-.3-.5-.3-.8c-.1-.8-.2-2.8.2-3.4c.4-.7 1.3-1.4 1.8-2c.6-.6 1.1-1.5 1.7-2l.5 0c0 .1.3.1.3.3c0 1.4-.9 2.6-.8 4c1 .4 1.7.5 2.8.6c1.2-2.2 1.7-4.8 3.5-6.8c5-5.7 14.1-6.7 19.9-1.6c1.8 1.5 2.9 3.4 4 5.3c1.9-.1 2.6.5 4.2-.7c-.6-1.8-1.9-3.2-3.1-4.6c-3.9-4.3-9.1-7.3-15-7c-1.5.1-2.9.5-4.4.6c-1.5-2.6-.9-6.2-3.2-8.6c-1.5-1.4-1.8-.2-2.4-2.9c1.5-.3 2.3.3 4 0c.9-2 1.3-6 1.1-8.2c-2.2-1.1-4.9-.8-7.2-1.3c-.1-.7-.2-1.2-.4-1.9c-1.6-.4-1.9.7-3.4-.1c-.8-.4-2.4-1.2-2.9-1.9c-.4-.5-.1-1-.7-1.4c-1.6-1.6-6.4-3.3-8.6-4.9c-.4-3.6.4-7.6-1-11.1c-.5-1.1-.9-1.2-.6-2.4l.1-.7c.9-1.3 1.7-1 2.9-1.1l.6-.2l.3-.4l.1-1.2l.4-.9l0-.7l.5-.5l.1-.4c-.3-.6-.9-1.3-1-1.9c0-.3.2-.5.3-.7l.3-.4c1.1-.4 2.1.2 3.2.2l.4-.2c-1-.6-1.4-.7-2.5-1c-2.4-8.9-15.1-6.3-13.9.9c.3 1.9 1.9 3.4 2.5 5.2zM71.9 57.9c.1.1.3-.1.5.1c1.1.8 1.5 2.5 1.9 3.7l-3.4 2.4c-.8.7-1.5 1.8-2.4 2.4c-.2.2-.4 0-.5.1c-.1-.2-.4-.3-.3-.6c.1-1.8 3-6.8 4.2-8.1zM55.5 54.3l-1.8 2.8c-.6 1.1-1 2.8-1.8 3.7c-.2.2-.5.1-.6.2l-.4-.2c-.3-.8-.1-1.6-.3-2.3c-.5-2-2.1-3.3-3.2-4.8c.8-.4 1.3-.5 2.3-.6c3-.4 3-.5 5.8 1.2zM61.8 38.1l.1 1.9l1.7.3c.6.2 3.6 4.1 4 4.8c.1.1 0 .4 0 .4c-.7.4-1.2.5-2 .6c-.4 1.2-.5 2.5-1.1 3.6c-2.7-1.2-5.1-3.8-7.7-5.5c-1.9-1.1-4-2-5.8-3.1c.2-1.5.4-3.3.9-4.6c2.5.4 5.1 2.3 7.7 2.1l2.2-.5z"/><circle cx="82.4" cy="77.6" r="3"/><g fill="none" stroke="currentColor" stroke-width="4"><circle cx="17.8" cy="77.6" r="13.0"/><circle cx="82.4" cy="77.6" r="13.0"/></g></svg></span></div>
+      </div>
     </div>
+    <div id="app"></div>
     <script>
       (function () {
         var boot = document.getElementById('boot');
-        var stone = boot.querySelector('.stone span');
-        var note = boot.querySelector('.note');
-        var tick = setInterval(function () {
-          if (!boot.isConnected) return clearInterval(tick);
-          stone.textContent = Math.max(0, Math.round(12 * (1 - Number(getComputedStyle(boot).getPropertyValue('--p')))));
-        }, 120);
-        function stuck(error) {
-          if (!/\/(assets|src)\//.test(error && error.stack)) return;
-          if (boot.isConnected && !boot.classList.contains('done')) note.textContent = 'The game could not start. Reload the page, or try the latest Chrome, Edge, Firefox or Safari.';
+        var OURS = /\/(assets|src)\//;
+        var WHY = {
+          old: ['This browser is too old', 'Honk Saigon needs Chrome or Edge 94, Firefox 100, Safari 15.4 or anything newer. Update your browser, or open the game in another one.'],
+          graphics: ['No 3D graphics', 'This browser cannot draw the street. Turn on hardware acceleration in its settings and restart it, or open the game in another browser.'],
+          lost: ['The picture is gone', 'The graphics chip has stopped drawing. Your savings are safe. Reload the page to ride on.'],
+          files: ['The street did not arrive', 'Some files are missing. Check your connection, then reload the page.'],
+          other: ['The game could not start', 'Reload the page. If that does not help, try the newest Chrome, Edge, Firefox or Safari.']
+        };
+        window.stuck = function (why) {
+          if (/stuck/.test(boot.className)) return;
+          var page = document.createElement('div');
+          var texts = { h1: WHY[why][0], p: WHY[why][1], button: 'Reload' };
+          for (var tag in texts) page.appendChild(document.createElement(tag)).textContent = texts[tag];
+          page.className = 'why';
+          page.setAttribute('role', 'alert');
+          page.lastChild.onclick = function () { location.reload(); };
+          boot.className = 'stuck';
+          boot.appendChild(page);
+          document.body.appendChild(boot);
+          document.getElementById('app').style.display = 'none';
+          page.lastChild.focus();
+          addEventListener('keydown', function (e) { e.stopImmediatePropagation(); }, true);
+        };
+        function failed(error, file) {
+          var text = String(error && (error.stack || error));
+          if (/done/.test(boot.className) || !OURS.test(text + file)) return;
+          stuck(error && error.name === 'SyntaxError' ? 'old' : /did not load|module script|imported module/i.test(text + (error && error.message)) ? 'files' : 'other');
         }
-        addEventListener('unhandledrejection', function (e) { stuck(e.reason); });
-        addEventListener('error', function (e) { stuck(e.error); });
+        addEventListener('unhandledrejection', function (e) { failed(e.reason, ''); });
+        addEventListener('error', function (e) {
+          var from = e.target.src || e.target.href;
+          if (!from) failed(e.error, e.filename);
+          else if (/^(SCRIPT|LINK)$/.test(e.target.tagName) && OURS.test(from)) stuck('files');
+        }, true);
       })();
     </script>
+    <script nomodule>stuck('old');</script>
     <main class="about">
       <h1>Honk Saigon: a motorbike taxi game</h1>
-      <p>Honk Saigon is a free 3D browser game about driving a motorbike taxi, called a "xe om" in Vietnam, through rush-hour Saigon. Pick up customers waving from the sidewalk, weave through swarms of scooters and cyclos, and drop them off before their patience runs out. Clear five shifts across a day and night in the city and earn as much Vietnamese dong (VND) as you can. Each shift lasts under three minutes. There is nothing to download and no account needed: the game runs in any modern browser with WebGPU or WebGL 2, on desktop or phone.</p>
+      <h2>What is Honk Saigon?</h2>
+      <p>Honk Saigon is a free 3D browser game about driving a motorbike taxi, called a "xe om" in Vietnam, through rush-hour Saigon. You pick up customers who wave from the sidewalk, weave through swarms of scooters and cyclos, and drop them off before their patience runs out. It is an arcade driving game for one player, with ten levels, an endless Night Shift, a Daily Shift that is the same for every player and a Free Ride without a clock. You play it at honksaigon.fun on a computer, a phone or a tablet, with nothing to download and no account.</p>
       <h2>How do you play Honk Saigon?</h2>
       <ul>
-        <li>Stop inside the orange ring to pick up a customer, then follow the green arrow, mini-map and beacon to the drop-off.</li>
+        <li>Follow the road sign at the top of the screen. It names the next street, the turn and the distance. Amber leads to a customer, blue to a regular who phoned you and green to the drop-off. White arrows on the road mark the lane before a corner.</li>
+        <li>Ride anywhere. The city is open in every direction, with parks, squares and alleys as shortcuts, and the sign finds the way again from wherever you are.</li>
+        <li>Stop inside the ring to pick up a customer, and inside the next ring to drop them off. A stop right in the middle is a perfect stop and pays 3,000 VND extra.</li>
         <li>The meter grows with distance. Arrive early for a bigger tip and 5 to 15 extra seconds on the clock. Crashes cut the tip and break your combo.</li>
         <li>Pass close to traffic at speed for Near Miss cash. Near misses within about 2 seconds chain up to x5, and a crash loses the pot.</li>
-        <li>Honk so nearby scooters move aside.</li>
-        <li>Reach the earnings goal to clear a level. 1.5x the goal earns 2 stars and 2x earns 3 stars.</li>
+        <li>Near misses, perfect stops, jumps and drop-offs fill the boost. A full boost is good for almost 3 seconds of extra speed.</li>
+        <li>Ride over a ramp at speed and you jump over the traffic. A jump pays cash, and more for every rider you fly over.</li>
+        <li>Honk, and the scooters ahead of you move aside.</li>
+        <li>Earn the level's goal in Vietnamese dong (VND) before the clock runs out. 1.5 times the goal earns 2 stars and twice the goal earns 3 stars.</li>
       </ul>
-      <h2>What levels and modes are there?</h2>
-      <p>Five levels, each with its own time limit, earnings goal, traffic, weather and music. Each level also has three challenges.</p>
+      <h2>What levels are there?</h2>
+      <p>Honk Saigon has ten levels. Each has its own clock, earnings goal, traffic, sky and street sounds, and three challenges. The last five also have a rule that no other level has. The time below is what the clock shows at the start, and early drop-offs add to it.</p>
       <table>
-        <thead><tr><th>Level</th><th>Time limit</th><th>Earnings goal</th><th>Street event</th></tr></thead>
+        <thead><tr><th>Level</th><th>Time</th><th>Goal</th><th>What is special</th></tr></thead>
         <tbody>
-          <tr><td>Morning Commute</td><td>105 seconds</td><td>75,000 VND</td><td>None</td></tr>
-          <tr><td>Lunch Rush</td><td>130 seconds</td><td>145,000 VND</td><td>None</td></tr>
-          <tr><td>Monsoon Hour</td><td>130 seconds</td><td>140,000 VND</td><td>Flooded street</td></tr>
-          <tr><td>Neon Night</td><td>155 seconds</td><td>210,000 VND</td><td>Police checkpoint</td></tr>
-          <tr><td>Festival Eve</td><td>155 seconds</td><td>255,000 VND</td><td>Lion dance</td></tr>
+          <tr><td>Morning Commute</td><td>1:45</td><td>75,000 VND</td><td>Light traffic and patient customers</td></tr>
+          <tr><td>Lunch Rush</td><td>2:10</td><td>145,000 VND</td><td>Dense midday traffic</td></tr>
+          <tr><td>Monsoon Hour</td><td>2:10</td><td>140,000 VND</td><td>Rain, slippery roads and a flooded street</td></tr>
+          <tr><td>Neon Night</td><td>2:35</td><td>210,000 VND</td><td>Wet roads at night and a police checkpoint</td></tr>
+          <tr><td>Festival Eve</td><td>2:35</td><td>255,000 VND</td><td>A lion dance and a storm in the middle of the shift</td></tr>
+          <tr><td>Golden Hour</td><td>2:30</td><td>230,000 VND</td><td>Khoa, a rival, rides for the same customers</td></tr>
+          <tr><td>Flower Market</td><td>2:30</td><td>270,000 VND</td><td>Red envelopes with lucky money hang along your way</td></tr>
+          <tr><td>Typhoon Warning</td><td>2:30</td><td>220,000 VND</td><td>Gusts push everybody across the street</td></tr>
+          <tr><td>Football Night</td><td>2:40</td><td>330,000 VND</td><td>Fans pay for your honk, and fares pay double after a goal</td></tr>
+          <tr><td>Blackout</td><td>2:45</td><td>280,000 VND</td><td>No street lamps until you reach the goal</td></tr>
         </tbody>
       </table>
-      <img src="/screenshots/festival-eve.jpg" width="1600" height="900" loading="lazy" alt="Honk Saigon gameplay on Festival Eve: a motorbike taxi passes a red scooter at night and a Near Miss x1 counter pops up" />
-      <p>Night Shift is an endless mode that unlocks after Festival Eve: traffic and impatience keep rising, and you play to beat your best. Daily Shift is one seeded shift per day, the same for every player. Only your first run counts, and a Share button copies your result and streak.</p>
+      <img src="/screenshots/golden-hour.jpg" width="1600" height="900" loading="lazy" alt="Golden Hour in Honk Saigon: riding into the low sun behind Khoa, the rival in the orange jacket" />
+      <img src="/screenshots/typhoon-warning.jpg" width="1600" height="900" loading="lazy" alt="Typhoon Warning in Honk Saigon: bent trees and slanting rain while a gust pushes the motorbike taxi across the street" />
+      <h2>What modes are there besides the levels?</h2>
+      <ul>
+        <li>Night Shift is an endless mode that opens after Festival Eve. It has no goal. Early drop-offs buy you more time, while traffic and impatience keep rising.</li>
+        <li>Daily Shift is one shift a day with the same customers and destinations for every player. It takes turns through the ten levels, with a goal 20% higher. Only your first run counts, and a Share button copies your result and streak.</li>
+        <li>Free Ride is the second button on every level you have opened. The street, the weather, the traffic and the rule of that level stay, but there is no clock and no goal.</li>
+      </ul>
       <h2>What are the controls?</h2>
-      <p>Keyboard: W or Up to throttle, A and D or Left and Right to steer, S or Down to brake and reverse, H to honk, Esc or P to pause, M to mute. On phones and tablets, touch controls appear automatically, in landscape or portrait.</p>
+      <p>On a keyboard, press W or Up for gas, A and D or Left and Right to steer, S or Down to brake and then reverse, Space to brake hard, Shift for the boost, H to honk, Esc or P to pause and M to turn the sound on or off.</p>
+      <p>On a phone or tablet, the left thumb steers and the right thumb has Gas, Brake, Honk and Boost. Keep holding Brake after you stop to reverse. Pause is at the top right. The buttons appear by themselves, in landscape and in portrait.</p>
       <h2>Who are the passengers?</h2>
-      <p>Six regular customers, each with a face, a personality and their own lines: Aunty Lan the street-food vendor, Minh the late student, Mr. Hoang the office manager, Grandma Tu, Priya the backpacker from Pune and Chef Bao with a pot of pho. Each regular has a 5-chapter story in your contacts book, told one chapter per ride. Some rides come with a twist: Rush (half the time, double tip), Fragile (a crash ruins the tip) or Two stops.</p>
+      <p>Six regulars ride with you: Aunty Lan the street-food vendor, Minh the late student, Mr. Hoang the office manager, Grandma Tu the retired teacher, Priya the backpacker from Pune and Chef Bao the pho cook. Each has a photographed face, an opinion about your riding and a 5-chapter story, told one chapter per ride and kept in your contacts.</p>
+      <p>After a first ride, a regular may phone you, and a called ride tips 1.5 times as much. About two rides in five come with a wish: rush (about half the time, double tip), fragile (a crash ruins the tip), two stops, thrill (three near misses or jumps for a double tip) or quiet (no honking, for a bigger tip).</p>
+      <img src="/screenshots/festival-eve.jpg" width="1600" height="900" loading="lazy" alt="Festival Eve in Honk Saigon: a motorbike taxi with a passenger passes a lion dance under strings of red lanterns" />
       <h2>What is the garage?</h2>
-      <p>Every shift's earnings go into savings. In the garage you spend them on a louder horn, rain tires, a comfy seat, a tuned engine and paint colours.</p>
+      <p>The garage is where you spend your savings on a louder horn, rain tires, a comfy seat, a tuned engine and four more paint colours. Everything you earn goes into the savings, also when you miss the goal.</p>
+      <h2>What does Honk Saigon look and sound like?</h2>
+      <p>Every level has its own photographed sky and light: a low morning sun with long shadows, grey monsoon rain, shop signs mirrored in wet roads, or a blackout with nothing but headlights. The engines, horns, rain and thunder are recordings, and the daytime streets and the market were recorded in Ho Chi Minh City. Every passenger has the voice of a real person. Six quiet pieces of music play under the street, with a switch of their own, and a Vietnamese zither rings when you earn something.</p>
+      <img src="/screenshots/blackout.jpg" width="1600" height="900" loading="lazy" alt="Blackout in Honk Saigon: a dark street, lit only by the headlights of the traffic" />
       <h2>Guides and stories</h2>
       <ul>
-        <li><a href="/blog/why-play-honk-saigon/">Why you should play Honk Saigon</a>: nine reasons it is worth a coffee break.</li>
         <li><a href="/blog/how-to-play-honk-saigon/">How to play Honk Saigon</a>: a beginner's guide to your first shift.</li>
-        <li><a href="/blog/honk-saigon-three-star-guide/">How to get 3 stars on every level</a>: tips, combos, riders and garage upgrades.</li>
+        <li><a href="/blog/honk-saigon-levels/">All ten levels and how to beat them</a>: the rule and the three challenges of every level.</li>
+        <li><a href="/blog/honk-saigon-three-star-guide/">How to get 3 stars on every level</a>: star targets, tips, combos, boost and garage upgrades.</li>
+        <li><a href="/blog/why-play-honk-saigon/">Why you should play Honk Saigon</a>: nine reasons it is worth a coffee break.</li>
         <li><a href="/blog/what-is-a-xe-om/">What is a xe om?</a> Saigon's motorbike taxis, explained.</li>
       </ul>
       <h2>Frequently asked questions</h2>
       <h3>Is Honk Saigon free?</h3>
-      <p>Yes. Honk Saigon is free to play in the browser, with no download, sign-up or account. The source code is open under the Apache-2.0 license.</p>
-      <h3>What do I need to play?</h3>
-      <p>A modern browser with JavaScript and WebGPU or WebGL 2. The game uses WebGPU when the browser supports it and falls back to WebGL 2 automatically.</p>
-      <h3>Does Honk Saigon work on phones?</h3>
-      <p>Yes. Touch controls with icons and labels appear automatically on touch screens, and the game plays in landscape or portrait.</p>
+      <p>Yes, Honk Saigon is free to play. There are no ads before a shift and no levels to pay for. The source code is open under the Apache-2.0 license.</p>
+      <h3>Do I need a download or an account?</h3>
+      <p>No, Honk Saigon runs in the browser at honksaigon.fun, with nothing to install and no account. Only the leaderboard asks for something: a name, which you type after a shift. There is no email and no password.</p>
+      <h3>Which browsers and phones can run Honk Saigon?</h3>
+      <p>Honk Saigon runs in Chrome and Edge 94, Firefox 100, Safari 15.4 and everything newer, on computers, phones and tablets. The browser needs JavaScript and WebGPU or WebGL 2. The game measures how fast your device draws and picks the best of ten quality steps by itself.</p>
+      <h3>How many levels does Honk Saigon have?</h3>
+      <p>Honk Saigon has ten levels: Morning Commute, Lunch Rush, Monsoon Hour, Neon Night, Festival Eve, Golden Hour, Flower Market, Typhoon Warning, Football Night and Blackout. Night Shift, Daily Shift and Free Ride come on top.</p>
+      <h3>How do I unlock the next level in Honk Saigon?</h3>
+      <p>Earn the goal of a level before its clock runs out, because one star opens the next level. The Night Shift opens with a star on Festival Eve. The Daily Shift is open from the start.</p>
+      <h3>How do I turn on the boost?</h3>
+      <p>Press Shift on a keyboard or tap Boost on a touch screen when the boost is full. It is full at the start of every shift and lasts almost 3 seconds. Near misses, perfect stops, jumps and drop-offs fill it again, and a crash ends it early.</p>
+      <h3>How do I beat Khoa in Golden Hour?</h3>
+      <p>Stop at the customer before Khoa does. Khoa is the rival in the orange jacket, and the note under the road sign says how many metres he has left. Keep your boost for that stretch. Beating him pays 4,000 VND and fills a quarter of the boost.</p>
+      <h3>What is Free Ride?</h3>
+      <p>Free Ride is Honk Saigon without a clock and without a goal, on any level you have opened. Customers wait longer, and what you earn goes into your garage savings. It does not count for stars, challenges, best scores or the leaderboard.</p>
+      <h3>Is Honk Saigon an open world game?</h3>
+      <p>Yes, the whole city is open from your first shift. It has no walls and no edge, you can take any street, and parks, squares and alleys make good shortcuts. The road sign finds the way to your customer again from wherever you are. In Free Ride you explore without a clock.</p>
       <h3>What is a xe om?</h3>
-      <p>A xe om is a motorbike taxi in Vietnam: the passenger rides on the back seat behind the driver. The name means "hug bike". In Honk Saigon you are the xe om driver.</p>
+      <p>A xe om is a motorbike taxi in Vietnam: the passenger rides on the back seat behind the driver. "Xe" means vehicle and "om" means to hug, because the passenger holds on to the driver. In Honk Saigon you are the xe om driver.</p>
       <h3>Is my progress saved?</h3>
-      <p>Yes. Unlocked levels, stars, best scores, garage savings and your Daily Shift streak are saved in your browser's local storage.</p>
+      <p>Yes, your browser keeps your open levels, stars, best scores, challenges, savings, story chapters and Daily Shift streak on your device. They do not move to another browser or phone.</p>
+      <h3>Does Honk Saigon have a leaderboard?</h3>
+      <p>Yes, every level, the Night Shift and each Daily Shift has a leaderboard that anyone can read. To put your own score on it, type a name after a shift. There is no email and no password.</p>
+      <h3>What are the pictures in Honk Saigon made from?</h3>
+      <p>Honk Saigon is made from openly licensed photographs and scans. The faces come from the photographed heads of Microsoft Rocketbox (MIT license), the bodies and clothes come from MakeHuman (CC0), and the skies, road surfaces and many street props are photographs and scans from Poly Haven (CC0).</p>
       <h3>Who made Honk Saigon?</h3>
-      <p>Honk Saigon was made by <a href="https://x.com/code_kartik">Kartik Labhshetwar</a>. The source code is on <a href="https://github.com/KartikLabhshetwar/honk-saigon">GitHub</a> under the Apache-2.0 license. The music is by Komiku and the sounds are from Freesound, all CC0.</p>
-      <p>Last updated <time datetime="2026-12-23">23 December 2026</time>. A Markdown version of this page is at <a href="/index.md">/index.md</a> and a site summary for AI agents is at <a href="/llms.txt">/llms.txt</a>.</p>
+      <p>Honk Saigon was made by <a href="https://x.com/code_kartik">Kartik Labhshetwar</a>. The source code is on <a href="https://github.com/KartikLabhshetwar/honk-saigon">GitHub</a> under the Apache-2.0 license. The sounds are recordings from Freesound and the Versilian Community Sample Library, and the music is by Broke For Free, Josh Woodward, Scott Buckley and John Bartmann. Every author and license is in the <a href="https://github.com/KartikLabhshetwar/honk-saigon/blob/main/CREDITS.md">credits</a>.</p>
+      <p>First published <time datetime="2026-12-22">22 December 2026</time>, last updated <time datetime="2026-12-24">24 December 2026</time>. A Markdown version of this page is at <a href="/index.md">/index.md</a> and a site summary for AI agents is at <a href="/llms.txt">/llms.txt</a>.</p>
     </main>
+    <script>
+      (function () {
+        var names = document.querySelectorAll('.about tbody td:first-child');
+        var open = 0;
+        try {
+          open = Math.min(JSON.parse(localStorage.getItem('honk-saigon-progress')).unlocked || 0, names.length - 1);
+        } catch (e) {}
+        var picture = '/art/still/' + open + (innerHeight > innerWidth ? '_tall' : '');
+        document.querySelector('#boot img').src = picture + '.webp';
+        var film = document.querySelector('#boot video');
+        var line = navigator.connection || {};
+        if (open || !window.fetch || line.saveData || /2g/.test(line.effectiveType) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        film.onplaying = function () { film.className = 'on'; };
+        fetch(picture + '.mp4').then(function (r) { return r.ok ? r.blob() : Promise.reject(); }).then(function (b) { film.src = URL.createObjectURL(b); }).catch(function () {});
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

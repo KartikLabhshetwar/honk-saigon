@@ -23,6 +23,7 @@ export interface Lines {
   fast: string[];
   slow: string[];
   nearMiss: string[];
+  jump: string[];
   honk: string[];
   hurry: string[];
   early: string[];
@@ -66,6 +67,8 @@ export interface Persona {
   tip: number;
   crashPenalty: number;
   speedLover: boolean;
+  /** How fast they jog to the bike, in m/s. */
+  pace: number;
   lines: Lines;
 }
 
@@ -82,6 +85,7 @@ export const DRIVER = {
     fail: ['They walked off. Fair enough, I was slow.', 'Lost that one. Next fare, faster.'],
     promoted: ['{name} likes me now. That feels better than a tip.', '{name} is basically family at this point.'],
     nearMiss: ['Too close. My mother would faint.', 'Ha! Threaded the needle.'],
+    jump: ['Cheaper than a plane ticket.', 'Up we go. Down we go.'],
   },
 };
 
@@ -102,6 +106,7 @@ export const PERSONAS: Persona[] = [
     tip: 1.2,
     crashPenalty: 0.5,
     speedLover: false,
+    pace: 4,
     lines: {
       greet: [
         ['To {place}, dear! My spring rolls are getting cold.', 'Finally! {place}, quick but gentle.'],
@@ -117,6 +122,7 @@ export const PERSONAS: Persona[] = [
       fast: ['Slow down, the sauce is sloshing!', 'We are not in a race, dear!'],
       slow: ['Is the bike tired? Because I am.', 'A snail just passed us. With a basket.'],
       nearMiss: ['Eh! That bus nearly took my bag!', 'Too close, too close!'],
+      jump: ['Aiya! My bag has never flown before!', 'Put me back on the ground, please!'],
       honk: ['Yes, yes, everyone knows we are here.', 'Honk at the fruit seller too, he owes me money.'],
       hurry: ['The market closes soon, dear. Hurry a little!'],
       early: ['Early! Now I have time to gossip.'],
@@ -151,6 +157,7 @@ export const PERSONAS: Persona[] = [
     tip: 0.8,
     crashPenalty: 0.75,
     speedLover: true,
+    pace: 5.6,
     lines: {
       greet: [
         ['Exam near {place} in ten minutes! Go go go!', 'Bro, {place}, faster please, I overslept!'],
@@ -166,6 +173,7 @@ export const PERSONAS: Persona[] = [
       fast: ['Yes! This is the speed of knowledge!', 'Faster than my professor talks!'],
       slow: ['Bro, the exam started already, probably.', 'Grandmas are overtaking us!'],
       nearMiss: ['Woohoo! Again!', 'That was so close! Love it!'],
+      jump: ['We are flying! Physics is real!', 'Best airtime of my life!'],
       honk: ['Honk for good luck!'],
       hurry: ['Five minutes! FIVE!', 'I can feel my grade dropping.'],
       early: ['Early?! I can actually revise. Legend.'],
@@ -200,6 +208,7 @@ export const PERSONAS: Persona[] = [
     tip: 1.6,
     crashPenalty: 0.35,
     speedLover: false,
+    pace: 4.8,
     lines: {
       greet: [
         ['Board meeting at {place}. Do not wrinkle my suit.', '{place}, please. I have a call in a few minutes.'],
@@ -215,6 +224,7 @@ export const PERSONAS: Persona[] = [
       fast: ['Efficient is good. Reckless is not.', 'Mind the speed. Mind the suit.'],
       slow: ['Time is money and you are spending mine.', 'We are behind schedule.'],
       nearMiss: ['That was not in the plan!', 'Please, I have a presentation to give.'],
+      jump: ['Both wheels, please. On the road.', 'This was not on the agenda!'],
       honk: ['Is the honking strictly necessary?', 'One honk is communication. Five is a concert.'],
       hurry: ['My meeting starts very soon.', 'I am going to be late. I am never late.'],
       early: ['Early. Excellent. I can review my slides.'],
@@ -249,6 +259,7 @@ export const PERSONAS: Persona[] = [
     tip: 1.3,
     crashPenalty: 0.25,
     speedLover: false,
+    pace: 3.2,
     lines: {
       greet: [
         ['{place}, young man. Slowly, my heart!', 'My grandson is waiting at {place}. Drive nicely.'],
@@ -264,6 +275,7 @@ export const PERSONAS: Persona[] = [
       fast: ['Slowly, slowly! My hairpins are flying!', 'This is not a rocket, dear.'],
       slow: ['Very nice and gentle. Just a tiny bit faster, perhaps.'],
       nearMiss: ['Too close!', 'My heart!'],
+      jump: ['Oh! I saw my whole street from up there!', 'Dear, I am too old to be a bird!'],
       honk: ['Gently with the horn, dear. My ears are old.'],
       hurry: ['My grandson will worry if I am late.'],
       early: ['Early! I can buy him some sweets first.'],
@@ -298,6 +310,7 @@ export const PERSONAS: Persona[] = [
     tip: 1.4,
     crashPenalty: 0.6,
     speedLover: true,
+    pace: 5.2,
     lines: {
       greet: [
         ['This is like Pune traffic but crazier! {place}, let us go!', 'Take me to {place}, I need photos!'],
@@ -313,6 +326,7 @@ export const PERSONAS: Persona[] = [
       fast: ['Yes! Faster than an auto-rickshaw!', 'This is going straight in the vlog!'],
       slow: ['Are we sightseeing or riding?', 'Come on, even Pune traffic moves faster!'],
       nearMiss: ['Woohoo! Did you see that?!', 'Again! I was not recording!'],
+      jump: ['Airtime! Tell me the camera got that!', 'Saigon Airlines! Again, again!'],
       honk: ['Honk more! It feels like home.', 'The honk symphony! Beautiful!'],
       hurry: ['The sunset will not wait for us!'],
       early: ['Early! Time for an iced coffee with condensed milk.'],
@@ -347,6 +361,7 @@ export const PERSONAS: Persona[] = [
     tip: 1.5,
     crashPenalty: 0.3,
     speedLover: false,
+    pace: 4.6,
     lines: {
       greet: [
         ['Eight hours of broth in this pot. {place}, be gentle!', 'The lunch crowd at {place} is waiting. No spills!'],
@@ -362,6 +377,7 @@ export const PERSONAS: Persona[] = [
       fast: ['Easy! Broth is not a sports drink!', 'Hot soup, fast turns, bad idea!'],
       slow: ['The noodles are getting soft. Faster, please.', 'Customers are eating somewhere else by now.'],
       nearMiss: ['Careful! The lid is rattling!', 'You want soup in your helmet?'],
+      jump: ['Soup in the air! Soup in the air!', 'My lid! Hold the lid!'],
       honk: ['Honking does not cook faster.'],
       hurry: ['The lunch rush is almost over!', 'Every minute, one customer leaves.'],
       early: ['Early! The broth gets ten more minutes. Perfect.'],
