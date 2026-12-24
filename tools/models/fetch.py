@@ -39,7 +39,8 @@ WANTED = {
     "shoes01": ("packs/more", ["clothes/toigo_ballet_flats/"]),
 }
 
-SKIES = """table_mountain_2_puresky kloofendal_48d_partly_cloudy_puresky overcast_soil_puresky qwantani_dusk_2_puresky industrial_sunset_puresky qwantani_moonrise_puresky""".split()
+SKIES = """table_mountain_2_puresky kloofendal_48d_partly_cloudy_puresky overcast_soil_puresky qwantani_dusk_2_puresky industrial_sunset_puresky qwantani_moonrise_puresky
+belfast_sunset_puresky sunflowers_puresky kloofendal_overcast_puresky kloppenheim_07_puresky qwantani_night_puresky""".split()
 
 SKINS = """interior_tiles floor_tiles_06 brown_floor_tiles terrazzo_tiles long_white_tiles painted_plaster_wall painted_metal_shutter rusted_shutter corrugated_iron_02 rusty_corrugated_iron
 wood_table_worn plywood wood_cabinet_worn_long floral_jacquard fabric_pattern_05 fabric_pattern_07 quatrefoil_jacquard_fabric book_pattern clay_roof_tiles_02 concrete_wall_008 bamboo_wall

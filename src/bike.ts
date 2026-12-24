@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, mix, positionWorld, smoothstep } from 'three/tsl';
 import { collideCity, groundHeight } from './city';
+import { Flight, type Touch } from './flight';
 import { PAINTS } from './garage';
 import type { Assets, Machine } from './assets';
 import { CUB_SEAT, PILLION_SEAT, Seated, Spring, type Drive } from './motion';
@@ -19,11 +20,13 @@ export class Input {
   keys = new Set<string>();
   touch = { up: false, down: false, left: false, right: false, brake: false, steer: 0 };
   honkQueued = false;
+  boostQueued = false;
 
   constructor() {
     window.addEventListener('keydown', (e) => {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
       if (e.code === 'KeyH' && !e.repeat) this.honkQueued = true;
+      if (e.key === 'Shift' && !e.repeat) this.boostQueued = true;
       for (const c of codesOf(e)) this.keys.add(c);
     });
     window.addEventListener('keyup', (e) => {
@@ -54,6 +57,12 @@ export class Input {
     this.honkQueued = false;
     return h;
   }
+
+  takeBoost() {
+    const b = this.boostQueued;
+    this.boostQueued = false;
+    return b;
+  }
 }
 
 /** What moves the bike: the player's hands, or a script. */
@@ -65,6 +74,11 @@ export interface Controls {
 
 const MAX = 19;
 const ACCEL = 11;
+/** What a boost does to the pull and the top speed, and how fast a bike loses what it has above its top speed. */
+const BOOST = { pull: 2.4, top: 1.45 };
+const EASE = 8;
+/** How much the handlebar still does in the air. */
+const AIR_STEER = 0.12;
 const RADIUS = 0.7;
 const HALT = 9;
 const SPILL = 0.1;
@@ -73,6 +87,7 @@ export const CRAWL = 1.4;
 const WHEEL_R = 0.275;
 const CRASH_T = 0.9;
 const STEER_AXIS = new THREE.Vector3(0, 2, -1).normalize();
+const STILL = new THREE.Vector3();
 const PARKED_LEAN = 0.075;
 /** How much of a full grin the driver shows on the road. */
 const SMILE = 0.5;
@@ -120,7 +135,11 @@ export class Bike {
   crashT = 0;
   accelMul = 1;
   topMul = 1;
+  boosting = false;
   dust = 0;
+  readonly flight = new Flight();
+  /** What the wheels met in this frame. */
+  touch: Touch | null = null;
   private drive: Drive = { speed: 0, pace: 0, steer: 0, bank: 0, surge: 0, planted: 1 };
   private time = 0;
   private prevSpeed = 0;
@@ -132,6 +151,7 @@ export class Bike {
   private kerb = 0;
   private bars = new Spring(4.2, 0.6);
   private wobble = new Spring(2.5, 0.17);
+  private tip = new Spring(2.6, 0.7);
   private fishtail = new Spring(2.1, 0.2);
   private planted = new Spring(1.9, 1);
   private nervous = false;
@@ -152,6 +172,8 @@ export class Bike {
   private camPush = new Spring(1.1, 0.8);
   private camRoll = new Spring(1.3, 0.8);
   private camRise = new Spring(1.6, 0.7);
+  private camAir = new Spring(1.3, 0.9);
+  private rush = 0;
   private fwd = new THREE.Vector3();
   private look = new THREE.Vector3();
   private turnQ = new THREE.Quaternion();
@@ -229,7 +251,9 @@ export class Bike {
     this.crashT = 0;
     this.shakeAmt = 0;
     this.prevSpeed = this.stopped = 0;
-    for (const s of [this.bank, this.squat, this.heave, this.bars, this.wobble, this.fishtail, this.ride]) s.set(0);
+    for (const s of [this.bank, this.squat, this.heave, this.bars, this.wobble, this.fishtail, this.ride, this.tip]) s.set(0);
+    this.flight.reset();
+    this.boosting = false;
     this.kerb = this.dust = 0;
     this.planted.set(1);
     this.camYaw = yaw;
@@ -253,21 +277,28 @@ export class Bike {
   }
 
   update(dt: number, input: Controls, grip: number) {
-    const thr = input.throttle;
-    const most = this.waits ? Math.max(CRAWL, this.speed - HALT * dt) : MAX * this.topMul;
-    if (thr > 0) this.speed += ACCEL * thr * this.accelMul * dt * (this.speed < 0 ? 2.5 : 1);
-    else if (thr < 0) this.speed += (this.speed > 0 ? 22 : 6) * thr * dt;
-    if (input.brake) this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 26 * dt);
-    this.speed -= this.speed * (thr === 0 ? 0.6 : 0.15) * dt;
-    this.speed = THREE.MathUtils.clamp(this.speed, this.waits ? -CRAWL : -5, most);
+    const flying = this.flight.air > 0;
+    const push = this.boosting && input.throttle >= 0 && !input.brake && !this.waits;
+    const thr = push ? 1 : input.throttle;
+    const top = MAX * this.topMul * (push ? BOOST.top : 1);
+    const most = this.waits ? Math.max(CRAWL, this.speed - HALT * dt) : Math.max(top, this.speed - EASE * dt);
+    if (!flying) {
+      if (thr > 0) this.speed += ACCEL * thr * this.accelMul * dt * (this.speed < 0 ? 2.5 : push ? BOOST.pull : 1);
+      else if (thr < 0) this.speed += (this.speed > 0 ? 22 : 6) * thr * dt;
+      if (input.brake) this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 26 * dt);
+      this.speed -= this.speed * (thr === 0 ? 0.6 : 0.15) * dt;
+      this.speed = THREE.MathUtils.clamp(this.speed, this.waits ? -CRAWL : -5, most);
+    }
 
     this.steer += (input.steer - this.steer) * Math.min(1, dt * 9);
-    const authority = Math.min(1, Math.abs(this.speed) / 4) * (1 - 0.35 * Math.abs(this.speed) / MAX);
+    const authority = Math.min(1, Math.abs(this.speed) / 4) * (1 - 0.35 * Math.abs(this.speed) / MAX) * (flying ? AIR_STEER : 1);
     this.yaw += this.steer * 2.5 * authority * Math.sign(this.speed) * dt;
 
     const f = this.forward();
-    this.vel.lerp(f.multiplyScalar(this.speed), 1 - Math.exp(-grip * dt));
+    if (!flying) this.vel.lerp(f.multiplyScalar(this.speed), 1 - Math.exp(-grip * dt));
     this.pos.addScaledVector(this.vel, dt);
+    this.touch = dt > 0 ? this.flight.update(dt, this.pos, this.vel) : null;
+    if (this.touch) this.feel(this.touch);
 
     this.crashCooldown = Math.max(0, this.crashCooldown - dt);
     let crashed = false;
@@ -281,6 +312,30 @@ export class Bike {
     for (const w of this.wheels) w.rotation.x += (this.speed * dt) / WHEEL_R;
     this.animate(dt);
     return crashed;
+  }
+
+  /** What a ramp and the road after it do to the suspension and the riders. */
+  private feel(touch: Touch) {
+    const { fall } = this.flight;
+    if (touch === 'launch') {
+      this.dust += 3;
+      this.heave.v += 0.5;
+      this.driver.body.jolt(0.8);
+      this.rider?.body.jolt(1.1);
+    } else if (touch === 'land') {
+      if (fall < 1) return;
+      this.dust += fall * 1.6;
+      this.heave.v -= fall * 0.36;
+      this.squat.v += fall * 0.16;
+      this.driver.body.jolt(fall * 0.42);
+      this.rider?.body.jolt(fall * 0.5);
+      this.shake(fall * 0.07);
+    } else {
+      this.speed *= 0.88;
+      this.vel.multiplyScalar(0.88);
+      this.wobble.v += this.steer >= 0 ? 1.6 : -1.6;
+      this.shake(0.2);
+    }
   }
 
   /** Moves the bike on its suspension and hands its motion to the riders. */
@@ -300,7 +355,9 @@ export class Bike {
     this.stopped = speed < 0.8 ? this.stopped + dt : 0;
     drive.planted = THREE.MathUtils.clamp(this.planted.to(speed < 1.4 && this.crashT < 0.4 ? 1 : 0, dt), 0, 1);
 
-    const kerb = groundHeight(this.pos.x, this.pos.z);
+    const { flight } = this;
+    const flying = flight.air > 0;
+    const kerb = flying ? this.kerb : groundHeight(this.pos.x, this.pos.z);
     if (kerb !== this.kerb) {
       const knock = (kerb > this.kerb ? 1 : 0.6) * Math.min(1, 0.25 + drive.pace * 1.4);
       this.squat.v -= knock * 1.1;
@@ -309,7 +366,7 @@ export class Bike {
       this.kerb = kerb;
       this.dust += knock * 4;
     }
-    const biting = drive.surge < -11 && speed > 3 ? 1 : drive.surge > 5 && speed < 8 ? 0.7 : drive.pace > 0.55 && Math.abs(this.steer) > 0.75 ? 0.45 : 0;
+    const biting = flying ? 0 : this.boosting && speed < 20 ? 0.8 : drive.surge < -11 && speed > 3 ? 1 : drive.surge > 5 && speed < 8 ? 0.7 : drive.pace > 0.55 && Math.abs(this.steer) > 0.75 ? 0.45 : 0;
     this.dust += biting * 24 * dt;
     this.finish.brake += ((drive.surge < -5 || speed < 0.4 ? 1 : 0) - this.finish.brake) * Math.min(1, dt * 14);
     const wobble = this.wobble.to(0, dt);
@@ -317,8 +374,11 @@ export class Bike {
     const roll = this.bank.to(this.steer * Math.min(1, speed / 9) * 0.5, dt) + wobble + drive.planted * PARKED_LEAN;
     drive.bank = roll;
     const pitch = this.squat.to(THREE.MathUtils.clamp(-drive.surge * 0.0055, -0.06, 0.1), dt);
-    this.lean.rotation.set(pitch, fishtail, -roll);
-    this.lean.position.y = this.ride.to(kerb, dt) + this.heave.to(-Math.min(0.03, Math.abs(roll) * 0.06), dt) + (1 - drive.pace) * (Math.random() - 0.5) * 0.0022;
+    const uphill = Math.abs(Math.cos(this.yaw)) > Math.SQRT1_2 ? Math.cos(this.yaw) : Math.sin(this.yaw);
+    const tip = this.tip.to(flying ? Math.atan2(flight.rise, Math.max(8, speed)) * 0.8 : Math.atan(flight.slope * Math.sign(uphill)), dt);
+    this.lean.rotation.set(pitch - tip, fishtail, -roll);
+    this.headlight.position.y = 0.9 + flight.high;
+    this.lean.position.y = flight.high + this.ride.to(kerb, dt) + this.heave.to(-Math.min(0.03, Math.abs(roll) * 0.06), dt) + (1 - drive.pace) * (Math.random() - 0.5) * 0.0022;
     const bars = this.bars.to(this.steer * THREE.MathUtils.lerp(0.55, 0.09, Math.sqrt(drive.pace)) - wobble * 0.8 + drive.planted * 0.1, dt);
     this.fork.quaternion.setFromAxisAngle(STEER_AXIS, bars);
     this.grips.forEach((g, i) => g.copy(CUB_SEAT.grips![i]).sub(this.fork.position).applyQuaternion(this.turnQ.copy(this.fork.quaternion)).add(this.fork.position));
@@ -346,6 +406,8 @@ export class Bike {
 
   /** Keeps the riders alive while the bike stands: waiting, revving at the start line or celebrating a win. */
   idle(dt: number, why: Pause) {
+    this.boosting = false;
+    if (dt > 0) this.flight.update(dt, this.pos, STILL);
     this.speed *= Math.exp(-dt * 5);
     this.steer *= Math.exp(-dt * 5);
     const { body } = this.driver;
@@ -434,12 +496,14 @@ export class Bike {
     const t = this.time;
     if (snap) {
       this.camYaw = this.yaw;
-      for (const s of [this.camPush, this.camRoll, this.camRise]) s.set(0);
-      this.shakeAmt = 0;
+      for (const s of [this.camPush, this.camRoll, this.camRise, this.camAir]) s.set(0);
+      this.shakeAmt = this.rush = 0;
     }
     this.camYaw += angleTo(this.camYaw, this.yaw) * (1 - Math.exp(-dt * 4.6));
     const push = this.camPush.to(THREE.MathUtils.clamp(this.drive.surge * 0.045, -0.35, 0.5), dt);
-    const rise = this.camRise.to(this.heave.x * 0.5, dt);
+    const air = this.camAir.to(this.flight.high, dt);
+    const rise = this.camRise.to(this.heave.x * 0.5, dt) + air * 0.4;
+    this.rush += ((this.boosting ? 1 : 0) - this.rush) * (1 - Math.exp(-dt * (this.boosting ? 7 : 2.4)));
     const roll = this.camRoll.to(this.bank.x * 0.13, dt);
     const rest = Math.max(0, 1 - fast / 7);
     const back = (4.05 + fast * 0.018 + push) * (1 + tall * 0.95);
@@ -452,7 +516,7 @@ export class Bike {
     this.camShove.lerp(this.camAim.sub(camera.position), snap ? 1 : 1 - Math.exp(-dt * 7));
     camera.position.add(this.camShove);
     const ahead = 5;
-    this.look.set(this.pos.x + sx * ahead, 1.12 - tall * 2.2 - rest * 0.38 + Math.sin(t * 2.6 + 1) * drift * 0.7, this.pos.z + sz * ahead);
+    this.look.set(this.pos.x + sx * ahead, 1.12 - tall * 2.2 - rest * 0.38 + air * 0.55 + Math.sin(t * 2.6 + 1) * drift * 0.7, this.pos.z + sz * ahead);
     const hold = Math.sin(t * 1.3 + 2) * drift * 1.4 + Math.sin(t * 3.1) * drift * 0.5;
     this.look.x += sz * hold;
     this.look.z -= sx * hold;
@@ -466,7 +530,7 @@ export class Bike {
     }
     camera.lookAt(this.look);
     camera.rotateZ(roll);
-    camera.fov = THREE.MathUtils.lerp(camera.fov, 56 + tall * 15 + fast * 0.6, snap ? 1 : 1 - Math.exp(-dt * 6));
+    camera.fov = THREE.MathUtils.lerp(camera.fov, 56 + tall * 15 + fast * 0.6 + this.rush * 9, snap ? 1 : 1 - Math.exp(-dt * 6));
     camera.updateProjectionMatrix();
   }
 }

@@ -348,4 +348,10 @@ export class Sfx {
     g.setTargetAtTime(0.35, t, 0.03);
     g.setTargetAtTime(1, t + hold, 0.2);
   }
+
+  boost(_on: boolean) {}
+
+  launch() {}
+
+  land(_hard: number) {}
 }

@@ -11,20 +11,20 @@ try {
   const { Bike } = await vite.ssrLoadModule('/src/bike.ts');
   const { collideCity, nodePos, CELL, GRID } = await vite.ssrLoadModule('/src/city.ts');
 
-  const { modifyTip, rollModifier, RUSH_TIP, FRAGILE_TIP } = mods;
-  assert.equal(modifyTip(10000, null, 0), 10000, 'plain ride keeps the tip');
-  assert.equal(modifyTip(10000, 'twoStop', 1), 10000, 'two stops keeps the tip formula');
-  assert.equal(modifyTip(10000, 'rush', 0), 10000 * RUSH_TIP, 'rush doubles the tip');
-  assert.equal(RUSH_TIP, 2, 'rush tip is double');
-  assert.equal(modifyTip(10000, 'rush', 2), 20000, 'rush doubles the crash-cut tip too');
-  assert.equal(modifyTip(10000, 'fragile', 0), 10000 * FRAGILE_TIP, 'clean fragile delivery pays a bonus');
-  assert.ok(FRAGILE_TIP > 1, 'fragile bonus is a bonus');
-  assert.equal(modifyTip(10000, 'fragile', 1), 0, 'one crash with fragile cargo loses the whole tip');
-  assert.equal(modifyTip(0, 'rush', 0), 0, 'no time left means no tip even on a rush');
-  assert.deepEqual([0, 0.12, 0.3, 0.34, 0.99].map((r) => rollModifier(r)), ['rush', 'fragile', 'twoStop', null, null], 'roll buckets');
+  const { tipFactor, rollModifier, THRILLS } = mods;
+  const deeds = (crashes = 0, thrills = 0, honks = 0) => ({ crashes, thrills, honks });
+  assert.equal(tipFactor(null, deeds()), 1, 'plain ride keeps the tip');
+  assert.equal(tipFactor('twoStop', deeds(1)), 1, 'two stops keeps the tip formula');
+  assert.equal(tipFactor('rush', deeds(2)), 2, 'rush doubles the tip, also after a crash');
+  assert.ok(tipFactor('fragile', deeds()) > 1, 'clean fragile delivery pays a bonus');
+  assert.equal(tipFactor('fragile', deeds(1)), 0, 'one crash with fragile cargo loses the whole tip');
+  assert.deepEqual([THRILLS - 1, THRILLS, THRILLS + 4].map((n) => tipFactor('thrill', deeds(0, n))), [1, 2, 2], 'a thrill seeker pays double once they had enough');
+  assert.ok(tipFactor('quiet', deeds()) > 1, 'a quiet ride pays a bonus');
+  assert.equal(tipFactor('quiet', deeds(0, 0, 1)), 1, 'one honk loses the bonus of a quiet ride, not the tip');
+  assert.deepEqual([0, 0.1, 0.17, 0.25, 0.33, 0.4, 0.99].map((r) => rollModifier(r)), ['rush', 'fragile', 'twoStop', 'thrill', 'quiet', null, null], 'roll buckets');
   let rolled = 0;
   for (let i = 0; i < 30000; i++) if (rollModifier()) rolled++;
-  assert.ok(Math.abs(rolled / 30000 - 1 / 3) < 0.02, `about 1 in 3 rides get a modifier (${(rolled / 30000).toFixed(3)})`);
+  assert.ok(Math.abs(rolled / 30000 - 0.4) < 0.02, `about 2 in 5 rides get a modifier (${(rolled / 30000).toFixed(3)})`);
 
   const assets = await testAssets(vite);
   const real = new Bike({ add() {} }, assets);

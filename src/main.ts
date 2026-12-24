@@ -8,11 +8,13 @@ import { Traffic } from './traffic';
 import { Fares, vnd } from './fares';
 import { Hud, type Errand } from './hud';
 import { Sfx } from './audio';
-import { LEVELS, NIGHT_INDEX, NIGHT_SHIFT, loadNightBest, loadProgress, nightRamp, nightUnlocked, saveNightBest, saveProgress, starsFor, timeBonus } from './levels';
+import { LEVELS, NIGHT_INDEX, NIGHT_SHIFT, isOpen, loadNightBest, loadProgress, nightRamp, saveNightBest, saveProgress, starsFor, timeBonus, unlock } from './levels';
+import { keep, recall } from './saved';
 import { loadAssets } from './assets';
 import { nextStep, route } from './nav';
 import { Lanes } from './lanes';
 import { Cruise } from './cruise';
+import { Boost } from './boost';
 import { Chain } from './chain';
 import { Run, loadGoals } from './goals';
 import { dailyLevel, dailyRng, dayNumber, finishDaily, loadDaily, shareText, startDaily } from './daily';
@@ -70,6 +72,7 @@ const bike = new Bike(scene, assets);
 const traffic = new Traffic(scene, Math.max(...LEVELS.map((l) => l.traffic)), Math.max(...LEVELS.map((l) => l.cyclos)), assets, coarse);
 const fares = new Fares(scene, assets);
 const chain = new Chain();
+const boost = new Boost();
 const sfx = new Sfx();
 const hud = new Hud(root, onAction);
 const shutter = new Shutter(root);
@@ -83,17 +86,15 @@ let grade = 0;
 let late = 0;
 let beat = 1 / 60;
 const COUNTDOWN = 3;
+/** Seconds in the air from which a hop counts as a jump, and what a jump pays: at all, for every second, and for everyone it passed over. */
+const LEAP = 0.45;
+const JUMP_PAY = { base: 1500, second: 5000, over: 3000 };
 /** Below this strength the moon, or the sun behind rain, casts shadows so faint that every other frame is enough for them. */
 const FAINT = 0.3;
 const DIP_MS = 260;
 const LEGEND_KEY = 'honk-saigon-seen-controls';
 let legendT = 0;
-let firstRide = false;
-try {
-  firstRide = localStorage.getItem(LEGEND_KEY) !== '1';
-} catch {
-  firstRide = true;
-}
+let firstRide = recall(LEGEND_KEY) !== '1';
 
 const rel = new THREE.Vector3();
 const SPAWN = nodePos(4, 4).add(new THREE.Vector3(-3, 0, 10));
@@ -119,6 +120,7 @@ let run = new Run(goals, 0);
 const garage = loadGarage();
 let perk = perks(garage);
 let lastMood = 'neutral' as typeof fares.mood;
+let over = 0;
 let endless = false;
 let nightBest = loadNightBest();
 let rampTraffic = 0;
@@ -141,9 +143,8 @@ function setScene() {
   events.reset(state === 'menu' ? 'menu' : level.track);
   bike.setHeadlight(level.night);
   mood.night.value = level.night ? 1 : 0;
-  const festive = level.track === 'festival';
-  mood.festival.value = festive ? 1 : 0;
-  city.setFestival(festive);
+  mood.festival.value = level.decor === 'lanterns' ? 1 : 0;
+  city.decorate(level.decor);
   view.set(level);
   traffic.setDensity(level.traffic, level.cyclos, bike);
   wet = level.rain && level.rain[0] < 20 && state === 'menu' ? 1 : 0;
@@ -216,8 +217,9 @@ function browse(shift: Shift) {
 
 /** The next open shift along the route from the one that is picked. */
 function step(by: number) {
-  const open = nightUnlocked(progress) ? NIGHT_INDEX : progress.unlocked;
-  browse(THREE.MathUtils.clamp((pick === 'daily' ? levelIndex : pick) + by, 0, open));
+  let to = (pick === 'daily' ? levelIndex : pick) + by;
+  while (to >= 0 && to <= NIGHT_INDEX && !isOpen(progress, to)) to += by;
+  if (to >= 0 && to <= NIGHT_INDEX) browse(to);
 }
 
 const boardId = () => (daily ? `d${daily.day}` : endless ? 'night' : `l${levelIndex}`);
@@ -250,6 +252,8 @@ function ride() {
   if (daily) daily.scored = startDaily(daily.day);
   fares.reset(bike.pos, level.patience * perk.patience, daily ? dailyRng(daily.day) : undefined);
   chain.end();
+  boost.reset();
+  over = 0;
   run = new Run(goals, daily ? -1 : levelIndex);
   hud.ghost(null);
   clock = level.time;
@@ -330,8 +334,7 @@ function showResult(banked: number) {
   const record = fares.cash > prevBest;
   progress.best[levelIndex] = Math.max(prevBest, fares.cash);
   progress.stars[levelIndex] = Math.max(progress.stars[levelIndex] ?? 0, earned);
-  if (earned > 0) progress.unlocked = Math.min(LEVELS.length - 1, Math.max(progress.unlocked, levelIndex + 1));
-  saveProgress(progress);
+  saveProgress(unlock(progress));
   run.finish(fares.cash, earned > 0);
   hud.result(levelIndex, fares.cash, fares.rides, earned, progress.best[levelIndex], record && earned > 0, run, banked, garage.savings);
 }
@@ -412,11 +415,13 @@ window.addEventListener('keydown', (e) => {
 document.addEventListener('visibilitychange', () => document.hidden && pause());
 
 hud.touchPad.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
-  const key = b.dataset.t as 'up' | 'brake' | 'left' | 'right' | 'honk';
+  const key = b.dataset.t as 'up' | 'brake' | 'left' | 'right' | 'honk' | 'boost';
   const set = (on: boolean) => {
     b.classList.toggle('held', on);
     if (key === 'honk') {
       if (on) input.honkQueued = true;
+    } else if (key === 'boost') {
+      if (on) input.boostQueued = true;
     } else input.touch[key] = on;
   };
   b.addEventListener('pointerdown', (e) => {
@@ -475,15 +480,49 @@ function weather(dt: number) {
   rain.update(camera, state === 'pause' ? 0 : dt);
 }
 
+/** Pays for a jump once the wheels are back on the road. */
+function land() {
+  const { flown, fall } = bike.flight;
+  sfx.land(Math.min(1, fall / 7));
+  if (flown >= LEAP) {
+    const pay = Math.round((JUMP_PAY.base + JUMP_PAY.second * flown + JUMP_PAY.over * over) / 500) * 500;
+    fares.cash += pay;
+    fares.say(`${over ? `Over ${over === 1 ? 'a rider' : `${over} riders`}!` : 'Jump!'} ${flown.toFixed(1)} s in the air  +${vnd(pay)}`, 1.8);
+    boost.add('jump');
+    run.feat('jump');
+    if (over) run.feat('over', over);
+  }
+  over = 0;
+}
+
+/** Spends the tank when the player asks for it, and ends the burst on a crash or an empty tank. */
+function push(dt: number) {
+  const was = boost.on;
+  if (input.takeBoost() && boost.start()) {
+    bike.shake(0.16);
+    bike.dust += 5;
+  }
+  boost.update(dt);
+  bike.boosting = boost.on;
+  if (was !== boost.on) sfx.boost(boost.on);
+}
+
 function play(dt: number) {
+  push(dt);
   let crashed = bike.update(dt, input, 9 - 6.5 * wet * perk.wetLoss);
+  if (bike.touch === 'launch') {
+    sfx.launch();
+    if (bike.flight.rise > 2) fares.onJump();
+  } else if (bike.touch === 'land') land();
   const street = events.update(dt, bike, fares, traffic);
   crashed = street === 'crash' || crashed;
   if (street === 'fine') sfx.chime(false);
   traffic.update(dt, bike);
   const hit = traffic.collide(bike);
   crashed = hit.crashed || crashed;
+  over += hit.over;
   if (crashed) {
+    boost.on = false;
     city.crowd.startle(bike.pos, 12);
     effects.crash(bike);
     run.crash();
@@ -498,6 +537,7 @@ function play(dt: number) {
     run.nearMiss(hit.near, fares.phase === 'riding');
     fares.say(comboUp ? `Near miss chain x${chain.step}! Combo up` : `Near miss! Chain x${chain.step}`, 1.2);
     fares.onNearMiss();
+    boost.add('near', hit.near);
     sfx.nearMiss(chain.step);
   }
   const banked = chain.tick(dt);
@@ -514,7 +554,14 @@ function play(dt: number) {
   }
   const rider = fares.persona.id;
   const ev = fares.update(dt, bike);
-  if (ev === 'drop') run.drop(rider, fares.crashes, fares.combo);
+  if (ev === 'drop') {
+    run.drop(rider, fares.crashes, fares.combo);
+    boost.add('drop');
+  }
+  if ((ev === 'pickup' || ev === 'stop' || ev === 'drop') && fares.perfect) {
+    boost.add('perfect');
+    run.feat('perfect');
+  }
   if (ev === 'fail') run.fail();
   if (ev === 'pickup') {
     run.pickup();
@@ -522,11 +569,7 @@ function play(dt: number) {
     if (firstRide) {
       firstRide = false;
       legendT = Math.min(legendT, 2);
-      try {
-        localStorage.setItem(LEGEND_KEY, '1');
-      } catch {
-        legendT = Math.min(legendT, 2);
-      }
+      keep(LEGEND_KEY, '1');
     }
   }
   if (ev === 'stop') sfx.chime(true);
@@ -649,6 +692,7 @@ renderer.setAnimationLoop((time) => {
   if (state === 'play' || state === 'countdown') {
     guide(dt);
     hud.chain(chain.step, chain.frac, chain.pot);
+    hud.boost(boost.tank, boost.on);
     if (state === 'play' && legendT > 0 && (legendT -= dt) <= 0) hud.legend(false);
   }
 
@@ -691,6 +735,7 @@ if (import.meta.env.DEV) {
   Object.assign(window, {
     game: {
       bike,
+      boost,
       crowd: city.crowd,
       traffic,
       fares,

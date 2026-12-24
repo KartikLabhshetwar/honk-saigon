@@ -1,3 +1,5 @@
+import { keep, recall } from './saved';
+
 export type UpgradeId = 'tires' | 'horn' | 'engine' | 'seat';
 
 export interface Upgrade {
@@ -56,17 +58,9 @@ export function parseGarage(raw: string | null): Garage {
   return g;
 }
 
-export function loadGarage(): Garage {
-  try {
-    return parseGarage(localStorage.getItem(KEY));
-  } catch {
-    return fresh();
-  }
-}
+export const loadGarage = () => parseGarage(recall(KEY));
 
-export function saveGarage(g: Garage) {
-  localStorage.setItem(KEY, JSON.stringify(g));
-}
+export const saveGarage = (g: Garage) => keep(KEY, JSON.stringify(g));
 
 /** Adds a shift's earnings to savings and returns the amount banked. */
 export function bank(g: Garage, cash: number) {

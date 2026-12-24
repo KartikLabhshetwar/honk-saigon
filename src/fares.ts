@@ -6,13 +6,16 @@ import { Figure, turn } from './anim';
 import { Regulars } from './regulars';
 import { DRIVER, PERSONAS, type Mood, type Persona, type PersonaId } from './personas';
 import { Waypoint } from './waypoint';
-import { CARGO, MODIFIER_TAG, RUSH_TIME, STOP_TIME, modifyTip, rollModifier, type Modifier } from './modifiers';
+import { CARGO, MODIFIER_TAG, RUSH_TIME, STOP_TIME, THRILLS, rollModifier, tipFactor, type Modifier } from './modifiers';
 
 const PLACES = ['Ben Thanh Market', 'the Opera House', 'Bui Vien Street', 'the Flower Market', 'the River Ferry', 'the Old Post Office', 'the Jade Pagoda', 'the Night Market', 'the Bus Station', 'the Fabric Market', 'the Riverside Park', 'Chinatown'];
 const BASE_FARE = 12000;
 const PER_METER = 150;
 const MAX_TIP = 25000;
 const STOP_SPEED = 3.5;
+/** How close to the middle of the ring a stop has to be to count as perfect, and what that pays. */
+const PERFECT = 2.2;
+export const PERFECT_PAY = 3000;
 const STROLL = 1.35;
 const MOUNT_T = 0.75;
 const SEATED = MOUNT_T * 0.25;
@@ -71,6 +74,13 @@ export class Fares {
   requested = false;
   patience = 1;
   thrill = 0;
+  /** Close calls, jumps and honks on this ride. */
+  thrills = 0;
+  honks = 0;
+  /** Whether the last stop was right in the middle of the ring. */
+  perfect = false;
+  /** What every fare is multiplied with just now. */
+  bonus = 1;
   lastPay = { fare: 0, tip: 0 };
   readonly driver = DRIVER;
   readonly regulars = new Regulars();
@@ -157,7 +167,9 @@ export class Fares {
 
   /** HUD goal line for the current ride, tagged with its modifier. */
   get rideGoal() {
-    const tag = this.modifier ? `${MODIFIER_TAG[this.modifier]} · ` : '';
+    const count = this.modifier === 'thrill' ? ` ${Math.min(this.thrills, THRILLS)}/${THRILLS}` : '';
+    const kept = this.modifier !== 'quiet' || this.honks === 0;
+    const tag = this.modifier && kept ? `${MODIFIER_TAG[this.modifier]}${count} · ` : '';
     return `${tag}Take ${this.name} to ${this.stop ? `${this.stopPlace}, then ${this.place}` : this.place}`;
   }
 
@@ -210,25 +222,35 @@ export class Fares {
   }
 
   onNearMiss() {
+    this.dare(this.persona.lines.nearMiss, DRIVER.thoughts.nearMiss);
+  }
+
+  onJump() {
+    this.dare(this.persona.lines.jump, DRIVER.thoughts.jump);
+  }
+
+  /** The passenger takes a close call or a jump the way they take speed. */
+  private dare(lines: string[], alone: string[]) {
     if (this.phase !== 'riding' || this.board > 0) {
-      this.think(DRIVER.thoughts.nearMiss);
+      this.think(alone);
       return;
     }
-    const p = this.persona;
-    if (p.speedLover) {
-      this.thrill = Math.min(0.6, this.thrill + 0.12);
-      this.bike?.react('cheer');
-      this.react(p.lines.nearMiss, 'happy');
-    } else {
-      this.thrill = Math.max(-0.3, this.thrill - 0.06);
-      this.bike?.react('flinch');
-      this.react(p.lines.nearMiss, 'scared');
-    }
+    const fun = this.persona.speedLover || this.modifier === 'thrill';
+    this.thrill = fun ? Math.min(0.6, this.thrill + 0.12) : Math.max(-0.3, this.thrill - 0.06);
+    this.bike?.react(fun ? 'cheer' : 'flinch');
+    this.react(lines, fun ? 'happy' : 'scared');
+    this.thrills++;
+    if (this.modifier === 'thrill' && this.thrills === THRILLS) this.say(`That was the third one! ${this.name} doubles your tip`, 2.2);
   }
 
   onHonk() {
     if (this.phase !== 'riding' || this.board > 0) return;
     const p = this.persona;
+    if (this.modifier === 'quiet' && this.honks++ === 0) {
+      this.say('You honked! The extra tip is gone', 2);
+      this.react(['I said no honking!'], p.temper, true);
+      return;
+    }
     if (p.id === 'tourist') this.thrill = Math.min(0.6, this.thrill + 0.03);
     this.honkHeat += 1;
     if (this.honkHeat >= 2.5) {
@@ -467,7 +489,7 @@ export class Fares {
     this.rideLimit = Math.round((route / 8.5 + 12 + (this.stop ? STOP_TIME : 0)) * p.patience * this.patience * rush * this.fx.time);
     this.rideLeft = this.rideLimit;
     this.meter = BASE_FARE;
-    this.crashes = 0;
+    this.crashes = this.thrills = this.honks = 0;
     this.thrill = 0;
     this.fastTime = this.slowTime = this.honkHeat = 0;
     this.hurried = false;
@@ -481,14 +503,32 @@ export class Fares {
     if (this.modifier === 'rush') this.queue.push('I am so late. Double tip if you fly!');
     else if (this.modifier === 'fragile') this.queue.push(`Careful, I have a ${CARGO[p.id]} here. Do not crash!`);
     else if (this.stop) this.queue.push(`Quick stop at ${this.stopPlace} first, okay?`);
+    else if (this.modifier === 'thrill') this.queue.push('I need a story to tell. Scare me three times and I double your tip!');
+    else if (this.modifier === 'quiet') this.queue.push('Shh, important call. No honking please, and I will tip extra.');
     if (m.lastCrashed) this.queue.push(p.lines.memoryCrash);
     else if (m.lastLate) this.queue.push(p.lines.memoryLate);
     else if (m.rides > 0) this.queue.push(p.lines.memorySmooth);
     this.queueGap = 0.4;
     if (stage > 0 || this.agitation < 0.5) this.setMood(stage > 0 ? 'happy' : 'neutral');
     else this.setMood('angry');
-    if (this.modifier === 'rush') this.say('Half the time, double tip', 3.4);
-    else if (this.modifier === 'fragile') this.say(`Careful! Break the ${CARGO[p.id]} and the tip is gone`, 3.4);
+    const wish = this.wish(p.id);
+    if (this.perfect) this.ping = wish;
+    else if (wish) this.say(wish, 3.4);
+  }
+
+  /** What a special ride asks for, in short. */
+  private wish(id: PersonaId) {
+    if (this.modifier === 'rush') return 'Half the time, double tip';
+    if (this.modifier === 'fragile') return `Careful! Break the ${CARGO[id]} and the tip is gone`;
+    if (this.modifier === 'thrill') return `${THRILLS} near misses or jumps for a double tip`;
+    if (this.modifier === 'quiet') return 'No honking on this ride for a bigger tip';
+    return '';
+  }
+
+  /** Pays for a stop right in the middle of the ring. */
+  private grade(d: number) {
+    this.perfect = d < PERFECT;
+    if (this.perfect) this.cash += PERFECT_PAY;
   }
 
   private ridingTalk(dt: number, bike: Bike) {
@@ -590,7 +630,9 @@ export class Fares {
       }
       this.agitation = Math.min(1, this.waitTime / (40 * this.persona.patience) + this.passHeat);
       if (d < 5.5 && slow) {
+        this.grade(d);
         this.startRide();
+        if (this.perfect) this.say(`Perfect stop! +${vnd(PERFECT_PAY)}`, 1.8);
         return 'pickup';
       }
       if (d < 10 && !slow && this.hintCooldown === 0) {
@@ -617,30 +659,31 @@ export class Fares {
       else this.spawnCustomer(this.dest.curb, inFlow(this.dest));
       return 'fail';
     }
-    if (this.stop && bike.pos.distanceTo(this.stop.curb) < 5.5 && slow && this.board === 0) {
+    const off = bike.pos.distanceTo(this.target());
+    if (off > 5.5 || !slow || this.board > 0) return null;
+    this.grade(off);
+    if (this.stop) {
       this.stop = null;
       this.markTarget();
-      this.say(`Stop done at ${this.stopPlace}! Now on to ${this.place}`, 2.4);
+      this.say(`${this.perfect ? `Perfect stop! +${vnd(PERFECT_PAY)}` : `Stop done at ${this.stopPlace}!`} Now on to ${this.place}`, 2.4);
       return 'stop';
     }
-    if (!this.stop && bike.pos.distanceTo(this.dest.curb) < 5.5 && slow && this.board === 0) {
-      const fare = Math.round(this.meter / 500) * 500;
-      if (this.crashes === 0) this.combo++;
-      const p = this.persona;
-      const fx = this.fx;
-      const penalty = 1 - (1 - p.crashPenalty) * fx.crash;
-      const raw = (this.rideLeft / this.rideLimit) * MAX_TIP * p.tip * fx.tip * (this.requested ? CALL_TIP : 1) * (1 + 0.25 * this.combo * fx.combo) * penalty ** this.crashes * (1 + this.thrill);
-      const tip = Math.max(0, Math.round(modifyTip(raw, this.modifier, this.crashes) / 1000) * 1000);
-      const extra = this.modifier === 'rush' ? '  Rush x2' : this.modifier === 'fragile' ? (this.crashes ? `  ${CARGO[p.id]} ruined` : '  Fragile bonus') : '';
-      this.cash += fare + tip;
-      this.rides++;
-      this.lastPay = { fare, tip };
-      this.finishRide(bike, true);
-      this.say(`+${vnd(fare)} fare  +${vnd(tip)} tip${this.requested ? '  call bonus' : ''}${extra}${this.combo > 1 ? `  combo x${this.combo}` : ''}${this.promoted ? `  ${p.name}: ${p.stages[this.stage]}!` : ''}`, 3.2);
-      if (this.rand === Math.random) this.spawnCustomer(bike.pos, bike.yaw);
-      else this.spawnCustomer(this.dest.curb, inFlow(this.dest));
-      return 'drop';
-    }
-    return null;
+    const fare = Math.round((this.meter * this.bonus) / 500) * 500;
+    if (this.crashes === 0) this.combo++;
+    const p = this.persona;
+    const fx = this.fx;
+    const penalty = 1 - (1 - p.crashPenalty) * fx.crash;
+    const raw = (this.rideLeft / this.rideLimit) * MAX_TIP * p.tip * fx.tip * (this.requested ? CALL_TIP : 1) * (1 + 0.25 * this.combo * fx.combo) * penalty ** this.crashes * (1 + this.thrill);
+    const factor = tipFactor(this.modifier, this);
+    const tip = Math.max(0, Math.round((raw * factor * this.bonus) / 1000) * 1000);
+    const extra = factor === 0 ? `  ${CARGO[p.id]} ruined` : factor > 1 ? `  ${MODIFIER_TAG[this.modifier!].toLowerCase()} x${factor}` : '';
+    this.cash += fare + tip;
+    this.rides++;
+    this.lastPay = { fare, tip };
+    this.finishRide(bike, true);
+    this.say(`+${vnd(fare)} fare  +${vnd(tip)} tip${this.requested ? '  call bonus' : ''}${extra}${this.bonus > 1 ? '  double pay' : ''}${this.perfect ? '  perfect stop' : ''}${this.combo > 1 ? `  combo x${this.combo}` : ''}${this.promoted ? `  ${p.name}: ${p.stages[this.stage]}!` : ''}`, 3.2);
+    if (this.rand === Math.random) this.spawnCustomer(bike.pos, bike.yaw);
+    else this.spawnCustomer(this.dest.curb, inFlow(this.dest));
+    return 'drop';
   }
 }

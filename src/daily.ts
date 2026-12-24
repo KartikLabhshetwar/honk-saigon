@@ -1,6 +1,7 @@
 import { makeRng } from './city';
 import { vnd } from './fares';
 import { LEVELS, starsFor, type Level } from './levels';
+import { keep, recall } from './saved';
 
 const LAUNCH = Date.UTC(2026, 11, 22);
 const DAY_MS = 86400000;
@@ -20,7 +21,7 @@ export const dayNumber = (now = Date.now()) => Math.floor((now - LAUNCH) / DAY_M
 /** Seeded random source for the fares of one daily shift. */
 export const dailyRng = (day: number) => makeRng(day * 2654435761);
 
-/** The daily shift's level: rotates through the five shifts' weather and traffic with a tougher goal. */
+/** The daily shift's level: takes turns through the weather, traffic and rules of every level, with a tougher goal. */
 export function dailyLevel(day: number): Level {
   const base = LEVELS[((day % LEVELS.length) + LEVELS.length) % LEVELS.length];
   return { ...base, name: `Daily Shift #${day}`, goal: Math.round((base.goal * 1.2) / 5000) * 5000 };
@@ -28,7 +29,7 @@ export function dailyLevel(day: number): Level {
 
 export function loadDaily(): DailyRecord {
   try {
-    const d = JSON.parse(localStorage.getItem(KEY) ?? '') as DailyRecord;
+    const d = JSON.parse(recall(KEY) ?? '') as DailyRecord;
     if (typeof d.last === 'number' && typeof d.streak === 'number') return { last: d.last, streak: d.streak, score: d.score ?? 0, best: d.best ?? 0 };
   } catch {
     return { last: 0, streak: 0, score: 0, best: 0 };
@@ -36,13 +37,7 @@ export function loadDaily(): DailyRecord {
   return { last: 0, streak: 0, score: 0, best: 0 };
 }
 
-function saveDaily(d: DailyRecord) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(d));
-  } catch {
-    return;
-  }
-}
+const saveDaily = (d: DailyRecord) => keep(KEY, JSON.stringify(d));
 
 /** Streak still alive today: played today or yesterday. */
 export const liveStreak = (d: DailyRecord, day = dayNumber()) => (d.last >= day - 1 ? d.streak : 0);

@@ -3,9 +3,11 @@ import { Fn, If, abs, attribute, cameraViewMatrix, dFdx, dFdy, exp2, float, floo
 import { COATS, streetParts, type Assets } from './assets';
 import { CELL, GRID, HALF_BLOCK, KERB, LOT, ORIGIN, ROAD, SIDES, addSolid, blockCenter, makeRng, nodePos } from './city';
 import { Crowd, type Passer, type Pavement } from './crowd';
+import type { Decor } from './levels';
 import { boardMaterial, drenched, finer, lamplight, lay, mirrored, mood, onStreet, paint, relief, ripples, rooted, solid, streetMaterial, surface, type Surface } from './look';
 import { Boxes } from './mesh';
 import { dice, nearest, soft } from './noise';
+import { RAMPS } from './ramps';
 import { Scenery, type Spot } from './scenery';
 
 const colors = (...hex: number[]) => hex.map((h) => new THREE.Color(h));
@@ -284,6 +286,7 @@ export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: bool
   };
   for (let bi = -1; bi <= GRID; bi++) for (let bj = -1; bj <= GRID; bj++) raise(bi, bj, SIDES);
   const passers = dress(spots, rng, coarse);
+  for (const { x, z, north } of RAMPS) spots.push({ x, z, copies: [{ kind: 'ramp', data: [x, 0, z, north ? 0 : Math.PI / 2, 1, 1, 1, ...WHITE, ...SODIUM.clone().multiplyScalar(-1.6)] }] });
   for (let i = 0; i <= GRID; i++) {
     for (const [nx, nz] of SIDES) {
       const past = (n: number) => (n ? (n > 0 ? -2 : GRID + 1) : i - 0.5);
@@ -302,7 +305,7 @@ export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: bool
   houses.build(scene, walls(wall, dirt));
   trim.build(scene, walls(wall, dirt, true));
   signs.build(scene, true, boardMaterial(pictures), new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), { cell: { data: cells, size: 4 }, glow: { data: glows, size: 1 } });
-  const shade = (kind: string, level: string) => (level === 'near' ? !SHOPS.includes(kind) : /^(tree|pole|cart|blind|canopy|tarp|bike)/.test(kind));
+  const shade = (kind: string, level: string) => (level === 'near' ? !SHOPS.includes(kind) : /^(tree|pole|cart|blind|canopy|tarp|bike|ramp)/.test(kind));
   const wire = streetMaterial(sheet, bump, 'wire');
   const own = { bike0: assets.asleep, bike1: assets.asleep, cables: wire, drops: wire };
   const scenery = new Scenery(scene, { parts, solid: streetMaterial(sheet, bump), leaf: streetMaterial(sheet, bump, 'leaf'), own, shade }, spots, coarse ? 28 : 54);
@@ -313,7 +316,7 @@ export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: bool
   return {
     crowd,
     paint: roadPaint(tar, dirt, 0.3),
-    setFestival: (on: boolean) => (scenery.festival = on),
+    decorate: (decor?: Decor) => (scenery.decor = decor),
     look: (camera: THREE.PerspectiveCamera, reach: number) => {
       scenery.update(camera, reach);
       crowd.look(camera);
@@ -382,9 +385,9 @@ function dress(spots: Spot[], rng: () => number, coarse: boolean) {
         const at = (n: number, t: number) => [c.x + nx * n - nz * t, c.z + nz * n + nx * t] as const;
         const put = (spot: Spot, kind: string, n: number, t: number, turn = 0, size = 1, dye = WHITE, lamp = DARK, y = KERB) =>
           spot.copies.push({ kind, data: [...flat(at(n, t), y), yaw + turn, size, size, size, ...dye, ...lamp] });
-        const stand = (n: number, t: number, festive = false) => {
+        const stand = (n: number, t: number, decor?: Decor) => {
           const [x, z] = at(n, t);
-          const spot: Spot = { x, z, copies: [], festive };
+          const spot: Spot = { x, z, copies: [], decor };
           spots.push(spot);
           return spot;
         };
@@ -403,7 +406,7 @@ function dress(spots: Spot[], rng: () => number, coarse: boolean) {
           if (t < 0 || nx + nz > 0) put(pole, 'lamp', EDGE, t, 0, 1, WHITE, SODIUM.clone().multiplyScalar(-3));
           if (rng() < 0.5) put(pole, 'drops', EDGE, t);
           put(stand(EDGE, t + EDGE / 2), 'cables', EDGE, t + EDGE / 2);
-          const strings = stand(HALF_BLOCK, t + EDGE / 2, true);
+          const strings = stand(HALF_BLOCK, t + EDGE / 2, 'lanterns');
           for (const along of [2, 12]) put(strings, 'festoon', HALF_BLOCK, t + along + rng(), 0, 1, WHITE, new THREE.Color(-1.2, -1.2, -1.2), 7.4 + rng() * 0.8);
         }
         for (const middle of [-EDGE / 2, EDGE / 2]) {
