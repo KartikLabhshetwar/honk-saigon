@@ -602,6 +602,14 @@ export function glow(color: number, opacity = 1, extra: Partial<THREE.MeshBasicN
   return m;
 }
 
+/** Marks something see-through that is gone a moment later, like a drop of rain: as far as it covers the picture, the frames before count for nothing. */
+function fleeting(m: THREE.MeshBasicNodeMaterial) {
+  m.blending = THREE.CustomBlending;
+  m.blendSrcAlpha = THREE.ZeroFactor;
+  m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+  m.mrtNode = mrt({ velocity: vec4(0, 0, 0, m.opacityNode as any) });
+}
+
 /** How the skies in public/art/sky are stored: see tools/art/skies.py. */
 const SKY_TOP = 24;
 const SKY_TALL = 0.56;
@@ -803,10 +811,10 @@ export class Rain {
     const fall: any = vec3(1.1, speed.negate(), 0.5).sub(this.rush);
     const side: any = fall.normalize().cross(drop.sub(cameraPosition).normalize()).normalize();
     const away: any = drop.sub(cameraPosition).length();
-    streak.positionNode = drop.add(fall.mul((positionGeometry as any).y.mul(0.034))).add(side.mul((positionGeometry as any).x.mul(away.mul(0.0016).add(0.005))));
+    streak.positionNode = drop.add(fall.mul((positionGeometry as any).y.mul(0.034))).add(side.mul((positionGeometry as any).x.mul(away.mul(0.0036).add(0.005))));
     const edge = (uv().x as any).mul(2).sub(1).abs().oneMinus().mul(sin((uv().y as any).mul(Math.PI)));
     streak.colorNode = light(positionWorld);
-    streak.opacityNode = edge.mul(smoothstep(0.7, 3.2, away)).mul(smoothstep(15, 9, away)).mul(mood.rain).mul(0.8);
+    streak.opacityNode = edge.mul(smoothstep(0.7, 3.2, away)).mul(smoothstep(15, 9, away)).mul(mood.rain).mul(0.5);
 
     const splash = glow(0xffffff, 1, { side: THREE.DoubleSide });
     const beat: any = t.mul(hash(i.add(41)).mul(1.5).add(3)).add(hash(i.add(97)));
@@ -823,6 +831,8 @@ export class Rain {
     const crown = smoothstep(0.12, 0, abs(c.length().sub(0.42))).mul(smoothstep(0.1, 0.3, abs(sin(atan(c.x, c.y).mul(5)))));
     splash.colorNode = light(positionWorld);
     splash.opacityNode = crown.mul(age.oneMinus().pow(1.5)).mul(mood.rain).mul(0.55);
+
+    for (const m of [streak, splash]) fleeting(m);
 
     const quad = new THREE.PlaneGeometry(1, 1);
     const still = new THREE.Matrix4();
@@ -947,7 +957,8 @@ function rebuilt(image: any, depth: any, moved: any, camera: THREE.Camera): any 
       const here: any = ivec2((uv() as any).mul(vec2(size)).sub(steady._jitterOffset.add(0.5)).round());
       const around = [-1, 0, 1].flatMap((x) => [-1, 0, 1].map((y) => tinted(image.load(here.add(ivec2(x, y)).clamp(ivec2(0), size.sub(1))).rgb).toVar()));
       const [low, high] = [around.reduce((a, b) => a.min(b)), around.reduce((a, b) => a.max(b))];
-      return vec4(plain(tinted(keenly(old, at).rgb).clamp(low, high)), 1);
+      const now: any = (uv() as any).sub(steady._jitterOffset.div(vec2(size)));
+      return vec4((mix as any)(image.sample(now).rgb, plain(tinted(keenly(old, at).rgb).clamp(low, high)), moved.sample(now).w), 1);
     },
     set value(picture: THREE.Texture) {
       old.value = picture;
