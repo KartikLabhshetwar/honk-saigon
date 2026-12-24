@@ -130,6 +130,8 @@ export class Sfx {
   private place?: Place;
   private raining = false;
   private wading = false;
+  /** The wind a level has asked for. */
+  private gale = 0;
   private isMuted = readMuted();
   private musicVolume = 1;
   private horn?: GainNode;
@@ -152,7 +154,7 @@ export class Sfx {
     this.setMusicVolume(this.musicVolume);
     if (this.wantTrack) this.playMusic(this.wantTrack);
     if (this.place) this.setAmbience(true, this.place);
-    if (this.raining) this.setRain(true);
+    this.setRain(this.raining);
     if (import.meta.env.DEV) (globalThis as { honkAudio?: Sfx }).honkAudio = this;
   }
 
@@ -251,15 +253,15 @@ export class Sfx {
 
   setRain(on: boolean) {
     this.raining = on;
-    const pours = DOWNPOURS.includes(this.wantTrack ?? 'menu');
-    this.loop('rainLight', on ? (pours ? 0.3 : 0.6) : 0, on ? 3 : 1.5);
-    this.loop('rainHeavy', on && pours ? 0.95 : 0, on ? 4 : 1.5);
-    this.wind(on && pours ? 0.3 : 0);
+    this.loop('rainLight', on ? (this.pouring ? 0.3 : 0.6) : 0, on ? 3 : 1.5);
+    this.loop('rainHeavy', this.pouring ? 0.95 : 0, on ? 4 : 1.5);
+    this.wind(this.gale);
     if (this.mix) this.nextThunder = this.mix.now + 1.5;
   }
 
   setAmbience(on: boolean, place: Place = 'day') {
     this.place = on ? place : undefined;
+    if (!on) this.wind(0);
     if (!this.mix || (on && this.bed?.place === place)) return;
     this.bed?.loop.set(0, 1.2);
     this.bed = undefined;
@@ -269,9 +271,11 @@ export class Sfx {
     this.nextGuest = this.mix.now + 4;
   }
 
-  /** The howling of the weather, from 0 to 1. */
+  /** The howling of the weather, from 0 to 1, until the shift ends. A downpour brings some of its own. */
   wind(strength: number) {
-    this.loop('windHowl', clamp(strength), 1.2, 0.9 + 0.2 * clamp(strength));
+    this.gale = clamp(strength);
+    const howl = max(this.gale, this.pouring ? 0.3 : 0);
+    this.loop('windHowl', howl, 1.2, 0.9 + 0.2 * howl);
   }
 
   /** From a far rumble at 0 to a strike in the next street at 1. */
@@ -379,7 +383,7 @@ export class Sfx {
   }
 
   cheer() {
-    this.cue(this.wantTrack === 'match' ? 'roar' : 'cheer', { vol: 0.6, at: 0.5 });
+    this.mix?.play(this.wantTrack === 'match' ? 'roar' : 'cheer', this.mix.world, { vol: 0.6, at: 0.5 });
   }
 
   countdown(final: boolean) {
@@ -419,6 +423,10 @@ export class Sfx {
   private tune(notes: Tune, wait = 0) {
     const rate = this.key;
     for (const [step, at, vol] of notes) this.cue('notes', { vol, rate, at: wait + at, from: step * SLOT, len: SLOT });
+  }
+
+  private get pouring() {
+    return this.raining && DOWNPOURS.includes(this.wantTrack ?? 'menu');
   }
 
   private get key() {

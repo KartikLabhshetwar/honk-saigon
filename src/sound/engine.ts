@@ -134,7 +134,8 @@ export class Engine {
     const dt = min(0.1, now - this.then);
     this.then = now;
     if (!on) {
-      this.running = false;
+      this.running = this.box.flying = false;
+      this.push = 0;
       return this.level.to(0, now, this.mix.fade(0.25));
     }
     if (!this.running) {
