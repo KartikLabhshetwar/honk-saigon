@@ -28,7 +28,10 @@ try {
   const rng = makeRng(77);
   const line = (v) => Math.abs((((v - ORIGIN) % CELL) + CELL * 1.5) % CELL - CELL / 2);
 
-  const crossing = (yaw) => nodePos(1 + Math.floor(rng() * (GRID - 1)), 1 + Math.floor(rng() * (GRID - 1))).add(new THREE.Vector3(Math.sin(yaw) * 14 - Math.cos(yaw) * 2.4, 0, Math.cos(yaw) * 14 + Math.sin(yaw) * 2.4));
+  const crossing = (yaw) => {
+    const past = 14 + Math.sqrt(rng()) * 6;
+    return nodePos(1 + Math.floor(rng() * (GRID - 1)), 1 + Math.floor(rng() * (GRID - 1))).add(new THREE.Vector3(Math.sin(yaw) * past - Math.cos(yaw) * 2.4, 0, Math.cos(yaw) * past + Math.sin(yaw) * 2.4));
+  };
   const headings = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
 
   let hung = 0;

@@ -22,6 +22,7 @@ const HIGH = 1.05;
 /** Where they hang over the far side of a ramp: metres past its top and metres up. */
 const ARC = [[1.5, 1.7], [4.5, 2.05], [7.5, 2.05], [10.5, 1.7], [13.5, 1.3]];
 const ARC_NEEDS = { before: 22, after: 32 };
+const ARC_FREE = 30;
 /** How near the bike has to come, to the side and up or down. */
 const REACH = 1.45;
 const TALL = 1.4;
@@ -58,10 +59,10 @@ export function rows(way: Place[], rand: () => number): Hung[][] {
     found.push({ from: top, row: ARC.map(([past, y]) => hang(top + past, 0, y)) });
   }
   for (let far = FIRST; far + LONG < total - CLEAR; ) {
-    const corner = corners.find((c) => c.far > far - CLEAR && c.far < far + LONG + CLEAR);
-    const arc = found.find(({ from }) => from > far - 30 && from < far + LONG + CLEAR);
+    const corner = corners.find((c) => c.far + CLEAR > far && c.far < far + LONG + CLEAR);
+    const arc = found.find(({ from }) => from + ARC_FREE > far && from < far + LONG + CLEAR);
     if (corner || arc) {
-      far = corner ? corner.far + CLEAR : arc!.from + 30.01;
+      far = corner ? corner.far + CLEAR : arc!.from + ARC_FREE;
       continue;
     }
     const middle = alongRoute(way, far + LONG / 2);
