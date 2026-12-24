@@ -39,7 +39,7 @@ Ten levels, each with its own time limit, earnings goal, traffic density, weathe
 | Football Night | 2:40 | 330,000 VND | Fans pay for your honk, and fares pay double for a while after a goal |
 | Blackout | 2:45 | 280,000 VND | No street lamps or shop lights until you reach the goal |
 
-- Reach the goal to clear a level and unlock the next one. 1.5x the goal earns 2 stars, 2x earns 3 stars. Progress and best scores are saved in `localStorage`.
+- Reach the goal to clear a level and unlock the next one. 1.5x the goal earns 2 stars, 2x earns 3 stars. The game celebrates every star during the ride, with confetti and by night with fireworks. Progress and best scores are saved in `localStorage`.
 - A road sign at the top of the screen says where to turn, into which street and how far it is: amber on the way to a customer, blue on the way to a regular who called you, green on the way to the drop-off. White arrows on the road mark the lane before each corner. Stop inside the ring to pick up or drop off. A stop right in the middle is a perfect stop and pays 3,000 VND.
 - Your driver waits while a customer climbs on or off. The shift clock stands still for that moment.
 - The meter grows with distance. Arrive early for a bigger tip. Crashes cut the tip and break your combo; clean rides in a row raise the combo multiplier.

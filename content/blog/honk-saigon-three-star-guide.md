@@ -25,7 +25,7 @@ This guide gives you the exact targets, explains the tip maths in plain words, a
 | Football Night | 2:40 | 330,000 VND | 495,000 VND | 660,000 VND |
 | Blackout | 2:45 | 280,000 VND | 420,000 VND | 560,000 VND |
 
-Two stars is 1.5 times the goal. Three stars is two times the goal. Any star opens the next level.
+Two stars is 1.5 times the goal. Three stars is two times the goal. Any star opens the next level. You do not need to learn the table by heart: the moment you earn a star, the game says so and names the amount for the next one.
 
 The time is what the clock shows at the start. Drop a rider off with at least a quarter of their timer left and you get 5 to 15 seconds back, so a good shift runs longer than the table says.
 
