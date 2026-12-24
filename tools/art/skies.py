@@ -13,6 +13,8 @@ SOURCE = os.environ.get("MODEL_SOURCE", os.path.join(HERE, "..", "models", "sour
 OUT = os.path.join(HERE, "..", "..", "public", "art", "sky")
 SKIES = {"morning": "table_mountain_2_puresky", "noon": "kloofendal_48d_partly_cloudy_puresky", "monsoon": "overcast_soil_puresky", "night": "qwantani_dusk_2_puresky", "festival": "industrial_sunset_puresky", "moon": "qwantani_moonrise_puresky", "sunset": "belfast_sunset_puresky", "flowers": "sunflowers_puresky", "storm": "kloofendal_overcast_puresky", "match": "kloppenheim_07_puresky", "stars": "qwantani_night_puresky"}
 CLOUDY = {"noon": 98, "morning": 98, "festival": 98, "sunset": 96, "flowers": 96, "match": 96, "stars": 90}
+CAST = {"flowers"}
+GREY = np.array([0.2126, 0.7152, 0.0722], np.float32)
 TOP = 24.0
 DIP = 0.06
 
@@ -44,6 +46,15 @@ def radiance(path):
     return out[:, :3].transpose(0, 2, 1).astype(np.float32) * np.ldexp(1.0, e - 136)[..., None].astype(np.float32)
 
 
+def balanced(light):
+    """Takes a colour cast out of a photo, so that its clouds are white."""
+    sky = light[: len(light) // 2]
+    grey = sky @ GREY
+    low, high = np.percentile(grey, (86, 96))
+    clouds = sky[(grey > low) & (grey < high)].mean(0)
+    return light * (clouds @ GREY / clouds)
+
+
 def unlit(light):
     """Takes the glow of lamps out of a photo of the stars and lifts the Milky Way out of the haze."""
     tall, wide = light.shape[:2]
@@ -65,8 +76,10 @@ def convert(item):
     light = radiance(os.path.join(SOURCE, "skies", source + ".hdr"))
     if name == "stars":
         light = unlit(light)
+    if name in CAST:
+        light = balanced(light)
     tall, wide = light.shape[:2]
-    grey = light @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    grey = light @ GREY
     small = grey[: tall // 2].reshape(tall // 8, 4, wide // 4, 4).mean((1, 3))
     y, x = np.unravel_index(small.argmax(), small.shape)
     sun = [(x + 0.5) / small.shape[1] * 360, 90 - (y + 0.5) / (tall // 4) * 180]
