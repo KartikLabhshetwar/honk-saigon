@@ -39,7 +39,7 @@ const STREETS: Record<Track, Scene> = {
   festival: { beds: [['crowd', 0.66], ['bazaar', 0.3]], bustle: 1.2 },
   sunset: { beds: [['road', 0.44], ['birds', 0.26], ['crowd', 0.36]], bustle: 1.2 },
   flowers: { beds: [['bazaar', 0.6], ['birds', 0.36]], bustle: 1.3 },
-  storm: { beds: [['storm', 0.5]], bustle: 0.5 },
+  storm: { beds: [['storm', 1.15]], bustle: 0.5 },
   match: { beds: [['victory', 0.66], ['crowd', 0.36]], bustle: 3, also: { sounds: ['airHorn', 'vuvuzela', 'cheerSmall', 'vuvuzela', 'roar'], gap: [1.5, 5], vol: 0.3 } },
   blackout: { beds: [['insects', 0.46], ['crowd', 0.2]], bustle: 0.4, also: { sounds: ['dog1', 'dog2'], gap: [5, 14], vol: 0.2 } },
 };
@@ -254,7 +254,7 @@ export class Sfx {
   setRain(on: boolean) {
     this.raining = on;
     this.loop('rainLight', on ? (this.pouring ? 0.3 : 0.6) : 0, on ? 3 : 1.5);
-    this.loop('rainHeavy', this.pouring ? 0.8 : 0, on ? 4 : 1.5);
+    this.loop('rainHeavy', this.pouring ? 0.95 : 0, on ? 4 : 1.5);
     this.lay();
     this.wind(this.gale);
     if (this.mix) this.nextThunder = this.mix.now + 1.5;

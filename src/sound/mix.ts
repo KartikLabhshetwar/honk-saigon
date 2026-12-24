@@ -135,7 +135,7 @@ export class Mixer {
   readonly voice: GainNode;
   /** The sound that hangs over a whole place. */
   readonly bed: GainNode;
-  /** The left and the right half of the bed. */
+  /** The left and the right half of the bed, of one channel each, so that a stereo recording does not make the others louder. */
   readonly sides: readonly AudioNode[];
   readonly music: GainNode;
   /** The tones that carry words, in everything but the voices. */
@@ -173,7 +173,7 @@ export class Mixer {
     this.bed = bus(this.words);
     this.music = bus(this.words);
     this.sides = [-WIDTH, WIDTH].map((pan) => {
-      const side = new StereoPannerNode(ctx, { pan });
+      const side = new StereoPannerNode(ctx, { pan, channelCount: 1, channelCountMode: 'explicit' });
       side.connect(this.bed);
       return side;
     });
