@@ -37,7 +37,7 @@ export function start({ pick, level, progress, goals, nightBest, daily, muted, a
       ${journey(pick, progress)}
       <section class="pick">
         <p class="kicker">${kicker}${typeof pick === 'number' && progress.stars[pick] ? stars(progress.stars[pick]) : ''}</p>
-        <h2>${level.name}</h2>
+        <h2 style="--len:${level.name.length}">${level.name}</h2>
         <p class="blurb">${level.blurb}</p>
         <p class="facts">${facts.map((f) => `<span>${f}</span>`).join('')}</p>
         ${more}
