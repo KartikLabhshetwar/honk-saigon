@@ -83,7 +83,7 @@ Free Ride is the opposite. Any level you have opened, no clock and no goal, just
 
 Honk Saigon is made by one developer, [Kartik Labhshetwar](https://x.com/code_kartik), and the [source code is on GitHub](https://github.com/KartikLabhshetwar/honk-saigon) under the Apache-2.0 license.
 
-No picture in the game comes from an image generator. The faces are photographed heads from Microsoft Rocketbox, under the MIT license. The bodies and clothes start from MakeHuman, and the skies, road surfaces and many street props are photographs and scans from Poly Haven, both CC0. Every level has its own sky, so the light changes from a low morning sun to grey rain to a street with nothing but headlights.
+The faces are photographed heads from Microsoft Rocketbox, under the MIT license. The bodies and clothes start from MakeHuman, and the skies, road surfaces and many street props are photographs and scans from Poly Haven, both CC0. Every level has its own sky, so the light changes from a low morning sun to grey rain to a street with nothing but headlights.
 
 The music is by Komiku. The sounds are recordings from Freesound and the Versilian Community Sample Library, such as a real scooter horn, a real engine and the traffic of Ho Chi Minh City. All of the music and sounds are CC0.
 

@@ -120,9 +120,9 @@ Yes, your browser keeps your open levels, stars, best scores, challenges, saving
 
 Yes, every level, the Night Shift and each Daily Shift has a leaderboard that anyone can read. To put your own score on it, you connect an X account.
 
-### Is the art in Honk Saigon AI-generated?
+### What are the pictures in Honk Saigon made from?
 
-No, no picture in the game was made by an image generator. The faces come from the photographed heads of Microsoft Rocketbox (MIT license), the bodies and clothes come from MakeHuman (CC0), and the skies, road surfaces and many street props are photographs and scans from Poly Haven (CC0).
+Honk Saigon is made from openly licensed photographs and scans. The faces come from the photographed heads of Microsoft Rocketbox (MIT license), the bodies and clothes come from MakeHuman (CC0), and the skies, road surfaces and many street props are photographs and scans from Poly Haven (CC0).
 
 ### Who made Honk Saigon?
 
