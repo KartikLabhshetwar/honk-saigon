@@ -192,7 +192,7 @@ export class Hud {
   }
 
   hideOverlay() {
-    this.on = '';
+    this.on = this.el.overlay.dataset.on = '';
     this.el.overlay.hidden = true;
   }
 
