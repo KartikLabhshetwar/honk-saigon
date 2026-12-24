@@ -988,6 +988,19 @@ const SPARED = overrideNodes(
   ).map(([given, worked]) => [given, (builder: any) => (builder.shaderStage === 'fragment' ? worked : given)]),
 ) as any;
 
+/** Where several samples make up a point, a triangle can touch it without covering its middle. What the corners hand on is then read inside the triangle: past its edge the values run out of all bounds, and far lamps and thin things flash. */
+function inside(renderer: THREE.WebGPURenderer) {
+  const { backend }: any = renderer;
+  const make = backend.createNodeBuilder;
+  backend.createNodeBuilder = (...given: unknown[]) => {
+    const builder = make.apply(backend, given);
+    const hand = builder.getVaryingFromNode;
+    builder.getVaryingFromNode = (node: any, name?: any, type = node.getNodeType(builder), way?: any, where?: any) =>
+      hand.call(builder, node, name, type, ...(way || /^[iu]/.test(type) ? [way, where] : [THREE.InterpolationSamplingType.PERSPECTIVE, THREE.InterpolationSamplingMode.CENTROID]));
+    return builder;
+  };
+}
+
 /** Final image, as if filmed: contact shadow, a lens that can focus, motion blur, glow around bright light, film curve, grain and a soft vignette. */
 export class Finish {
   private glare = uniform(0.2);
@@ -1008,6 +1021,7 @@ export class Finish {
 
   constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, coarse: boolean) {
     this.camera = camera;
+    if (coarse) inside(renderer);
     const scenePass = pass(scene, camera, { samples: coarse ? 4 : 0 });
     scenePass.contextNode = SPARED;
     const stride: any = positionWorld.sub((velocity as any).previousModelWorldMatrix.mul(positionPrevious).xyz);
