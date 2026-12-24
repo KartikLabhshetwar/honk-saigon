@@ -1,7 +1,8 @@
-"""Downloads the public-domain sources that the model tools read: python3 tools/models/fetch.py [people] [props] [skins] [skies]."""
+"""Downloads the openly licensed sources that the model tools read: python3 tools/models/fetch.py [people] [props] [skins] [skies]."""
 import io
 import json
 import os
+import subprocess
 import sys
 import urllib.request
 import zipfile
@@ -9,10 +10,14 @@ from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCE = os.environ.get("MODEL_SOURCE", os.path.join(HERE, "source"))
+BLENDER = os.environ.get("BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")
 AGENT = {"User-Agent": "game-asset-build"}
 PACKS = "https://files2.makehumancommunity.org/asset_packs/{0}/{0}_cc0.zip"
 MPFB = "https://codeload.github.com/makehumancommunity/mpfb2/zip/{0}"
 MPFB_VERSION = "30c159e4632ce72a6c0c6ec9650987cf432608cc"
+ROCKETBOX_VERSION = "0943055db6ec570bcef9f2c8b41c9e5467c808f9"
+ROCKETBOX_LIST = f"https://api.github.com/repos/microsoft/Microsoft-Rocketbox/git/trees/{ROCKETBOX_VERSION}?recursive=1"
+ROCKETBOX_FILE = f"https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/{ROCKETBOX_VERSION}/"
 HAVEN = "https://api.polyhaven.com/files/{0}"
 PART = 1 << 21
 
@@ -23,11 +28,12 @@ food_pears_asian_01 food_lychee_01 food_pomegranate_01 food_avocado_01 plastic_j
 rusted_wheel_rim_01 plastic_broom Television_01 wall_clock security_camera_01""".split()
 
 CLOTHES = """male_casualsuit01 male_casualsuit03 male_casualsuit05 male_casualsuit06 male_elegantsuit01 female_casualsuit01 female_casualsuit02 female_elegantsuit01 shoes03 shoes04 shoes05""".split()
-HAIR = """short01 short02 short04 braid01 ponytail01 long01""".split()
+HEADS = """Business_Female_01 Business_Female_03 Business_Male_02 Business_Male_07 Female_Adult_01 Female_Adult_03 Female_Adult_11 Male_Adult_09 Male_Adult_10 Male_Adult_14
+Male_Adult_17 Sports_Female_02""".split()
+HEAD_FILES = ("_facial.fbx", "_head_color.tga", "_head_normal.tga", "_opacity_color.tga")
 WANTED = {
     "makehuman_system_assets": ("packs", [
-        *(f"clothes/{n}/" for n in CLOTHES), *(f"hair/{n}/" for n in HAIR), "eyelashes/eyelashes01/", "eyes/low-poly/", "eyes/materials/brown",
-        *(f"skins/{age}_asian_{sex}/" for age in ("young", "middleage", "old") for sex in ("male", "female")),
+        *(f"clothes/{n}/" for n in CLOTHES), *(f"skins/{age}_asian_{sex}/" for age in ("young", "middleage", "old") for sex in ("male", "female")),
     ]),
     "glasses01": ("packs/more", ["clothes/spamrakuen_tbm_glasses_frames_01/", "clothes/toigo_round_glasses_leopard/"]),
     "shoes01": ("packs/more", ["clothes/toigo_ballet_flats/"]),
@@ -89,7 +95,7 @@ def unpack(archive, folder, wanted, inside=""):
 
 
 def people():
-    """MakeHuman's body, its shapes and its public-domain clothes, hair and skins."""
+    """MakeHuman's body, its shapes and its public-domain clothes and skins."""
     unpack(zipfile.ZipFile(io.BytesIO(read(MPFB.format(MPFB_VERSION)))), "mpfb", ("3dobjs/", "targets/", "rigs/"), f"mpfb2-{MPFB_VERSION}/src/mpfb/data/")
     for pack, (folder, wanted) in WANTED.items():
         unpack(zipfile.ZipFile(io.BufferedReader(Far(PACKS.format(pack)), PART)), folder, wanted)
@@ -106,6 +112,18 @@ def save(url, path, size, pool):
     with open(path + ".part", "wb") as f:
         f.write(b"".join(parts))
     os.replace(path + ".part", path)
+
+
+def heads():
+    """Microsoft's Rocketbox people, whose photographed heads Blender takes apart."""
+    with ThreadPoolExecutor(12) as parts:
+        for item in json.loads(read(ROCKETBOX_LIST))["tree"]:
+            folder, file = os.path.split(item["path"])
+            name = os.path.basename(os.path.dirname(folder))
+            if folder.startswith("Assets/") and name in HEADS and file.endswith(HEAD_FILES):
+                save(ROCKETBOX_FILE + item["path"], os.path.join(SOURCE, "rocketbox", name, file), item["size"], parts)
+    folders = [os.path.join(SOURCE, "rocketbox", name) for name in HEADS]
+    subprocess.run([BLENDER, "-b", "--factory-startup", "-P", os.path.join(HERE, "avatars.py"), "--", *folders], check=True)
 
 
 def haven(names, folder, pick):
@@ -132,6 +150,7 @@ def skin_files(name, files):
 def main(kinds):
     if "people" in kinds:
         people()
+        heads()
     if "props" in kinds:
         haven(PROPS, "props", model_files)
     if "skins" in kinds:

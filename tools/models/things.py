@@ -123,12 +123,12 @@ def skull(points, spot):
     return Skull(centre, radii, eyes, under[np.argmin(under[:, 1])])
 
 
-def tuck(part, head, grow, above):
+def tuck(part, head, grow, above, soft=0.012):
     """Presses hair flat under a hat: points above a height stay inside a thin shell round the head."""
     d = (part.points - head.centre) / (head.radii + grow)
     r = np.linalg.norm(d, axis=1)
-    over = (r > 1) & (part.points[:, 1] > above(part.points))
-    part.points[over] = head.centre + d[over] / r[over][:, None] * (head.radii + grow)
+    share = np.clip((part.points[:, 1] - above) / soft, 0, 1) * (r > 1)
+    part.points[:] += (head.centre + d / np.maximum(r, 1)[:, None] * (head.radii + grow) - part.points) * share[:, None]
     return part
 
 
@@ -274,14 +274,14 @@ def cone_hat(head, skin, rng, hair, radius=0.208, height=0.158, tilt=-0.12, lift
     return [face_out(top, below), face_out(under, below, inward=True), face_out(sheet("leaf_hat_rim", rim, plain((0.5, 0.38, 0.22)), "Head", closed=True, rough=0.8, density=0.25), below)]
 
 
-def mask(body, head, image, grow=0.006):
-    """A cloth face mask pressed onto the nose, cheeks and chin."""
-    p = body.points
+def mask(p, head, image, grow=0.004):
+    """A cloth face mask pressed onto the nose, cheeks and chin of a skin."""
     top, low = head.eyes - 0.022, head.chin[1] - 0.004
     ys = np.linspace(0, 1, 13)
     xs = np.linspace(-1, 1, 21)
     ring = p[(p[:, 1] > low - 0.02) & (p[:, 1] < head.eyes + 0.01) & (p[:, 2] > head.centre[2] - 0.01)]
     tree = cKDTree(ring[:, :2])
+    highest = lambda at: max((ring[tree.query_ball_point(at, reach), 2].max(initial=-9) for reach in (0.0085, 0.02, 0.05)), key=lambda z: z > -9)
     table = np.zeros((len(ys), len(xs), 3))
     half = head.radii[0] * 0.94
     for r, v in enumerate(ys):
@@ -290,10 +290,7 @@ def mask(body, head, image, grow=0.006):
             y = top - (top - low) * v + edge * (0.014 * (0.5 - v) * -2)
             y = y - (0.016 * np.abs(u) * (1 - v) if v < 0.4 else 0)
             x = u * half * (1 - 0.1 * v ** 2)
-            _, near = tree.query([x, y], k=6)
-            close = ring[near]
-            front = close[close[:, 2] >= close[:, 2].max() - 0.02]
-            table[r, c] = (x, y, front[:, 2].mean())
+            table[r, c] = (x, y, highest([x, y]))
     z = table[..., 2]
     for _ in range(9):
         wide = np.pad(z, 1, "edge")
@@ -364,26 +361,6 @@ def bun(head, image, at=(0.0, 0.012, -0.012), size=(0.036, 0.032, 0.03)):
     twist = 1 + 0.07 * np.sin(around * 3 + up * 5)
     p = np.stack([np.sin(around) * np.cos(up) * size[0], np.sin(up) * size[1], np.cos(around) * np.cos(up) * size[2]], -1) * twist[..., None]
     return face_out(sheet("bun", centre + p, image, "Head", closed=True, rough=0.55, density=0.7))
-
-
-def teeth(seam):
-    """The upper row of teeth with its gum, on an arch that starts a little behind the seam of the lips."""
-    around = np.linspace(-1.25, 1.25, 25)
-    rows = [(0.016, -0.003), (0.0085, 0.0), (0.002, 0.0008), (-0.0025, 0.0)]
-    table = np.array([np.column_stack([0.0245 * np.sin(around), np.full(len(around), seam[1] + y), seam[2] - 0.018 + z - 0.034 * (1 - np.cos(around))]) for y, z in rows])
-    wide, tall = 512, 96
-    x = np.linspace(-1.25, 1.25, wide)
-    along = np.cumsum(np.hypot(0.0245 * np.cos(x), 0.034 * np.sin(x))) * (x[1] - x[0])
-    along = np.abs(along - along[wide // 2])
-    down = np.linspace(0, 1, tall)[:, None]
-    gap = np.min([np.abs(along - edge) for edge in (0, 0.0085, 0.0152, 0.0228, 0.0298, 0.0368)], 0)
-    groove = np.exp(-((gap / (0.0003 + 0.0005 * down ** 3)) ** 2)) * 0.45
-    round_ = np.clip(gap / 0.0035, 0, 1) ** 0.5 * 0.08 + 0.92
-    bone = np.array([0.88, 0.83, 0.74]) * ((1 - groove) * round_)[..., None]
-    line = 0.42 - 0.07 * np.clip(gap / 0.0035, 0, 1)
-    gum = np.clip((line - down) / 0.03, 0, 1)[..., None]
-    image = (bone * (1 - gum) + np.array([0.52, 0.24, 0.23]) * gum) * np.clip(np.cos(x) * 1.25 - 0.12, 0.08, 1)[None, :, None]
-    return face_out(sheet("teeth", table, np.clip(image[::-1], 0, 1), "Head", rough=0.28, density=1.6), np.array([0, seam[1], seam[2] - 0.06]))
 
 
 def box(name, centre, size, image, weights, edge=0.02, **looks):

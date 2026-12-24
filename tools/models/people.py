@@ -14,35 +14,19 @@ from scipy.spatial import cKDTree
 import atlas
 import glb
 from cast import CAST
-from figure import MOODS
+from heads import MOODS
 from human import BONES, normals
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BLENDER = os.environ.get("BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")
 
 
-def face_of(figure):
-    """Which points of the skin make up the face, from the brow to the chin."""
-    p, head = figure.body.points, figure.head
-    return (p[:, 2] > head.centre[2] + 0.028) & (p[:, 1] < head.eyes + 0.062) & (p[:, 1] > head.chin[1] - 0.012) & (normals(p, figure.body.faces)[:, 2] > -0.3)
-
-
 def regions(figure):
-    """Gives the face most of the texture, then the hands, and the scalp under the hair the least; a mouth that never opens stays apart, so that simplifying cannot pull it out between the lips."""
-    body, front = figure.body, face_of(figure)
-    share = {"face": 4.6, "head": 1.0, "mouth": 1.0, "hand": 1.1, "limb": 0.8}
-    up, hand = body.weights[:, BONES.index("Head")], body.weights[:, BONES.index("HandL")] + body.weights[:, BONES.index("HandR")]
-    lips = body.points - figure.mouth
-    closed = (np.abs(lips[:, 0]) < 0.045) & (np.abs(lips[:, 1]) < 0.035) & (lips[:, 2] > -0.09) & (not figure.moods)
-
-    def kind(f):
-        mine = [c[0] for c in f]
-        if up[mine].mean() > 0.25:
-            return "face" if front[mine].all() else "mouth" if closed[mine].all() else "head"
-        return "hand" if hand[mine].mean() > 0.6 else "limb"
-
-    kinds = [kind(f) for f in body.faces]
-    return [replace(body, faces=[f for f, k in zip(body.faces, kinds) if k == name], density=body.density * d, points=body.points.copy() if name == "mouth" else body.points) for name, d in share.items() if name in kinds]
+    """Gives the hands more of the texture than the arms and legs."""
+    body = figure.body
+    hand = body.weights[:, BONES.index("HandL")] + body.weights[:, BONES.index("HandR")]
+    kinds = [hand[[c[0] for c in f]].mean() > 0.6 for f in body.faces]
+    return [replace(body, faces=[f for f, k in zip(body.faces, kinds) if k == mine], density=density) for mine, density in ((True, 1.1), (False, 0.8)) if mine in kinds]
 
 
 def sleek(points, normal, reach=0.012):
@@ -55,7 +39,7 @@ def sleek(points, normal, reach=0.012):
 
 
 def limbs(part):
-    """How finely arms and legs keep their shape, most of all where they bend; without this the hands and the face would take nearly every triangle."""
+    """How finely arms and legs keep their shape, most of all where they bend; without this the hands would take nearly every triangle."""
     of = {b: part.weights[:, k] for k, b in enumerate(BONES)}
     bend = sum(4 * of[a + side] * of[b + side] for a, b in (("UpperArm", "Forearm"), ("Thigh", "Shin")) for side in "LR")
     return 0.3 + 0.25 * np.clip(bend, 0, 1)
@@ -86,6 +70,8 @@ def solid(name, pieces, figure, side):
         n = own.copy()
         if part.sleek:
             n[used] = sleek(part.points[used], own[used])
+        if part.lean is not None:
+            n += (part.lean[:, :3] - n) * part.lean[:, 3:]
         look = np.zeros((len(part.points), 6))
         look[:, 0], look[:, 1], look[:, 2] = part.rough, part.metal, part.dye
         look[:, 3] = looseness(part, n, figure.joints) if part.flaps else 0
@@ -101,12 +87,10 @@ def solid(name, pieces, figure, side):
         values.append(np.concatenate([n[used], np.pad(part.weights[used], ((0, 0), (0, 1))), look[used], *moved], 1))
         care = np.zeros((len(part.points), 2))
         if part.name == "body":
-            hands = part.weights[:, BONES.index("HandL")] + part.weights[:, BONES.index("HandR")]
-            rest = part.weights[:, BONES.index("Head")] * 0.45 + hands * 0.7
-            lips = np.abs(part.points - figure.mouth)
-            still = (lips[:, 0] < 0.034) & (lips[:, 1] < 0.022) & (lips[:, 2] < 0.04)
-            much = np.where(face_of(figure), 0.97, np.clip(rest + figure.ears * 0.5, 0, 0.97)) if figure.moods else np.where(face_of(figure), np.where(still, 1, 0.95), np.clip(rest, 0, 1))
-            care = np.column_stack([np.maximum(much, limbs(part)), np.minimum(much, 0.95)])
+            much = np.clip((part.weights[:, BONES.index("HandL")] + part.weights[:, BONES.index("HandR")]) * 0.7, 0, 0.95)
+            care = np.column_stack([np.maximum(much, limbs(part)), much])
+        elif part.name == "head":
+            care[:, 1] = figure.real.care
         keep.append(care[used])
         for p, charts in shared:
             for chart in charts:

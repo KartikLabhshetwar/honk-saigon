@@ -49,6 +49,7 @@ class Part:
     paint: object = None
     refs: object = None
     skin: np.ndarray | None = None
+    lean: np.ndarray | None = None
     moods: dict = field(default_factory=dict)
     keep_all: bool = False
     flaps: bool = False
