@@ -5,7 +5,6 @@ export type UpgradeId = 'tires' | 'horn' | 'engine' | 'seat';
 export interface Upgrade {
   id: UpgradeId;
   name: string;
-  blurb: string;
   prices: number[];
 }
 
@@ -24,10 +23,10 @@ export interface Garage {
 }
 
 export const UPGRADES: Upgrade[] = [
-  { id: 'horn', name: 'Loud horn', blurb: 'Honk reaches scooters further away.', prices: [80000, 200000, 450000] },
-  { id: 'tires', name: 'Rain tires', blurb: 'More grip on wet roads.', prices: [100000, 250000, 550000] },
-  { id: 'seat', name: 'Comfy seat', blurb: 'Passengers stay patient a little longer.', prices: [120000, 280000, 600000] },
-  { id: 'engine', name: 'Tuned engine', blurb: 'Slightly quicker pickup and top speed.', prices: [150000, 350000, 750000] },
+  { id: 'horn', name: 'Loud horn', prices: [80000, 200000, 450000] },
+  { id: 'tires', name: 'Rain tires', prices: [100000, 250000, 550000] },
+  { id: 'seat', name: 'Comfy seat', prices: [120000, 280000, 600000] },
+  { id: 'engine', name: 'Tuned engine', prices: [150000, 350000, 750000] },
 ];
 
 export const PAINTS: Paint[] = [
@@ -97,10 +96,10 @@ export function choosePaint(g: Garage, id: string) {
 export const paintColor = (g: Garage) => PAINTS.find((p) => p.id === g.paint)!.color;
 
 /** Gameplay multipliers for the current upgrade tiers. */
-export const perks = (g: Garage) => ({
-  wetLoss: 1 - 0.1 * g.tiers.tires,
-  honkRadius: 18 + 3 * g.tiers.horn,
-  accel: 1 + 0.05 * g.tiers.engine,
-  topSpeed: 1 + 0.03 * g.tiers.engine,
-  patience: 1 + 0.05 * g.tiers.seat,
+export const perks = ({ tiers }: Pick<Garage, 'tiers'>) => ({
+  wetLoss: 1 - 0.1 * tiers.tires,
+  honkRadius: 18 + 3 * tiers.horn,
+  accel: 1 + 0.05 * tiers.engine,
+  topSpeed: 1 + 0.03 * tiers.engine,
+  patience: 1 + 0.05 * tiers.seat,
 });

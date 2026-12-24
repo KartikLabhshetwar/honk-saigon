@@ -1,4 +1,4 @@
-import { PERSONAS, STAGE_RIDES, type Effects, type PersonaId } from './personas';
+import { PERSONAS, STAGE_RIDES, type Effects, type Mood, type PersonaId } from './personas';
 import { forget, keep, recall } from './saved';
 
 export interface Memory {
@@ -48,6 +48,13 @@ export class Regulars {
 
   maxed(id: PersonaId) {
     return this.stage(id) === MAX_STAGE;
+  }
+
+  /** How they feel about the driver: cross after a bad ride, glad once they know him. */
+  mood(id: PersonaId): Mood {
+    const { lastCrashed, lastLate } = this.data[id];
+    if (lastCrashed || lastLate) return 'angry';
+    return this.stage(id) > 0 ? 'happy' : 'neutral';
   }
 
   /** Index of the next untold story chapter, or null when the arc is finished. */

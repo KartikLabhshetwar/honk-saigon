@@ -81,7 +81,8 @@ export interface Controls {
   readonly brake: boolean;
 }
 
-const MAX = 19;
+/** The stock top speed in m/s. */
+export const MAX = 19;
 const ACCEL = 11;
 /** What a boost does to the pull and the top speed, and how fast a bike loses what it has above its top speed. */
 const BOOST = { pull: 2.4, top: 1.45 };
@@ -471,15 +472,15 @@ export class Bike {
     camera.updateProjectionMatrix();
   }
 
-  /** Slow turn around the bike, which stands on one side of a wide picture, -1 for left and 1 for right, and faces the other. */
-  portraitShot(camera: THREE.PerspectiveCamera, t: number, side: number) {
-    const a = this.yaw + (0.55 + Math.sin(t * 0.22) * 0.32) * side;
+  /** Slow turn around the bike, which stands on the left of a wide picture and faces the right. */
+  portraitShot(camera: THREE.PerspectiveCamera, t: number) {
+    const a = this.yaw - 0.55 - Math.sin(t * 0.22) * 0.32;
     const wide = camera.aspect > 1;
     const far = wide ? 3.9 : 5.4;
     camera.position.set(this.pos.x + Math.sin(a) * far, 1.45, this.pos.z + Math.cos(a) * far);
     collideCity(camera.position, 0.4);
     camera.lookAt(this.pos.x, wide ? 1.0 : 0.1, this.pos.z);
-    if (wide) camera.translateX(-1.15 * side);
+    if (wide) camera.translateX(1.15);
     camera.fov = 44;
     camera.updateProjectionMatrix();
   }

@@ -122,6 +122,9 @@ export class Hud {
   private lastFace = '';
   private lastToast = '';
   private cash = new Counter('VND');
+  private savings = new Counter('VND');
+  /** The link on the start screen that opened the page. */
+  private opener = '';
   private map: StreetMap;
   private mode: Mode = 'shift';
   private sign: Sign;
@@ -137,7 +140,7 @@ export class Hud {
     this.tank = this.el.touch.querySelector('.tank')!;
     root.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
-      if (b && !b.hasAttribute('disabled')) onAction(b.dataset.action!, b.dataset.arg);
+      if (b && !b.matches(':disabled, [aria-disabled="true"]')) onAction(b.dataset.action!, b.dataset.arg);
     });
   }
 
@@ -156,14 +159,22 @@ export class Hud {
     if (this.el[k].textContent !== v) this.el[k].textContent = v;
   }
 
+  /** Shows a page. The keyboard stays on the control it was on, starts at the title of a new page and comes back to the link that led there. */
   private screen(name: string, body: string) {
+    const { card, overlay } = this.el;
     const same = this.on === name;
+    const held = card.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
+    const control = held?.dataset.action ? `[data-action="${held.dataset.action}"]${held.dataset.arg === undefined ? '' : `[data-arg="${CSS.escape(held.dataset.arg)}"]`}` : '';
+    const typed = held?.matches(':focus-visible') ?? false;
+    if (!same && this.on === 'start') this.opener = control;
     this.on = name;
-    this.el.card.className = `card ${name}${same ? '' : ' enter'}`;
-    this.el.card.innerHTML = body;
-    this.el.overlay.dataset.on = name;
-    this.el.overlay.hidden = false;
-    if (!same) this.el.overlay.scrollTop = 0;
+    card.className = `card ${name}${same ? '' : ' enter'}`;
+    card.innerHTML = body;
+    overlay.dataset.on = name;
+    overlay.hidden = false;
+    if (!same) overlay.scrollTop = 0;
+    const next = same ? control : name === 'start' ? (typed ? this.opener : '') : 'h1';
+    if (next) card.querySelector<HTMLElement>(next)?.focus({ preventScroll: true });
   }
 
   hideOverlay() {
@@ -230,8 +241,11 @@ export class Hud {
     this.screen('sheet contacts', contacts(book));
   }
 
-  garage(g: Garage) {
-    this.screen('sheet garage', garage(g));
+  /** The shop for the bike. What was bought just now is paid from the savings before the player's eyes. */
+  garage(g: Garage, fresh = '') {
+    this.screen('sheet garage', garage(g, fresh));
+    this.el.card.querySelector('.sum')!.append(this.savings.el);
+    this.savings.set(g.savings, !fresh);
   }
 
   credits() {

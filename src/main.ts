@@ -31,6 +31,7 @@ import { Gusts } from './gusts';
 import { Fans } from './match';
 import { Blackout } from './blackout';
 import { Net } from './net';
+import { Studio, type Sitting } from './studio';
 import type { Shift } from './ui/journey';
 import { watchPads } from './ui/pads';
 import { Shutter } from './ui/shutter';
@@ -90,6 +91,7 @@ const net = new Net();
 const account = net.refresh();
 const cruise = new Cruise();
 const events = new StreetEvents(scene, assets, coarse);
+const studio = new Studio(scene, assets, city.crowd);
 const plain = new Twist();
 const twists: Record<TwistName, Twist> = {
   rival: new Rival(scene),
@@ -115,6 +117,8 @@ const FAINT = 0.3;
 /** How strongly lightning lights the street. */
 const STRIKE = 4;
 const DIP_MS = 260;
+/** The pages about somebody who has their picture taken. */
+const SITTINGS: Record<string, Sitting> = { 'sheet garage': 'bike', 'sheet contacts': 'people' };
 const LEGEND_KEY = 'honk-saigon-seen-controls';
 let legendT = 0;
 let firstRide = recall(LEGEND_KEY) !== '1';
@@ -128,6 +132,7 @@ let progress = loadProgress();
 let pick: Shift = Math.min(progress.unlocked, LEVELS.length - 1);
 let levelIndex = pick;
 let level = LEVELS[pick];
+let lighted = level;
 let clock = level.time;
 let elapsed = 0;
 let countT = 0;
@@ -189,6 +194,7 @@ function choose(shift: Shift) {
 
 /** Lights and fills the street for the shift. */
 function setScene() {
+  lighted = level;
   sun.color.setHex(level.sun);
   events.reset(state === 'menu' ? 'menu' : level.track);
   bike.setHeadlight(+level.night);
@@ -206,6 +212,7 @@ function setScene() {
 
 /** Puts the bike at the start of the shift. */
 function setOut() {
+  studio.close();
   bike.reset(SPAWN, 0);
   perk = perks(garage);
   bike.accelMul = perk.accel;
@@ -218,11 +225,26 @@ function setOut() {
 
 /** Sends the driver up the main street behind the start screen. */
 function strollOut() {
+  studio.close();
   bike.reset(cruise.from, 0);
   bike.accelMul = bike.topMul = 1;
   bike.speed = 8;
   setScene();
   bike.titleShot(camera, 0, true);
+}
+
+/** Makes the picture behind the text follow the page and the level that is picked. */
+function follow() {
+  if (studio.on === (SITTINGS[hud.on] ?? null) && lighted === level) return;
+  void dip(() => {
+    const sitting = SITTINGS[hud.on];
+    if (!sitting && studio.on) return strollOut();
+    if (sitting && studio.on !== sitting) {
+      city.decorate(level.decor);
+      studio.open(sitting, bike, (id) => fares.regulars.mood(id));
+    }
+    setScene();
+  });
 }
 
 /** Changes the picture behind the text while it is dark. */
@@ -265,7 +287,6 @@ function browse(shift: Shift) {
   if (shift === pick && hud.on === 'start') return;
   choose(shift);
   openStart();
-  void dip(setScene);
 }
 
 /** The next open shift along the route from the one that is picked. */
@@ -426,13 +447,18 @@ function onAction(action: string, arg?: string) {
   else if (action === 'contacts') hud.contacts(fares.regulars);
   else if (action === 'credits') hud.credits();
   else if (action === 'garage' || action === 'upgrade' || action === 'paint') {
-    const bought = action === 'upgrade' ? buyUpgrade(garage, arg as UpgradeId) : action === 'paint' ? choosePaint(garage, arg!) : false;
-    if (bought) {
+    const before = garage.savings;
+    const done = action === 'upgrade' ? buyUpgrade(garage, arg as UpgradeId) : action === 'paint' && choosePaint(garage, arg!);
+    const bought = garage.savings < before;
+    if (done) {
       saveGarage(garage);
-      sfx.coin();
       bike.setPaint(paintColor(garage));
     }
-    hud.garage(garage);
+    if (bought) {
+      sfx.coin();
+      studio.cheer();
+    }
+    hud.garage(garage, bought ? arg : '');
   } else if (action === 'board') void openBoard(arg!);
   else if (action === 'connect') net.signIn(arg);
   else if (action === 'account' && net.account.user) hud.account(net.account.user);
@@ -756,12 +782,13 @@ renderer.setAnimationLoop((time) => {
     }
   } else if (state === 'menu') {
     input.takeHonk();
-    const parked = hud.on === 'sheet garage';
-    const done = cruise.drive(dt, bike, traffic);
-    if (parked) bike.idle(dt, 'wait');
-    else bike.update(dt, cruise, 9);
+    follow();
+    if (studio.on) studio.update(dt, camera, bike, traffic);
+    else {
+      if (cruise.drive(dt, bike, traffic)) void dip(strollOut);
+      bike.update(dt, cruise, 9);
+    }
     traffic.update(dt, bike);
-    if (done && !parked) void dip(strollOut);
   } else if (state === 'result') {
     input.takeHonk();
     events.go(dt, bike, traffic);
@@ -772,12 +799,13 @@ renderer.setAnimationLoop((time) => {
 
   if (goT > 0 && (goT -= dt) <= 0) hud.countdown('');
 
-  const posed = state === 'result' || hud.on === 'sheet garage';
-  if (posed) bike.portraitShot(camera, (orbit += dt), state === 'result' ? -1 : 1);
+  const posed = state === 'result' || studio.on !== null;
+  if (state === 'result') bike.portraitShot(camera, (orbit += dt));
+  else if (studio.on) studio.shoot(camera, dt);
   else if (state === 'menu') bike.titleShot(camera, dt);
   else if (state === 'countdown') bike.openingShot(camera, 1 - countT / COUNTDOWN);
   else if (state !== 'pause') bike.updateCamera(camera, dt);
-  view.aim(camera, bike.pos, posed ? 1 : state === 'menu' ? 0.5 : state === 'countdown' ? THREE.MathUtils.smoothstep(countT / COUNTDOWN, 0.02, 0.3) : 0);
+  view.aim(camera, studio.on ? studio.focus : bike.pos, posed ? 1 : state === 'menu' ? 0.5 : state === 'countdown' ? THREE.MathUtils.smoothstep(countT / COUNTDOWN, 0.02, 0.3) : 0);
 
   if (state === 'play' || state === 'countdown') {
     guide(dt);
@@ -837,6 +865,7 @@ if (import.meta.env.DEV) {
       fares,
       events,
       sfx,
+      studio,
       camera,
       renderer,
       scene,
