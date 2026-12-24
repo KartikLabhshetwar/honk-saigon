@@ -62,7 +62,20 @@ window.addEventListener('touchstart', () => document.body.classList.add('touch')
 
 const boot = document.querySelector<HTMLElement>('#boot')!;
 const still = boot.querySelector('img')!;
-const loading = (p: number) => document.body.style.setProperty('--p', String(p));
+const title = boot.querySelector<SVGElement>('.name')!;
+/** What the loading page says from which share on. */
+const NEARER: [share: number, text: string][] = [
+  [0.92, 'There they are'],
+  [0.64, 'Around the corner'],
+  [0.32, 'Two streets to go'],
+];
+let loaded = 0;
+function loading(p: number) {
+  loaded = Math.max(loaded, p);
+  document.body.style.setProperty('--p', String(loaded));
+  const [, text] = NEARER.find(([share]) => loaded >= share) ?? [];
+  if (text) boot.querySelector('.note')!.textContent = text;
+}
 watch((share) => loading(share * 0.8));
 
 const root = document.querySelector<HTMLElement>('#app')!;
@@ -98,6 +111,9 @@ const FAINT = 0.3;
 /** How strongly lightning lights the street. */
 const STRIKE = 4;
 const DIP_MS = 260;
+/** How many milliseconds the loading page has for itself. After that the start screen comes and the rest loads behind it. */
+const LONG = 8000;
+const FLIGHT_MS = 900;
 /** How many seconds the street celebrates behind the result of a shift that is won. */
 const WIN_PARTY = 9;
 /** What needs the street, and starts by itself once it is there when it is asked for too early. */
@@ -183,7 +199,7 @@ function setScene() {
   sfx.enter(level.track, state === 'menu');
   sfx.setRain(false);
   if (settleAll()) unmeet();
-  lit = Promise.all([heavens.set(level, wet), events.rehearse(bike, traffic), made()]);
+  lit = Promise.all([heavens.set(level, wet), events.rehearse(bike, traffic), made()]).then(() => heavens.again());
 }
 
 /** Puts the bike at the start of the shift. */
@@ -260,7 +276,9 @@ function browse(shift: Shift) {
   if (shift === pick && hud.on === 'start') return;
   choose(shift);
   openStart();
-  if (!ready) still.src = still.src.replace(/\d+(?=(_tall)?\.webp)/, String(shift === 'daily' ? dayNumber() % LEVELS.length : shift));
+  if (ready) return;
+  boot.querySelector('video')?.remove();
+  still.src = still.src.replace(/\d+(?=(_tall)?\.webp)/, String(shift === 'daily' ? dayNumber() % LEVELS.length : shift));
 }
 
 /** The next open shift along the route from the one that is picked. */
@@ -823,10 +841,9 @@ function drawAll() {
 }
 
 hud.showHud(false);
-openStart();
 void greet();
-boot.classList.add('open');
 document.body.classList.add('loading');
+setTimeout(open, LONG);
 
 const cargo = Promise.all([loadAssets(), skyPhoto(level.sky.picture)]);
 /** What older versions of Chrome draw with when there is no graphics chip. It gets the light of most shaders wrong. */
@@ -992,9 +1009,24 @@ function fit() {
   renderer.setSize(window.innerWidth, window.innerHeight);
 }
 
+/** Swaps the loading page for the start screen, where the name of the game flies to its place before the texts come in. */
+function open() {
+  if (/open|stuck/.test(boot.className)) return;
+  const from = title.getBoundingClientRect();
+  boot.classList.add('open');
+  if (!hud.on) openStart();
+  const name = root.querySelector('.start .name');
+  if (!name || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  root.querySelector('.start')!.classList.add('landing');
+  const to = name.getBoundingClientRect();
+  name.animate([{ transform: `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.width / to.width})` }, { transform: 'none' }], { duration: FLIGHT_MS, easing: 'cubic-bezier(0.5, 0, 0.1, 1)' });
+}
+
 /** Shows the street behind the start screen and does what was asked for before it was there. */
 function unveil() {
+  if (boot.classList.contains('stuck')) return;
   ready = true;
+  open();
   document.body.classList.remove('loading');
   boot.classList.add('done');
   setTimeout(() => boot.classList.contains('done') && boot.remove(), 1500);
@@ -1036,6 +1068,7 @@ if (import.meta.env.DEV) {
       levels: LEVELS,
       choose,
       setScene,
+      strollOut,
       get twist() {
         return twist;
       },

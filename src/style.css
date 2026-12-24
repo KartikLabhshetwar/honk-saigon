@@ -233,6 +233,10 @@ button {
 .start .links.low { grid-area: 3 / 2; align-self: end; }
 .start .pick { grid-area: 2 / 1 / 4 / 2; align-self: end; max-width: 34em; }
 .start .pick h2 { max-width: 7.2em; margin: 0.14em 0 0.24em -0.045em; font-size: clamp(3em, 6.9vw, 8.2em); }
+.start .name { display: block; width: 5.7em; overflow: visible; transform-origin: 0 0; }
+.landing.enter > * { animation-delay: 0.7s; }
+.landing.enter > header { animation: none; }
+.landing header p { animation: rise 0.7s var(--ease) 0.7s backwards; }
 .sheet h1, .start h1 { font-size: 1.75em; font-weight: 800; line-height: 1.1; letter-spacing: -0.03em; }
 .back { position: absolute !important; z-index: 2; left: calc(var(--l) - 0.95em); top: calc(var(--t) - 0.4em); width: 2.75em; height: 2.75em; display: grid; place-items: center; border-radius: 50%; transition: color 0.2s, translate 0.3s var(--ease); }
 .back::before { content: ""; position: absolute; inset: -0.4em; }
@@ -471,6 +475,8 @@ body:has(#overlay[data-on~="sheet"]) #hud { visibility: hidden; }
 .rank .place { font-size: 1.7em; color: var(--amber); }
 
 .shutter { position: fixed; inset: 0; z-index: 40; background: #000; opacity: 0; pointer-events: none; }
+.shutter::after { content: ""; position: absolute; left: 50%; top: 50%; width: 4.4em; height: 4.4em; margin: -2.2em; border-radius: 50%; background: linear-gradient(#ffd27a, #ff9a3d 50%, #df4a2a); opacity: 0; }
+.shutter.on::after { animation: dawn 1.1s 0.75s ease-in-out infinite alternate; }
 
 
 #touch { display: none; z-index: 5; }
@@ -650,6 +656,7 @@ body:has(#overlay[data-on~="sheet"]) #hud { visibility: hidden; }
 @keyframes fit { from { transform: scaleX(calc((var(--n) - 1) / var(--n))); } }
 @keyframes glow { 40% { box-shadow: 0 0 0 0.35em rgb(255 193 99 / 0.35); } }
 @keyframes note { 0% { opacity: 0; } 8%, 80% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes dawn { to { opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }

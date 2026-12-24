@@ -931,6 +931,11 @@ export class Sky {
     this.scene.environment = this.baked.texture;
   }
 
+  /** Bakes the light once more, because what is not ready to be drawn yet is missing from it. */
+  again() {
+    this.bake(this.bakedWet);
+  }
+
   /** Thickens the air in the rain and follows a change of weather with new light. */
   weather(level: Level, wet: number) {
     mood.wet.value = Math.max(wet, level.damp);
@@ -1346,6 +1351,7 @@ export class Finish {
   private glare = uniform(0.2);
   private glareFrom = uniform(3);
   private exposure = uniform(1);
+  private grain = uniform(0.028);
   /** How fast the lens follows the light of the street. */
   private haste = uniform(1);
   private sunny = uniform(0);
@@ -1456,7 +1462,7 @@ export class Finish {
     graded = graded.mul(smoothstep(1.35, 0.4, r).mul(0.2).add(0.8));
     if (!simple) graded = (fxaa(part(convertToTexture(vec4(graded, 1) as any) as any)) as any).rgb;
     const speck = hash(floor(screenCoordinate.x).add(floor(screenCoordinate.y).mul(4099)).add(floor(time.mul(24)).mod(89).mul(977))).sub(0.5);
-    graded = graded.add(speck.mul(0.028));
+    graded = graded.add(speck.mul(this.grain));
     const pipeline = part(new THREE.RenderPipeline(renderer));
     pipeline.outputColorTransform = false;
     pipeline.outputNode = vec4(graded, 1);

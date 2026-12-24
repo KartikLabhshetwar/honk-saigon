@@ -4,7 +4,7 @@ import type { Goals } from '../goals';
 import { NIGHT_INDEX, type Level, type Progress } from '../levels';
 import type { Account } from '../net';
 import { journey, type Shift } from './journey';
-import { ICON, avatar, challengeList, clockText, esc, plural, stars } from './parts';
+import { ICON, NAME, avatar, challengeList, clockText, esc, plural, stars } from './parts';
 
 export interface StartState {
   pick: Shift;
@@ -42,7 +42,7 @@ export function start({ pick, level, progress, goals, nightBest, daily, muted, m
         ? link('connect', `${ICON.x}Connect X`)
         : '';
   const board = account.names ? link('board', 'Leaderboard', `data-arg="${pick === 'daily' ? `d${day}` : night ? 'night' : `l${pick}`}"`) : '';
-  return `<header><h1>Honk Saigon</h1><p>Get them there before their patience runs out</p></header>
+  return `<header><h1 aria-label="Honk Saigon">${NAME}</h1><p>Get them there before their patience runs out</p></header>
       <nav class="links" aria-label="Menu">${link('daily', `Daily Shift #${day}`, `aria-pressed="${pick === 'daily'}"`)}${board}${link('contacts', 'Contacts')}${link('garage', 'Garage')}${link('howto', 'How to play')}</nav>
       ${journey(pick, progress)}
       <section class="pick">

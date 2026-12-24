@@ -40,9 +40,11 @@ const pictures = [...['street', 'street_n', 'signs', 'events', 'events_n', 'mach
 for (const path of pictures) assert.deepEqual(size(`art/small/${path}`), size(`art/${path}`).map((n) => Math.ceil(n / 2)), `the small ${path} is half as wide and high`);
 const stills = Array.from({ length: 11 }, (_, i) => [`art/still/${i}.webp`, `art/still/${i}_tall.webp`]).flat();
 assert.ok(Math.max(...stills.map((path) => weigh([path]))) < 0.08, 'every still is there and small');
+const films = ['art/still/0.mp4', 'art/still/0_tall.mp4'];
+assert.ok(Math.max(...films.map((path) => weigh([path]))) < 0.4, 'both films are there and small');
 
 const models = ['first', 'cub_far', 'cub_low', 'scooter', 'scooter_low', 'cyclo', 'events', 'people/driver'].map((n) => `models/${n}.glb.gz`);
 const skies = names('art/small/sky').map((path) => `art/${path}`);
-const start = weigh([...models, ...pictures.filter((path) => !path.startsWith('sky')).map((path) => `art/small/${path}`), ...skies.slice(0, 1), ...stills.slice(0, 1)]);
+const start = weigh([...models, ...pictures.filter((path) => !path.startsWith('sky')).map((path) => `art/small/${path}`), ...skies.slice(0, 1), ...stills.slice(0, 1), films[0]]);
 assert.ok(start < 4.6, `the first ride needs ${start.toFixed(2)} MB of models and pictures`);
 console.log(`first ok: ${Object.keys(street.near).length} street shapes, ${Object.keys(people).length} people and ${pictures.length} pictures match, ${start.toFixed(2)} MB before the first ride`);
