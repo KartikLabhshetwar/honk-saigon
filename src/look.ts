@@ -1246,12 +1246,17 @@ function inside(renderer: THREE.WebGPURenderer) {
   };
 }
 
-/** Has every pipeline made in the background, several at a time: what is not ready yet is left out of the picture instead of holding it up. Returns how many are still being made. */
+/** Has every pipeline made in the background, several at a time: what is not ready yet is left out of the picture instead of holding it up. On WebGL 2 one that nobody needs any more is thrown away only once it is done, or three.js would ask for it for ever. Returns how many are still being made. */
 export function patient(renderer: THREE.WebGPURenderer) {
   const { backend, _pipelines }: any = renderer;
   told(backend.isWebGPUBackend === true);
-  const make = backend.createRenderPipeline;
-  backend.createRenderPipeline = (what: unknown, jobs: Promise<unknown>[] | null) => make.call(backend, what, jobs ?? []);
+  const { createRenderPipeline, destroyPipeline } = backend;
+  backend.createRenderPipeline = (what: unknown, jobs: Promise<unknown>[] | null) => createRenderPipeline.call(backend, what, jobs ?? []);
+  backend.destroyPipeline = (made: unknown) => {
+    const { programGPU, pipeline } = backend.get(made);
+    if (programGPU && !pipeline) requestAnimationFrame(() => backend.destroyPipeline(made));
+    else destroyPipeline.call(backend, made);
+  };
   return () => [..._pipelines.caches.values()].map((p) => backend.get(p)).filter((made) => !made.pipeline && !made.error).length;
 }
 
