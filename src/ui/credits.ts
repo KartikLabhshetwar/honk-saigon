@@ -13,7 +13,6 @@ export const credits = () =>
         <div><dt>Bodies and clothes</dt><dd>CC0 models from ${out('https://static.makehumancommunity.org/', 'MakeHuman')} and its community.</dd></div>
         <div><dt>Skies, surfaces and street props</dt><dd>CC0 photographs and scans from ${out('https://polyhaven.com', 'Poly Haven')}.</dd></div>
         <div><dt>Lettering</dt><dd>Be Vietnam Pro by the Be Vietnam Pro authors, SIL Open Font License.</dd></div>
-        <div><dt>Rolling counter</dt><dd>Ported from ${out('https://rareui.com', 'Rare UI')} by Swami Malode.</dd></div>
         <div><dt>Engine</dt><dd>${out('https://threejs.org', 'three.js')} with its WebGPU renderer.</dd></div>
         <div><dt>Music and sound</dt><dd>Every source and license is in ${out('https://github.com/KartikLabhshetwar/honk-saigon/blob/main/CREDITS.md', 'CREDITS.md')}.</dd></div>
       </dl>`,

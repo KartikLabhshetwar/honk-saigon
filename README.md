@@ -73,7 +73,7 @@ The music is by Komiku, one looping track for the menu and one for each level. T
 
 ## UI
 
-The rolling money counter is a vanilla TypeScript port of the AnimatedCounter component from [Rare UI](https://rareui.com) by Swami Malode (MIT + Commons Clause + Attribution, see `src/ui/LICENSE-rareui.txt`). Rare UI ships React + Tailwind + Motion components; the game has no UI framework, so the look and behaviour were ported to plain DOM and CSS to keep the bundle lean.
+There is no UI framework. `src/hud.ts` draws the HUD, and every page is a small module in `src/ui/` that returns its HTML as a template string. Buttons carry `data-action`, and `onAction` in `src/main.ts` handles them. All of it is written for this game.
 
 ## Development
 

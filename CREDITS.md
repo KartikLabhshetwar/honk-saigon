@@ -97,10 +97,6 @@ All music is by [Komiku](https://loyaltyfreakmusic.com), released under CC0 1.0.
 | `public/audio/music/match.mp3` | Rock'n Roll Circuit | Komiku Incredible Kart Game | CC0 1.0 | https://archive.org/details/komiku-incredible-kart-game |
 | `public/audio/music/blackout.mp3` | Quiet Saturday | Poupi's incredible adventures ! | CC0 1.0 | https://archive.org/details/Komiku-Poupis_incredible_adventures |
 
-## UI components
-
-The rolling money counter (`src/ui/counter.ts`) is a vanilla TypeScript port of the AnimatedCounter component from [Rare UI](https://rareui.com) by Swami Malode, used under the MIT + Commons Clause + Attribution license. The license and copyright notice are kept in `src/ui/LICENSE-rareui.txt`.
-
 ## Models and pictures
 
 The models and pictures in the game are built by our own scripts in `tools/models/` and `tools/art/` from these openly licensed sources. No picture was made by an image generator.

@@ -121,7 +121,7 @@ export class Hud {
   private el: Record<string, HTMLElement> = {};
   private lastFace = '';
   private lastToast = '';
-  private cash = new Counter(' VND');
+  private cash = new Counter('VND');
   private map: StreetMap;
   private mode: Mode = 'shift';
   private sign: Sign;
@@ -246,7 +246,7 @@ export class Hud {
   private finish(cash: number, body: string) {
     this.screen('result', body);
     this.el.card.querySelector<HTMLElement>('.primary')!.focus({ preventScroll: true });
-    const total = new Counter(' VND');
+    const total = new Counter('VND');
     total.set(0, true);
     this.el.card.querySelector('.total')!.append(total.el);
     setTimeout(() => total.set(cash), 250);

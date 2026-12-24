@@ -82,13 +82,9 @@ button {
 #hud, #overlay, #touch { position: fixed; inset: 0; pointer-events: none; }
 #hud[hidden], #overlay[hidden] { display: none; }
 
-.counter { display: inline-flex; align-items: baseline; font-variant-numeric: tabular-nums; text-shadow: none; filter: drop-shadow(0 0 0.36em rgb(var(--film) / 0.6)) drop-shadow(0 0.02em 0.07em rgb(var(--film) / 0.7)); }
-.counter .wheel { position: relative; display: inline-block; height: 1.16em; overflow: hidden; }
-.counter .stack { display: flex; flex-direction: column; transition: transform 0.7s var(--ease); }
-.counter .stack span { height: 1.16em; line-height: 1.16em; text-align: center; }
-.counter .mark { display: inline-block; line-height: 1.16em; }
-.counter .unit { margin-left: 0.34em; font-size: 0.42em; letter-spacing: 0; }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.counter { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.counter small { margin-left: 0.34em; font-size: 0.42em; letter-spacing: 0; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .line { display: block; height: 0.2em; min-height: 2px; border-radius: 1em; background: rgb(255 247 232 / 0.3); overflow: hidden; }
 .line i { display: block; height: 100%; width: 100%; border-radius: inherit; background: currentColor; transition: width 0.3s; }
@@ -254,8 +250,6 @@ button {
 .stop.on { opacity: 1; color: var(--amber); }
 .stop:disabled { opacity: 0.66; cursor: default; }
 .stop:disabled small { color: inherit; }
-.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-
 #overlay[data-on~="sheet"] { background: rgb(var(--film) / 0.66); backdrop-filter: blur(22px) saturate(1.1); -webkit-backdrop-filter: blur(22px) saturate(1.1); }
 .sheet { padding-top: calc(var(--t) + 5vh); }
 .sheet > * { max-width: 58em; }
