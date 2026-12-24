@@ -32,6 +32,7 @@ import { Fans } from './match';
 import { Blackout } from './blackout';
 import { Net } from './net';
 import type { Shift } from './ui/journey';
+import { watchPads } from './ui/pads';
 import { Shutter } from './ui/shutter';
 
 type State = 'menu' | 'countdown' | 'play' | 'pause' | 'result';
@@ -495,23 +496,10 @@ window.addEventListener('keydown', (e) => {
 });
 document.addEventListener('visibilitychange', () => document.hidden && pause());
 
-hud.touchPad.querySelectorAll<HTMLButtonElement>('button').forEach((b) => {
-  const key = b.dataset.t as 'up' | 'brake' | 'left' | 'right' | 'honk' | 'boost';
-  const set = (on: boolean) => {
-    b.classList.toggle('held', on);
-    if (key === 'honk') {
-      if (on) input.honkQueued = true;
-    } else if (key === 'boost') {
-      if (on) input.boostQueued = true;
-    } else input.touch[key] = on;
-  };
-  b.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    b.setPointerCapture(e.pointerId);
-    set(true);
-  });
-  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => set(false));
-  b.addEventListener('contextmenu', (e) => e.preventDefault());
+watchPads(hud.touchPad, (pad, on) => {
+  if (pad === 'honk') input.honkQueued ||= on;
+  else if (pad === 'boost') input.boostQueued ||= on;
+  else input.touch[pad] = on;
 });
 
 /** Shows the way to the next stop and how the ride is going. */
