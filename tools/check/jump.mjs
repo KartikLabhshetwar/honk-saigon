@@ -8,15 +8,19 @@ try {
   const { Bike } = await vite.ssrLoadModule('/src/bike.ts');
   const { Boost } = await vite.ssrLoadModule('/src/boost.ts');
   const { Traffic } = await vite.ssrLoadModule('/src/traffic.ts');
-  const { RAMP, RAMPS, deckAt, rampOn } = await vite.ssrLoadModule('/src/ramps.ts');
-  const { CELL, ORIGIN, ROAD, groundHeight, nodePos } = await vite.ssrLoadModule('/src/city.ts');
+  const { RAMP, deckAt, rampOf, rampOn } = await vite.ssrLoadModule('/src/ramps.ts');
+  const { CELL, ROAD, groundHeight, inCell, nodePos } = await vite.ssrLoadModule('/src/city.ts');
   const assets = await testAssets(vite);
   const scene = { add() {} };
   const idle = { throttle: 0, steer: 0, brake: false };
 
-  assert.ok(RAMPS.length > 12 && RAMPS.length < 45, `a ramp on some streets, not on all (${RAMPS.length})`);
+  const near = Array.from({ length: 16 }, (_, i) => i - 4);
+  const stretches = near.flatMap((i) => near.flatMap((j) => [rampOf(true, i, j), rampOf(false, i, j)]));
+  const RAMPS = stretches.filter(Boolean);
+  const share = RAMPS.length / stretches.length;
+  assert.ok(share > 0.12 && share < 0.3, `a ramp on some streets, not on all (${share.toFixed(2)})`);
   for (const { x, z, north } of RAMPS) {
-    const along = (((north ? z : x) - ORIGIN) % CELL) - CELL / 2;
+    const along = inCell(north ? z : x);
     assert.ok(Math.abs(along) + RAMP.run + RAMP.top / 2 < CELL / 2 - ROAD, 'ramps keep clear of the crossings');
     assert.equal(groundHeight(x, z), 0, 'ramps stand on the road');
     assert.equal(rampOn(x, z).x, x);

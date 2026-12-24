@@ -1,12 +1,13 @@
 import * as THREE from 'three/webgpu';
 import type { Bike, Controls } from './bike';
-import { CELL, GRID, ORIGIN } from './city';
+import { ORIGIN } from './city';
 import type { Traffic } from './traffic';
 
 const LANE = -1.9;
 const PACE = 8.6;
 const GAP = 8;
-const END = ORIGIN + GRID * CELL - 40;
+/** How many metres of street the ride takes. */
+const LONG = 2000;
 
 /** Rides up the main street by itself behind the start screen. */
 export class Cruise implements Controls {
@@ -16,7 +17,7 @@ export class Cruise implements Controls {
   brake = false;
   private time = 0;
 
-  /** Sets the controls for this moment and tells when the street has run out. */
+  /** Sets the controls for this moment and tells when it is time to start again. */
   drive(dt: number, bike: Bike, traffic: Traffic) {
     this.time += dt;
     let pace = PACE;
@@ -27,6 +28,6 @@ export class Cruise implements Controls {
     const lane = LANE + Math.sin(this.time * 0.42) * 0.55;
     this.throttle = THREE.MathUtils.clamp(0.12 + (pace - bike.speed) * 0.25, -0.3, 0.8);
     this.steer = THREE.MathUtils.clamp((lane - bike.pos.x) * 0.3 - bike.yaw * 1.9, -0.6, 0.6);
-    return bike.pos.z > END;
+    return bike.pos.z > this.from.z + LONG;
   }
 }

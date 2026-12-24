@@ -8,8 +8,8 @@ globalThis.matchMedia = () => still;
 const vite = await createServer({ logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
 try {
   const THREE = await vite.ssrLoadModule('three/webgpu');
-  const { GRID, blockCenter, collideCity, makeRng, occasion, standing } = await vite.ssrLoadModule('/src/city.ts');
-  const { dress } = await vite.ssrLoadModule('/src/street.ts');
+  const { blockCenter, cellAt, makeRng } = await vite.ssrLoadModule('/src/city.ts');
+  const { collideCity, isOut, occasion, sideOf } = await vite.ssrLoadModule('/src/block.ts');
   const { Crowd } = await vite.ssrLoadModule('/src/crowd.ts');
   const { Traffic } = await vite.ssrLoadModule('/src/traffic.ts');
   const { Bike } = await vite.ssrLoadModule('/src/bike.ts');
@@ -30,7 +30,7 @@ try {
   let pictures = 0;
   let nearest = Infinity;
   for (const phone of [false, true]) {
-    const crowd = new Crowd(scene, dress([], makeRng(7), makeRng(24), phone), assets, phone);
+    const crowd = new Crowd(scene, assets, phone);
     const bike = new Bike(scene, assets);
     const traffic = new Traffic(scene, 60, 8, assets, phone);
     const studio = new Studio(scene, assets, crowd);
@@ -40,8 +40,7 @@ try {
       for (const sitting of ['people', 'bike']) {
         studio.open(sitting, bike, () => 'happy');
         const { yard } = studio;
-        const [bi, bj] = Array.from({ length: GRID * GRID }, (_, i) => [Math.floor(i / GRID), i % GRID])
-          .find(([i, j]) => blockCenter(i, j).distanceTo(new THREE.Vector3(yard.x, 0, yard.z)) < 24);
+        const [bi, bj] = [cellAt(yard.x), cellAt(yard.z)];
         const c = blockCenter(bi, bj);
         const seen = `${sitting}, ${decor ?? 'plain'}, ${phone ? 'phone' : 'desktop'} streets`;
         for (const { id } of sitting === 'people' ? PERSONAS : [PERSONAS[0]]) {
@@ -54,7 +53,7 @@ try {
             const { at, top } = studio.sitters.get(id);
             const subject = sitting === 'people' ? at : bike.pos;
             const place = (p) => ({ n: p.x - c.x, t: p.z - c.z });
-            for (const o of standing(bi, bj, 1, 0)) assert.ok(off(o, place(camera.position), place(subject)) > o.r, `nothing stands in the picture (${seen}, ${id}, ${shape})`);
+            for (const o of sideOf(bi, bj, 1, 0).things.filter(isOut)) assert.ok(off(o, place(camera.position), place(subject)) > o.r, `nothing stands in the picture (${seen}, ${id}, ${shape})`);
             const free = camera.position.clone();
             collideCity(free, 0.3);
             assert.ok(free.distanceTo(camera.position) < 1e-6, `the camera stands in the open (${seen}, ${shape})`);

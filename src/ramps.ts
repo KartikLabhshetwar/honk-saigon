@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { CELL, GRID, ORIGIN, ROAD, makeRng } from './city';
+import { CELL, ORIGIN, ROAD, cellAt, chanceAt, lineAt } from './city';
 
 /** The shape of a ramp: metres up and down, along the flat top, across and high. */
 export const RAMP = { run: 2.6, top: 0.6, wide: 1.6, high: 0.6 };
@@ -20,30 +20,29 @@ export interface Ramp {
   north: boolean;
 }
 
-const stretch = (north: boolean, i: number, j: number) => (north ? 0 : 1000) + i * 100 + j;
 const line = (i: number) => ORIGIN + i * CELL;
-const ramps = new Map<number, Ramp>();
+const ramps = new Map<number, Ramp | undefined>();
+/** The main street, where every shift starts: how often its ramps come back, and on which stretches. */
+const MAIN = { line: 4, every: 8, on: [1, 5] };
 
-const rng = makeRng(2607);
-for (const north of [true, false]) {
-  for (let i = 0; i <= GRID; i++) {
-    for (let j = 0; j < GRID; j++) {
-      const along = line(j + 0.5) + (rng() * 2 - 1) * OFF;
-      const main = north && i === GRID / 2;
-      if (main ? j === GRID / 2 + 1 || j === 1 : rng() < SHARE) ramps.set(stretch(north, i, j), north ? { x: line(i), z: along, north } : { x: along, z: line(i), north });
-    }
+/** The ramp on one stretch of street, if there is one: street `i`, from its crossing `j` to the next. */
+export function rampOf(north: boolean, i: number, j: number) {
+  const key = ((i + 0x4000) * 0x8000 + j + 0x4000) * 2 + +north;
+  if (!ramps.has(key)) {
+    const chance = chanceAt(i, j, north ? 11 : 12);
+    const along = line(j + 0.5) + (chance() * 2 - 1) * OFF;
+    const has = north && i === MAIN.line ? MAIN.on.includes(((j % MAIN.every) + MAIN.every) % MAIN.every) : chance() < SHARE;
+    ramps.set(key, has ? (north ? { x: line(i), z: along, north } : { x: along, z: line(i), north }) : undefined);
   }
+  return ramps.get(key);
 }
-
-export const RAMPS: readonly Ramp[] = [...ramps.values()];
 
 /** The ramp on the stretch of street under a place, if there is one. */
 export function rampOn(x: number, z: number) {
-  const i = Math.round((x - ORIGIN) / CELL);
-  const j = Math.round((z - ORIGIN) / CELL);
+  const [i, j] = [lineAt(x), lineAt(z)];
   const north = Math.abs(x - line(i)) < ROAD / 2;
   if (north === Math.abs(z - line(j)) < ROAD / 2) return undefined;
-  return ramps.get(north ? stretch(true, i, Math.floor((z - ORIGIN) / CELL)) : stretch(false, j, Math.floor((x - ORIGIN) / CELL)));
+  return north ? rampOf(true, i, cellAt(z)) : rampOf(false, j, cellAt(x));
 }
 
 export interface Deck {

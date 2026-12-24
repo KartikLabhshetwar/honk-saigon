@@ -9,7 +9,8 @@ try {
   const ev = await vite.ssrLoadModule('/src/events.ts');
   const { FLOOD_SPEED } = await vite.ssrLoadModule('/src/flood.ts');
   const { Bike } = await vite.ssrLoadModule('/src/bike.ts');
-  const { collideCity, nodePos, CELL, GRID } = await vite.ssrLoadModule('/src/city.ts');
+  const { nodePos, CELL, cellAt, covered, inCell } = await vite.ssrLoadModule('/src/city.ts');
+  const { collideCity } = await vite.ssrLoadModule('/src/block.ts');
 
   const { tipFactor, rollModifier, THRILLS } = mods;
   const deeds = (crashes = 0, thrills = 0, honks = 0) => ({ crashes, thrills, honks });
@@ -54,10 +55,10 @@ try {
     const b = makeBike();
     b.pos.set(mid.x + (Math.random() - 0.5) * CELL * 1.6, 0, mid.z + (Math.random() - 0.5) * 18);
     collideCity(b.pos, 0.7);
-    street.pushOut(b);
     const before = b.pos.clone();
-    collideCity(b.pos, 0.7);
-    assert.ok(before.distanceTo(b.pos) < 1e-6, 'push-out never shoves the bike into a building');
+    street.pushOut(b);
+    const { x, z } = b.pos;
+    assert.ok(before.equals(b.pos) || !covered(cellAt(x), cellAt(z), inCell(x), inCell(z), -0.69), 'push-out never shoves the bike into a building');
   }
 
   const side = makeBike();
@@ -89,10 +90,10 @@ try {
   assert.ok(rams <= 1, `ramming the lion dance head-on is one crash (${rams})`);
   assert.ok(ram.pos.x < street.tail.x, `a bike holding throttle head-on slides past the procession (x ${(ram.pos.x - street.tail.x).toFixed(1)} from tail)`);
 
-  const edge = nodePos(GRID - 1, 3).add(nodePos(GRID, 3)).multiplyScalar(0.5);
+  const edge = nodePos(7, 3).add(nodePos(8, 3)).multiplyScalar(0.5);
   street.start(edge, new THREE.Vector3(1, 0, 0), 1);
   const parked = makeBike();
-  parked.pos.copy(nodePos(GRID, 3)).add(new THREE.Vector3(-4, 0, 0));
+  parked.pos.copy(nodePos(8, 3)).add(new THREE.Vector3(-4, 0, 0));
   let wedged = 0;
   while (street.active) {
     street.update(dt, parked, fares, traffic);
@@ -102,7 +103,7 @@ try {
     street.pushOut(probe);
     wedged = Math.max(wedged, probe.pos.distanceTo(parked.pos));
   }
-  assert.ok(wedged < 0.3, `a bike parked in the path at the map edge is never wedged (overlap ${wedged.toFixed(2)} m)`);
+  assert.ok(wedged < 0.3, `a bike parked in its path is never wedged (overlap ${wedged.toFixed(2)} m)`);
 
   const cop = new ev.StreetEvents({ add() {} }, assets);
   cop.reset('night');

@@ -5,21 +5,23 @@ const vite = await createServer({ logLevel: 'error', server: { middlewareMode: t
 try {
   const { alongRoute, bearing, bends, length: metres, nextStep, remaining, route, walk } = await vite.ssrLoadModule('/src/nav.ts');
   const { hidden } = await vite.ssrLoadModule('/src/scenery.ts');
-  const { CELL, GRID, ORIGIN, ROAD, isOut, makeRng, nodePos, occasion, randomSpot } = await vite.ssrLoadModule('/src/city.ts');
-  const { dress } = await vite.ssrLoadModule('/src/street.ts');
+  const { CELL, ORIGIN, ROAD, cellAt, makeRng, nodePos } = await vite.ssrLoadModule('/src/city.ts');
+  const { blockOf, forget, isBuilt, isOut, occasion, randomSpot } = await vite.ssrLoadModule('/src/block.ts');
   const rng = makeRng(11);
+  const FAR = 60;
+  const some = () => Math.floor((rng() * 2 - 1) * FAR);
   const near = (a, b) => Math.abs(a - b) < 1e-6;
   const onLine = (v) => near((v - ORIGIN) / CELL, Math.round((v - ORIGIN) / CELL));
   const onRoad = () => {
-    const along = ORIGIN + rng() * GRID * CELL;
-    const across = ORIGIN + Math.floor(rng() * (GRID + 1)) * CELL + (rng() - 0.5) * (ROAD - 2);
+    const along = ORIGIN + (some() + rng()) * CELL;
+    const across = ORIGIN + some() * CELL + (rng() - 0.5) * (ROAD - 2);
     return rng() < 0.5 ? { x: across, z: along } : { x: along, z: across };
   };
 
   let longest = 0;
   for (let i = 0; i < 4000; i++) {
     const from = onRoad();
-    const to = randomSpot(rng).curb;
+    const to = randomSpot(rng, from).curb;
     const yaw = rng() * Math.PI * 2;
     const way = route(from, to, yaw);
     let length = 0;
@@ -67,8 +69,9 @@ try {
   assert.deepEqual(across, ['straight', 'straight', 'straight', 'straight', 'left'], 'the way straight over a crossing stays the same on it');
 
   for (let i = 0; i < 400; i++) {
-    const to = randomSpot(rng).curb;
-    const way = route(onRoad(), to);
+    const from = onRoad();
+    const to = randomSpot(rng, from).curb;
+    const way = route(from, to);
     const left = [];
     for (let far = 0; far < metres(way); far++) {
       const { x, z, yaw } = alongRoute(way, far);
@@ -87,30 +90,38 @@ try {
   assert.ok(!hidden(a.x, a.z, b.x, b.z), 'the whole length of a street is in view');
   assert.ok(hidden(a.x, a.z, c.x, c.z), 'a block of houses hides the far corner');
   for (let i = 0; i < 2000; i++) {
-    const street = ORIGIN + Math.floor(rng() * (GRID + 1)) * CELL;
-    const [p, q] = [0, 1].map(() => ({ x: street + (rng() - 0.5) * ROAD, z: ORIGIN + rng() * GRID * CELL }));
+    const street = ORIGIN + some() * CELL;
+    const [p, q] = [0, 1].map(() => ({ x: street + (rng() - 0.5) * ROAD, z: ORIGIN + rng() * 8 * CELL }));
     assert.ok(!hidden(p.x, p.z, q.x, q.z), 'nothing in the same street is hidden');
   }
 
   const out = {};
-  for (const phone of [false, true]) {
-    const spots = [];
-    const sides = new Set(dress(spots, makeRng(7), makeRng(24), phone).map(({ on }) => on));
-    for (const { decor } of spots) out[decor] = (out[decor] ?? 0) + 1;
+  for (let i = 0; i < 400; i++) {
+    const { clusters, sides } = blockOf(some(), some());
+    for (const { decor } of clusters) out[decor] = (out[decor] ?? 0) + 1;
     for (const { things } of sides) {
       const festive = things.filter((o) => o.decor);
       for (const o of festive) assert.ok(things.every((k) => k === o || (k.decor && k.decor !== o.decor) || Math.hypot(k.n - o.n, k.t - o.t) > Math.min(k.r, o.r)), 'festive things find a place of their own');
     }
-    for (let i = 0; i < 4000; i++) {
-      occasion.now = [undefined, 'lanterns', 'blossom', 'pennants'][i % 4];
-      const { pos, curb, facing } = randomSpot(rng);
-      const on = [...sides].find(({ center, nx, nz }) => near(Math.atan2(nx, nz), facing) && Math.max(Math.abs(center.x - pos.x), Math.abs(center.z - pos.z)) < CELL / 2);
-      const place = (p) => [(p.x - on.center.x) * on.nx + (p.z - on.center.z) * on.nz, (p.z - on.center.z) * on.nx - (p.x - on.center.x) * on.nz];
-      const [[n, t], [far]] = [place(pos), place(curb)];
-      for (const o of on.things.filter(isOut)) assert.ok(Math.hypot(o.n - Math.min(far, Math.max(n, o.n)), o.t - t) > o.r + 0.3, `customers wait on free ground and have a free way to the road (${occasion.now}, ${JSON.stringify(o)}, ${t.toFixed(1)})`);
-    }
   }
-  assert.ok(out.lanterns > 300 && out.blossom > 1500 && out.pennants > 600, `the festive levels are dressed (${JSON.stringify(out)})`);
+  assert.ok(out.lanterns > 1000 && out.blossom > 5000 && out.pennants > 2000, `the festive levels are dressed (${JSON.stringify(out)})`);
+
+  for (let i = 0; i < 8000; i++) {
+    occasion.now = [undefined, 'lanterns', 'blossom', 'pennants'][i % 4];
+    const about = onRoad();
+    const { pos, curb, facing } = randomSpot(rng, about);
+    assert.ok(Math.max(Math.abs(curb.x - about.x), Math.abs(curb.z - about.z)) < CELL * 5, 'customers wait in the neighbourhood');
+    const on = blockOf(cellAt(pos.x), cellAt(pos.z)).sides.find(({ nx, nz }) => near(Math.atan2(nx, nz), facing));
+    const place = (p) => [(p.x - on.center.x) * on.nx + (p.z - on.center.z) * on.nz, (p.z - on.center.z) * on.nx - (p.x - on.center.x) * on.nz];
+    const [[n, t], [far]] = [place(pos), place(curb)];
+    for (const o of on.things.filter(isOut)) assert.ok(Math.hypot(o.n - Math.min(far, Math.max(n, o.n)), o.t - t) > o.r + 0.3, `customers wait on free ground and have a free way to the road (${occasion.now}, ${JSON.stringify(o)}, ${t.toFixed(1)})`);
+  }
+
+  const all = ({ boxes, clusters, walls, solids }) => JSON.stringify([Object.values(boxes).map((b) => [...b]), clusters, walls, solids]);
+  const stands = all(blockOf(-7, 31));
+  forget({ x: 1e6, z: 0 }, 1);
+  assert.ok(!isBuilt(-7, 31), 'the city forgets what is far behind');
+  assert.equal(all(blockOf(-7, 31)), stands, 'and builds it again just as it was');
   console.log(`streets ok: 4000 routes up to ${longest.toFixed(0)} m keep to the roads, 8000 customers wait on free ground`);
 } finally {
   await vite.close();

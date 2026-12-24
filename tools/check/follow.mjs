@@ -28,13 +28,16 @@ try {
 
   /** Somebody who knows nothing but the sign, takes a moment to react to it and is on the gas wherever it lets them. */
   function rider(react) {
+    const chance = makeRng(3);
     let seen = [];
     let turning = null;
+    let tries = 0;
     let stands = 0;
     let backs = 0;
-    return ({ pos, yaw, speed }, step, target) => {
-      if (turning !== null && Math.abs(angle(turning - yaw)) < 0.12) {
+    return ({ pos, yaw, speed, vel }, step, target) => {
+      if (turning !== null && ((tries += 1 / FPS) > 2 || Math.abs(angle(turning - yaw)) < 0.12)) {
         turning = null;
+        tries = 0;
         seen = [];
       }
       seen.push(step);
@@ -60,8 +63,8 @@ try {
         steer -= clamp((off + 2.6) * 0.09, 0.3);
       }
       if (backs > 0) backs -= 1 / FPS;
-      else stands = Math.abs(speed) < 0.6 && plan.move !== 'here' ? stands + 1 / FPS : 0;
-      if (stands > 1) [stands, backs] = [0, 0.9];
+      else stands = vel.length() < 0.6 && plan.move !== 'here' ? stands + 1 / FPS : 0;
+      if (stands > 1) [stands, backs] = [0, 0.9 + chance() * 1.4];
       if (backs > 0) return { throttle: -1, brake: false, steer: clamp(-steer * 2.4, 1) };
       return { throttle: speed < want - 0.3 ? 1 : 0, brake: speed > want + 1.5, steer: clamp(steer * 2.4, 1) };
     };
