@@ -157,7 +157,7 @@ try {
   let showers = 0;
   for (let t = 0, was = 1; t < 160 || fares.bonus > 1; t += 1 / FPS) {
     tick(fans);
-    party.update(1 / FPS, bike, sfx);
+    party.update(1 / FPS, camera, sfx);
     if (fares.bonus > was) goals++;
     if (fares.bonus > 1) showers = Math.max(showers, party.confetti);
     else if (t > 1) assert.equal(party.confetti, 0, 'the streets are clean again when the party is over');

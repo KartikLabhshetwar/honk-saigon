@@ -119,6 +119,8 @@ const FAINT = 0.3;
 /** How strongly lightning lights the street. */
 const STRIKE = 4;
 const DIP_MS = 260;
+/** How many seconds the street celebrates behind the result of a shift that is won. */
+const WIN_PARTY = 9;
 /** The pages about somebody who has their picture taken. */
 const SITTINGS: Record<string, Sitting> = { 'sheet garage': 'bike', 'sheet contacts': 'people' };
 const LEGEND_KEY = 'honk-saigon-seen-controls';
@@ -410,6 +412,7 @@ function finish() {
   sfx.setRain(false);
   sfx.setAmbience(false);
   won = free ? fares.rides > 0 : endless ? fares.cash > nightBest : starsFor(fares.cash, level.goal) > 0;
+  if (won && !free) party.start(WIN_PARTY, level.night);
   showResult();
   const id = boardId();
   void (counts() ? net.finishRun(fares.cash, fares.rides) : Promise.resolve({ kind: 'offline' } as const)).then((saved) => hud.rank(saved, net.account.signIn, id));
@@ -850,7 +853,7 @@ renderer.setAnimationLoop((time) => {
   city.look(camera, coarse ? 200 : 300);
   traffic.look(camera, coarse ? 26 : 45);
   twist.look(state === 'pause' ? 0 : dt, stage);
-  party.update(state === 'pause' ? 0 : dt, bike, sfx);
+  party.update(state === 'pause' ? 0 : dt, camera, sfx);
   if (rehearsed) view.render(state === 'pause' ? 0 : dt, shutter.busy || dipping || !boot.classList.contains('done'));
   else drawAll();
 });

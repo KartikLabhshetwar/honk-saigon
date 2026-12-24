@@ -1,7 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, cos, exp, float, hash, instanceIndex, mix, positionGeometry, sin, smoothstep, step, uniform, uv, vec3 } from 'three/tsl';
 import type { Sfx } from './audio';
-import type { Bike } from './bike';
 import { calm, glow } from './look';
 
 /** How many bursts can hang in the sky at once, and how many sparks each has on a computer and on a phone. */
@@ -12,7 +11,7 @@ const PACE = 29;
 const DRAG = 1.9;
 const FALL = 5.5;
 const GLOW = 2.4;
-/** Seconds between two bursts, and where they open: metres ahead of the bike, to either side of the street and up. */
+/** Seconds between two bursts, and where they open: metres ahead, to either side of the street and up. */
 const GAP = [0.22, 0.6];
 const AHEAD = [88, 135];
 const ASIDE = 7;
@@ -82,23 +81,25 @@ export class Party {
     this.left = 0;
   }
 
-  update(dt: number, bike: Bike, sfx: Sfx) {
+  update(dt: number, camera: THREE.Camera, sfx: Sfx) {
     this.now.value += dt;
     this.left = Math.max(0, this.left - dt);
     this.confetti += (Math.min(1, this.left) - this.confetti) * Math.min(1, dt * 2.5);
     if (this.confetti < 0.01) this.confetti = 0;
     if (this.left > 0 && this.rockets && (this.next -= dt) <= 0) {
       this.next = between(GAP);
-      this.fire(bike);
+      this.fire(camera);
       sfx.firework(LATE);
     }
     this.mesh.visible = this.now.value < (this.mesh.geometry.attributes.origin as THREE.InstancedBufferAttribute).getW((this.burst + BURSTS - 1) % BURSTS * this.sparks) + GLOW;
   }
 
-  /** Opens a burst over the street that the bike is on. */
-  private fire({ pos, yaw }: Bike) {
+  /** Opens a burst over the street that the camera looks along. */
+  private fire(camera: THREE.Camera) {
     const { origin, tint } = this.mesh.geometry.attributes as Record<string, THREE.InstancedBufferAttribute>;
-    const quarter = (Math.round(yaw / (Math.PI / 2)) * Math.PI) / 2;
+    const { position: pos } = camera;
+    const look = camera.getWorldDirection(new THREE.Vector3());
+    const quarter = (Math.round(Math.atan2(look.x, look.z) / (Math.PI / 2)) * Math.PI) / 2;
     const [ahead, aside, up] = [between(AHEAD), between([-ASIDE, ASIDE]), between(UP)];
     const [x, z] = [Math.sin(quarter), Math.cos(quarter)];
     const color = new THREE.Color(TINTS[Math.floor(Math.random() * TINTS.length)]);
