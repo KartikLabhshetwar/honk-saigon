@@ -24,7 +24,7 @@ export const avatar = (u: User) => `<span class="avatar" aria-hidden="true"><i>$
 export const NAME = '<svg class="name" viewBox="0 -790 5907 1010" fill="currentColor" aria-hidden="true"><use href="#letters" y="-790" width="5907" height="1010"/><circle cx="954" cy="-265" r="276" fill="url(#sun)"/></svg>';
 /** The way onto the leaderboard: a name and, where it is set up, X. */
 export const signUp = (x: boolean) =>
-  `<form class="join"><p><input name="name" aria-label="Your name for the leaderboard" placeholder="Your name" autocomplete="nickname" enterkeyhint="done" spellcheck="false" minlength="2" maxlength="20" required /><button>Save</button></p>${x ? `<button type="button" class="text" data-action="connect">${ICON.x}Or connect X</button>` : ''}<small role="alert"></small></form>`;
+  `<form class="join"><p><input name="name" aria-label="Your name for the leaderboard" placeholder="Your name" autocomplete="nickname" enterkeyhint="done" spellcheck="false" minlength="2" maxlength="20" required /><button>Save</button></p>${x ? `<button type="button" class="text" data-action="connect">${ICON.x}Or connect X</button>` : ''}<small role="alert"></small><small>Everyone can see this name. <a href="/privacy/" target="_blank" rel="noopener">Privacy</a></small></form>`;
 export const stars = (n: number) => `<span class="stars" aria-label="${n} of 3 stars">${[0, 1, 2].map((i) => `<i class="${i < n ? 'on' : ''}" style="--i:${i}">★</i>`).join('')}</span>`;
 
 /** A thin line with a stop for every step, filled as far as somebody has come. */

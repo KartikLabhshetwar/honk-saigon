@@ -212,6 +212,7 @@ button {
 .ghost { background: rgb(var(--film) / 0.3); color: var(--white); box-shadow: inset 0 0 0 0.13em rgb(255 255 255 / 0.8); }
 .ghost:hover { color: rgb(var(--film)); }
 .text { display: inline-flex; align-items: center; gap: 0.5em; padding: 0.4em 0; font-weight: 800; opacity: 0.9; transition: opacity 0.2s, color 0.2s; white-space: nowrap; }
+a.text { text-decoration: none; }
 .text:hover, .text[aria-pressed="true"] { opacity: 1; color: var(--amber); }
 .text:disabled, .swatch:disabled { opacity: 0.5; color: inherit; cursor: default; }
 .text svg, .primary svg { width: 0.95em; height: 0.95em; }
@@ -244,6 +245,10 @@ button {
 .back svg { width: 1.7em; stroke-width: 2.6; }
 h1:focus { outline: none; }
 .kicker { display: flex; gap: 0.8em; font-weight: 800; }
+.start .ask { position: absolute; right: var(--r); bottom: calc(var(--b) + 3.2em); box-sizing: border-box; display: flex; align-items: center; gap: 1.4em; width: max-content; max-width: min(32em, 46vw); padding: 0.9em 1.1em 0.9em 1.4em; border-radius: 1.6em; background: rgb(var(--film) / 0.94); font-size: 0.92em; text-shadow: none; }
+.ask div { flex: none; display: flex; gap: 0.6em; }
+.ask button { min-width: 4.6em; min-height: 44px; border-radius: 3em; background: var(--white); color: rgb(var(--film)); font-weight: 800; }
+.ask button:hover { background: var(--amber); }
 .start .facts { margin: 0.35em 0 1em; font-weight: 800; }
 .start .tip { max-width: 30em; }
 .go { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em 0.8em; margin-top: 1.5em; }
@@ -329,7 +334,8 @@ kbd { min-width: 1.1em; padding: 0.1em 0.45em 0.14em; border-radius: 0.35em; bac
 .join p button { flex: none; min-height: 2.5em; padding: 0 1.4em; border-radius: 3em; background: var(--white); color: rgb(var(--film)); font-weight: 800; text-shadow: none; transition: background 0.2s, opacity 0.2s; }
 .join p button:hover { background: var(--amber); }
 .join p button:disabled { opacity: 0.5; }
-.join small { flex-basis: 100%; padding-left: 1.1em; font-weight: 800; color: var(--red); }
+.join small { flex-basis: 100%; padding-left: 1.1em; font-weight: 800; }
+.join [role="alert"] { color: var(--red); }
 .join small:empty { display: none; }
 
 .credits > section { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.4em 4em; }
@@ -536,6 +542,8 @@ body:has(#overlay[data-on~="sheet"]) #hud { visibility: hidden; }
   .start .links.low { grid-area: 5 / 1; margin-top: 0; }
   .start .journey { grid-area: 2 / 1; place-self: stretch; contain: size; margin: 1em 0; }
   .route { margin-left: max(-2.6em, calc(100% - 26.6em)); }
+  .start .ask { left: var(--l); bottom: 0.7em; flex-direction: column; align-items: stretch; gap: 0.7em; width: auto; max-width: none; }
+  .ask button { flex: 1; }
   .start .pick { grid-area: 3 / 1; }
   #overlay[data-on~="start"], #overlay[data-on~="account"] { background: linear-gradient(0deg, rgb(var(--film) / 0.86), rgb(var(--film) / 0.56) 48%, rgb(var(--film) / 0.3) 62%, transparent 70%), linear-gradient(180deg, rgb(var(--film) / 0.74), rgb(var(--film) / 0.4) 26%, rgb(var(--film) / 0.24) 50%, transparent 60%); }
   #overlay[data-on~="garage"], #overlay[data-on~="contacts"] { background: linear-gradient(180deg, rgb(var(--film) / 0.62), transparent 16%); }
