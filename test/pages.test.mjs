@@ -18,7 +18,7 @@ const TWIN = 'public/index.md';
 const STARS = 'content/blog/honk-saigon-three-star-guide.md';
 const GUIDE = 'content/blog/honk-saigon-levels.md';
 const TEXTS = [HOME, TWIN, 'README.md', ...files('content/blog/', '.md')];
-const SERVED = [HOME, TWIN, 'public/llms.txt', ...files('public/blog/', '.html'), ...files('public/blog/', '.md')];
+const SERVED = [HOME, TWIN, 'public/llms.txt', 'worker/index.js', ...files('public/blog/', '.html'), ...files('public/blog/', '.md')];
 
 const vnd = (n) => `${n.toLocaleString('en-US')} VND`;
 const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;

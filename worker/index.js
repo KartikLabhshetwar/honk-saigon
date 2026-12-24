@@ -18,11 +18,27 @@ There is no page at this address on honksaigon.fun. Honk Saigon is a browser gam
 
 const NOT_FOUND_HTML = `<!doctype html>
 <html lang="en">
-<head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>Page not found | Honk Saigon</title></head>
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Page not found | Honk Saigon</title>
+<meta name="theme-color" content="#14100c" />
+<link rel="icon" href="/favicon.ico" sizes="48x48" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="stylesheet" href="/blog/blog.css" />
+</head>
 <body>
-<h1>404 Not Found</h1>
-<p>There is no page at this address on honksaigon.fun. Honk Saigon is a browser game.</p>
-<p><a href="/">Play Honk Saigon</a>, read the <a href="/blog/">blog</a>, the <a href="/index.md">Markdown overview</a>, the <a href="/llms.txt">llms.txt</a> or the <a href="/sitemap.xml">sitemap</a>.</p>
+<header class="site-header">
+<a class="brand" href="/">Honk Saigon</a>
+<nav class="site-nav" aria-label="Site"><a href="/blog/">Blog</a></nav>
+</header>
+<main class="index-header">
+<p class="kicker">404 Not Found</p>
+<h1>This street is not on the map</h1>
+<p class="dek">There is no page at this address on honksaigon.fun. Honk Saigon is a browser game about driving a motorbike taxi. The game is on the homepage, and the guides are on the blog.</p>
+<p><a class="button" href="/">Play Honk Saigon</a></p>
+<p class="byline"><a href="/blog/">Blog</a> <a href="/index.md">Markdown overview</a> <a href="/llms.txt">llms.txt</a> <a href="/sitemap.xml">Sitemap</a></p>
+</main>
 </body>
 </html>
 `;

@@ -110,4 +110,6 @@ Clearing a level with any number of stars unlocks the next one. There are ten in
 - Visit the **Garage** to spend your savings on upgrades and paint.
 - Try the **Daily Shift**, a new shift every day that is the same for every player.
 
+![The Honk Saigon start screen: the goal and the three challenges of the shift on the left, the route line with all the levels on the right, and Daily Shift, Contacts and Garage at the top](/screenshots/title.jpg)
+
 When you are ready to chase three stars, the [three-star strategy guide](/blog/honk-saigon-three-star-guide/) explains how tips, combos and near-miss chains stack up. Or just [start your first shift](/).

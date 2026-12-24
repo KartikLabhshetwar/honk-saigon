@@ -253,7 +253,8 @@ ${parts.analytics}
 <title>${escapeHtml(page.title)}</title>
 ${meta('name', 'description', page.description)}
 <link rel="canonical" href="${page.url}">
-<meta name="theme-color" content="#c0262d">
+<meta name="theme-color" content="#14100c">
+<link rel="preload" as="font" type="font/woff2" href="/fonts/bevietnam-800.woff2" crossorigin>
 ${parts.icons}
 ${[
   meta('property', 'og:type', page.ogType),
@@ -276,45 +277,48 @@ ${jsonLd(page.ld)}
 </head>`;
 }
 
-const SITE_HEADER = `<a class="skip" href="#main">Skip to content</a>
+const SITE_HEADER = `<a class="skip button" href="#main">Skip to content</a>
 <header class="site-header">
-<div class="site-header-inner">
-<a class="brand" href="/"><img src="/favicon.svg" alt="" width="36" height="36"><span>Honk Saigon</span></a>
+<a class="brand" href="/">Honk Saigon</a>
 <nav class="site-nav" aria-label="Site">
 <a href="/blog/">Blog</a>
-<a class="button button-play" href="/">Play free</a>
+<a class="button" href="/">Play free</a>
 </nav>
-</div>
 </header>`;
 
 const CTA = `<aside class="cta" aria-label="Play the game">
 <p class="cta-kicker">Your shift starts now</p>
 <p class="cta-text">Play Honk Saigon free in your browser. No download, no account.</p>
-<a class="button button-cta" href="/">Play Honk Saigon</a>
+<a class="button" href="/">Play Honk Saigon</a>
 </aside>`;
 
 const SITE_FOOTER = `<footer class="site-footer">
-<div class="site-footer-inner">
 <nav aria-label="Footer">
 <a href="/">Home</a>
 <a href="/blog/">Blog</a>
 <a href="${REPO}" rel="noopener">GitHub</a>
 </nav>
 <p>Made by <a href="${AUTHOR.url}" rel="author noopener">Kartik Labhshetwar</a></p>
-</div>
 </footer>`;
 
 function card(post, headingLevel) {
   return `<li class="card">
-<a class="card-link" href="/blog/${post.slug}/">
 <img class="card-image" src="${escapeHtml(post.image)}" alt="${escapeHtml(post.imageAlt)}"${heroSizeAttrs(post)} loading="lazy">
-<span class="card-body">
-<h${headingLevel} class="card-title">${escapeHtml(post.title)}</h${headingLevel}>
-<span class="card-description">${escapeHtml(post.description)}</span>
+<div class="card-body">
 <time class="card-date" datetime="${post.published}">${formatDate(post.published)}</time>
-</span>
-</a>
+<h${headingLevel} class="card-title"><a href="/blog/${post.slug}/">${escapeHtml(post.title)}</a></h${headingLevel}>
+<p class="card-description">${escapeHtml(post.description)}</p>
+</div>
 </li>`;
+}
+
+/** Puts every h2 and what follows it into a section, so that the page can set the heading beside its text. */
+function inSections(html) {
+  return html
+    .split(/\n(?=<h2 )/)
+    .map((part) => (part.startsWith('<h2 ') ? part.replace(/<\/h2>\n?/, '</h2>\n<div>\n') : `<div>\n${part}`))
+    .map((part) => `<section>\n${part}\n</div>\n</section>`)
+    .join('\n');
 }
 
 function breadcrumbs(trail) {
@@ -334,7 +338,7 @@ function postPage(post, posts, parts) {
   const minutes = Math.max(1, Math.round(words / WORDS_PER_MINUTE));
   const others = posts.filter((p) => p.slug !== post.slug);
   const updated = post.updated !== post.published
-    ? ` <span aria-hidden="true">·</span> Updated <time datetime="${post.updated}">${formatDate(post.updated)}</time>`
+    ? ` <span>Updated <time datetime="${post.updated}">${formatDate(post.updated)}</time></span>`
     : '';
   const ld = {
     '@context': 'https://schema.org',
@@ -374,7 +378,7 @@ function postPage(post, posts, parts) {
   const more = others.length
     ? `<section class="more" aria-labelledby="more-heading">
 <h2 id="more-heading">More from the blog</h2>
-<ul class="cards">
+<ul class="cards" role="list">
 ${others.map((p) => card(p, 3)).join('\n')}
 </ul>
 </section>`
@@ -384,15 +388,17 @@ ${others.map((p) => card(p, 3)).join('\n')}
 ${SITE_HEADER}
 <main id="main">
 <article class="post">
-<header class="post-header">
+<header class="scene">
+<img class="hero" src="${escapeHtml(post.image)}" alt="${escapeHtml(post.imageAlt)}"${heroSizeAttrs(post)} fetchpriority="high">
+<div class="scene-text">
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> <span aria-hidden="true">/</span> <a href="/blog/">Blog</a></nav>
 <h1>${escapeHtml(post.title)}</h1>
 <p class="dek">${escapeHtml(post.description)}</p>
-<p class="byline">By <a href="${AUTHOR.url}" rel="author noopener">${AUTHOR.name}</a> <span aria-hidden="true">·</span> <time datetime="${post.published}">${formatDate(post.published)}</time>${updated} <span aria-hidden="true">·</span> ${minutes} min read</p>
+<p class="byline"><span>By <a href="${AUTHOR.url}" rel="author noopener">${AUTHOR.name}</a></span> <time datetime="${post.published}">${formatDate(post.published)}</time>${updated} <span>${minutes} min read</span></p>
+</div>
 </header>
-<img class="hero" src="${escapeHtml(post.image)}" alt="${escapeHtml(post.imageAlt)}"${heroSizeAttrs(post)} fetchpriority="high">
 <div class="prose">
-${renderMarkdown(post.body, post.imageSizes)}
+${inSections(renderMarkdown(post.body, post.imageSizes))}
 </div>
 </article>
 ${CTA}
@@ -434,12 +440,12 @@ function indexPage(posts, parts) {
     ld,
   };
   const list = posts.length
-    ? `<ul class="cards cards-index">\n${posts.map((p) => card(p, 2)).join('\n')}\n</ul>`
+    ? `<ul class="cards cards-index" role="list">\n${posts.map((p) => card(p, 2)).join('\n')}\n</ul>`
     : '<p class="empty">The first posts are on their way. Until then, the streets are open.</p>';
   return `${head(page, parts)}
 <body>
 ${SITE_HEADER}
-<main id="main" class="blog-index">
+<main id="main">
 <header class="index-header">
 <p class="kicker">From the xe om seat</p>
 <h1>Honk Saigon blog</h1>

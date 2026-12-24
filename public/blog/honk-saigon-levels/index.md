@@ -16,7 +16,7 @@ This guide goes through them in order. If you already clear them and want more s
 | Golden Hour | 2:30 | 230,000 VND | Khoa rides for your customers |
 | Flower Market | 2:30 | 270,000 VND | Red envelopes along your way |
 | Typhoon Warning | 2:30 | 220,000 VND | Gusts from the side |
-| Football Night | 2:40 | 330,000 VND | Fans, and double pay after a goal |
+| Football Night | 2:40 | 330,000 VND | Double pay after a goal |
 | Blackout | 2:45 | 280,000 VND | No street lamps until the goal |
 
 The time is what the clock shows at the start, and early drop-offs add 5 to 15 seconds each. The challenges below are optional. Each one stays done once you have met it, also in a shift where you miss the goal, unless its text says that you have to clear the level.
