@@ -24,7 +24,7 @@ The game plays in landscape or portrait on phones. Touch controls with icons and
 
 ## How it plays
 
-Ten levels, each with its own time limit, earnings goal, traffic density, weather, sky and music. The last five also have a rule that no other level has.
+Ten levels, each with its own time limit, earnings goal, traffic density, weather, sky and street sounds. The last five also have a rule that no other level has.
 
 | Level | Time | Goal | What is special |
 | --- | --- | --- | --- |
@@ -58,16 +58,16 @@ Ten levels, each with its own time limit, earnings goal, traffic density, weathe
 - Leaderboard: one board for each level, the Night Shift and each Daily Shift. Anyone can read it. Connect an X account to save scores, either from the menu or from the finish screen after a shift.
 - Garage: every shift's earnings go into savings. Spend them on a louder horn, rain tires, a comfy seat, a tuned engine and paint colours.
 
-## Music and sound
+## Sound
 
-The music is by Komiku, one looping track for the menu and one for each level. The sound effects, street recordings and voices come from Freesound and the Versilian Community Sample Library. Everything is CC0 (public domain).
+There is no background music. You hear the street. The sound effects, street recordings and voices come from Freesound and the Versilian Community Sample Library. Everything is CC0 (public domain).
 
 - Your engine is built from six loops of real single-cylinder engines at different revs. A small gearbox model turns speed and throttle into revs and load, so you hear three gears, coasting, the kick start and the idle.
 - The nearest scooters, seven on a computer and four on a phone, each have an engine that you hear on its side and at its distance, with a slight Doppler shift. Five horns and a cyclo bell answer now and then.
 - Every level plays a street recording that fits it: the daytime traffic of Ho Chi Minh City, a market, an evening or night street, a storm, a football night or a blackout. The lion dance drums and the police whistle come from where they happen, and rain, thunder, wind, spray and the flood come with the weather.
-- The countdown, pick-ups, tips, near-miss chains, stars and results are played on a Vietnamese zither (đàn tranh) in the key of the level's music.
+- The countdown, pick-ups, tips, near-miss chains, stars and results are played on a Vietnamese zither (đàn tranh).
 - Passenger reactions are short gibberish phrases, pitched per persona.
-- The music steps back for voices, crashes and results. A limiter keeps the mix from clipping. The pause screen silences everything but its buttons.
+- The street steps back for voices, crashes and results. A limiter keeps the mix from clipping. The pause screen silences everything but its buttons.
 
 `python3 tools/audio/build.py <raw_dir>` trims, loops and levels the files, all of them or only those whose names you add. It needs numpy, scipy and `ffmpeg` (set `FFMPEG` to use another one). Every file, author and license is listed in [CREDITS.md](CREDITS.md).
 

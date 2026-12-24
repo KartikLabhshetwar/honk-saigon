@@ -7,7 +7,7 @@ import { Bike, Input } from './bike';
 import { Traffic } from './traffic';
 import { Fares, vnd } from './fares';
 import { Hud, type Errand } from './hud';
-import { PLACES, Sfx } from './audio';
+import { Sfx } from './audio';
 import { LEVELS, NIGHT_INDEX, NIGHT_SHIFT, type TwistName, isOpen, loadNightBest, loadProgress, nightRamp, saveNightBest, saveProgress, starsFor, timeBonus, unlock } from './levels';
 import { keep, recall } from './saved';
 import { loadAssets } from './assets';
@@ -200,7 +200,7 @@ function choose(shift: Shift) {
 function setScene() {
   lighted = level;
   sun.color.setHex(level.sun);
-  events.reset(state === 'menu' ? 'menu' : level.track);
+  events.reset(state === 'menu' ? null : level.track);
   bike.setHeadlight(+level.night);
   mood.night.value = level.night ? 1 : 0;
   mood.festival.value = level.decor === 'lanterns' ? 1 : 0;
@@ -211,6 +211,9 @@ function setScene() {
   twist = level.twist ? twists[level.twist] : plain;
   twist.enter(stage);
   wet = level.rain && level.rain[0] < 20 && state === 'menu' ? 1 : 0;
+  raining = false;
+  sfx.enter(level.track);
+  sfx.setRain(false);
   lit = Promise.all([heavens.set(level, wet), events.rehearse(bike, traffic)]);
 }
 
@@ -279,9 +282,6 @@ function showMenu() {
   hud.showHud(false);
   setTouch(false);
   sfx.setEngine(0, false);
-  sfx.setRain(false);
-  sfx.setAmbience(false);
-  sfx.playMusic('menu');
   hud.countdown('');
   strollOut();
   openStart();
@@ -349,7 +349,6 @@ function ride() {
   chance = daily ? makeRng(daily.day * 7919) : Math.random;
   twist.start(stage);
   elapsed = 0;
-  raining = false;
   if (counts()) net.startRun(boardId());
   countT = COUNTDOWN;
   countShown = '';
@@ -360,8 +359,6 @@ function ride() {
   legendT = firstRide ? 60 : 7;
   hud.legend(true);
   setTouch(true);
-  sfx.playMusic(level.track);
-  sfx.setAmbience(true, PLACES[level.track]);
 }
 
 /** Changes the scene while the picture is dark and brings it back once its light is ready. */
@@ -409,8 +406,6 @@ function finish() {
   setTouch(false);
   hud.showHud(false);
   sfx.setEngine(0, false);
-  sfx.setRain(false);
-  sfx.setAmbience(false);
   won = free ? fares.rides > 0 : endless ? fares.cash > nightBest : starsFor(fares.cash, level.goal) > 0;
   if (won && !free) party.start(WIN_PARTY, level.night);
   showResult();
@@ -587,7 +582,7 @@ function weather(dt: number) {
   const want = state === 'menu' ? from < 20 : elapsed >= from && elapsed < until;
   if (want !== raining) {
     raining = want;
-    sfx.setRain(raining && state !== 'menu');
+    sfx.setRain(raining);
     if (state === 'play') fares.say(raining ? 'Monsoon downpour! The road is slick' : 'The rain is clearing up', 2.4);
     if (state === 'play') fares.onWeather(raining);
   }
@@ -842,9 +837,8 @@ renderer.setAnimationLoop((time) => {
     if (state === 'play' || state === 'countdown') sfx.ride(bike, wet, events.wading);
     effects.update(dt, camera);
   }
-  const riding = state !== 'menu' && state !== 'result';
-  sfx.hear(camera, riding ? traffic.list : []);
-  sfx.drums(camera, riding && events.kind === 'lion' && events.active ? events.tail : null, events.time * BEAT, BEAT);
+  sfx.hear(camera, traffic.list);
+  sfx.drums(camera, events.kind === 'lion' && events.active ? events.tail : null, events.time * BEAT, BEAT);
   weather(dt);
   sun.target.position.copy(bike.pos).addScaledVector(bike.forward(rel), 22);
   sun.position.copy(sun.target.position).addScaledVector(mood.sunDir.value, 160);

@@ -1,5 +1,3 @@
-import type { Track } from '../levels';
-
 const BASE = `${import.meta.env.BASE_URL}audio/`;
 
 /** Sounds that every ride needs, each loop with its length in seconds. */
@@ -75,21 +73,6 @@ const RARE = {
   dog2: ['sfx/dog-2.mp3'],
 } as const;
 
-/** The length of every music loop in seconds. */
-const MUSIC: Record<Track, number> = {
-  menu: 41.7391,
-  morning: 67.5377,
-  noon: 152,
-  monsoon: 88,
-  night: 68,
-  festival: 64,
-  sunset: 107.52,
-  flowers: 109.7143,
-  storm: 88,
-  match: 92.16,
-  blackout: 113.1429,
-};
-
 export type Sound = keyof typeof CORE | keyof typeof RARE;
 
 const SOUNDS: Record<Sound, readonly [file: string, loop?: number]> = { ...CORE, ...RARE };
@@ -143,14 +126,6 @@ export class Bank {
     const src = new AudioBufferSourceNode(this.ctx, { buffer });
     const length = SOUNDS[name][1];
     return length ? around(src, length) : src;
-  }
-
-  /** The music of a track, which is not kept because it is large. */
-  async music(track: Track) {
-    const path = `music/${track}.mp3`;
-    const buffer = await this.fetch(path);
-    this.drop(path);
-    return buffer && around(new AudioBufferSourceNode(this.ctx, { buffer }), MUSIC[track]);
   }
 
   private fetch(path: string) {

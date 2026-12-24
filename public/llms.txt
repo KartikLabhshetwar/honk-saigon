@@ -21,4 +21,4 @@ The game is the homepage at https://honksaigon.fun/, and a blog with guides and 
 ## Optional
 
 - [Source code](https://github.com/KartikLabhshetwar/honk-saigon): Vite, TypeScript and Three.js source, Apache-2.0 license
-- [Credits](https://raw.githubusercontent.com/KartikLabhshetwar/honk-saigon/main/CREDITS.md): authors and licenses for models, pictures, music, sound and UI components
+- [Credits](https://raw.githubusercontent.com/KartikLabhshetwar/honk-saigon/main/CREDITS.md): authors and licenses for models, pictures, sound and lettering

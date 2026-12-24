@@ -17,7 +17,7 @@ Honk Saigon is a free 3D browser game about driving a motorbike taxi, called a "
 
 ## What levels are there?
 
-Honk Saigon has ten levels. Each has its own clock, earnings goal, traffic, sky and music, and three challenges. The last five also have a rule that no other level has. The time below is what the clock shows at the start, and early drop-offs add to it.
+Honk Saigon has ten levels. Each has its own clock, earnings goal, traffic, sky and street sounds, and three challenges. The last five also have a rule that no other level has. The time below is what the clock shows at the start, and early drop-offs add to it.
 
 | Level | Time | Goal | What is special |
 | --- | --- | --- | --- |
@@ -62,7 +62,7 @@ The garage is where you spend your savings on a louder horn, rain tires, a comfy
 
 ## What does Honk Saigon look and sound like?
 
-Every level has its own photographed sky and light: a low morning sun with long shadows, grey monsoon rain, shop signs mirrored in wet roads, or a blackout with nothing but headlights. The engines, horns, rain and thunder are recordings, and the daytime streets and the market were recorded in Ho Chi Minh City. A Vietnamese zither plays when you earn something, and each level has its own music by Komiku.
+Every level has its own photographed sky and light: a low morning sun with long shadows, grey monsoon rain, shop signs mirrored in wet roads, or a blackout with nothing but headlights. The engines, horns, rain and thunder are recordings, and the daytime streets and the market were recorded in Ho Chi Minh City. There is no background music, only the street and a Vietnamese zither when you earn something.
 
 ![Blackout in Honk Saigon: a dark street, lit only by the headlights of the traffic](https://honksaigon.fun/screenshots/blackout.jpg)
 
@@ -126,6 +126,6 @@ Honk Saigon is made from openly licensed photographs and scans. The faces come f
 
 ### Who made Honk Saigon?
 
-Honk Saigon was made by [Kartik Labhshetwar](https://x.com/code_kartik). The source code is on [GitHub](https://github.com/KartikLabhshetwar/honk-saigon) under the Apache-2.0 license. The music is by Komiku, and the sounds are recordings from Freesound and the Versilian Community Sample Library. Music and sounds are all CC0.
+Honk Saigon was made by [Kartik Labhshetwar](https://x.com/code_kartik). The source code is on [GitHub](https://github.com/KartikLabhshetwar/honk-saigon) under the Apache-2.0 license. The sounds are recordings from Freesound and the Versilian Community Sample Library, all CC0.
 
 First published 22 December 2026, last updated 24 December 2026. A Markdown version of this page is at [/index.md](https://honksaigon.fun/index.md) and a site summary for AI agents is at [/llms.txt](https://honksaigon.fun/llms.txt).

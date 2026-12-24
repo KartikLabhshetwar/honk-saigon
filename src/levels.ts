@@ -1,6 +1,6 @@
 import { keep, recall } from './saved.ts';
 
-export type Track = 'menu' | 'morning' | 'noon' | 'monsoon' | 'night' | 'festival' | 'sunset' | 'flowers' | 'storm' | 'match' | 'blackout';
+export type Track = 'morning' | 'noon' | 'monsoon' | 'night' | 'festival' | 'sunset' | 'flowers' | 'storm' | 'match' | 'blackout';
 /** The rule that only one level has. */
 export type TwistName = 'rival' | 'envelopes' | 'gusts' | 'fans' | 'blackout';
 /** What hangs and stands in the streets for the occasion. */

@@ -91,7 +91,7 @@ Honk Saigon is made by one developer, [Kartik Labhshetwar](https://x.com/code_ka
 
 The faces are photographed heads from Microsoft Rocketbox, under the MIT license. The bodies and clothes start from MakeHuman, and the skies, road surfaces and many street props are photographs and scans from Poly Haven, both CC0. Every level has its own sky, so the light changes from a low morning sun to grey rain to a street with nothing but headlights.
 
-The music is by Komiku. The sounds are recordings from Freesound and the Versilian Community Sample Library, such as a real scooter horn, a real engine and the traffic of Ho Chi Minh City. All of the music and sounds are CC0.
+There is no background music, because the street is the soundtrack. The sounds are recordings from Freesound and the Versilian Community Sample Library, such as a real scooter horn, a real engine and the traffic of Ho Chi Minh City. All of them are CC0.
 
 There are no ads to skip before you play and no paywall in front of the later levels.
 

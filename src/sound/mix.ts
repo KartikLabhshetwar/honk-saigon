@@ -113,19 +113,19 @@ function ramp(param: AudioParam, to: number, now: number, time: number) {
   param.linearRampToValueAtTime(to, now + time);
 }
 
-/** The mixing desk: the street, the voices and the music go through a pause fader, the interface does not, and one gentle limiter takes them all. */
+/** The mixing desk: the street and the voices go through a pause fader, the interface does not, and one gentle limiter takes them all. */
 export class Mixer {
   readonly ctx: AudioContext;
   readonly bank: Bank;
   readonly world: GainNode;
   readonly voice: GainNode;
-  readonly music: GainNode;
+  /** The sound that hangs over a whole place. */
+  readonly bed: GainNode;
   readonly ui: GainNode;
   private echo: ConvolverNode;
-  private dip: GainNode;
   private game: GainNode;
   private out: GainNode;
-  private dips = { music: 1, world: 1, until: 0 };
+  private dips = { bed: 1, world: 1, until: 0 };
   /** Until when the pause screen covers every fade. */
   private covered = 0;
 
@@ -147,10 +147,7 @@ export class Mixer {
     this.ui = bus(desk);
     this.voice = bus(this.game);
     this.world = bus(this.game);
-    this.dip = bus(this.game);
-    const floor = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 28, Q: 0.7 });
-    floor.connect(this.dip);
-    this.music = bus(floor);
+    this.bed = bus(this.game);
     this.echo = new ConvolverNode(ctx, { buffer: street(ctx) });
     this.echo.connect(this.world);
     document.addEventListener('visibilitychange', () => (document.hidden ? void ctx.suspend() : this.wake()));
@@ -182,14 +179,14 @@ export class Mixer {
     ramp(this.out.gain, on ? 0 : 1, this.now, MUTE);
   }
 
-  /** Pulls the music back for some seconds, and the street too if it is asked to. */
-  duck(music: number, time: number, world = 1) {
+  /** Pulls the background back for some seconds, and everything on the street too if it is asked to. */
+  duck(bed: number, time: number, world = 1) {
     const { now, dips } = this;
     const running = now < dips.until;
     dips.until = running ? Math.max(dips.until, now + time) : now + time;
-    dips.music = running ? Math.min(dips.music, music) : music;
+    dips.bed = running ? Math.min(dips.bed, bed) : bed;
     dips.world = running ? Math.min(dips.world, world) : world;
-    for (const [{ gain }, to] of [[this.dip, dips.music], [this.world, dips.world]] as const) {
+    for (const [{ gain }, to] of [[this.bed, dips.bed], [this.world, dips.world]] as const) {
       gain.cancelScheduledValues(now);
       gain.setTargetAtTime(to, now, 0.04);
       gain.setTargetAtTime(1, dips.until, 0.25);

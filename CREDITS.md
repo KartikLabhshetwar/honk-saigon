@@ -79,24 +79,6 @@ Every sound effect and voice in `public/audio/` is derived from recordings relea
 | `public/audio/sfx/dog-1.mp3` | 883754 | Chó Sủa - Dog Bark | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/883754/ |
 | `public/audio/sfx/dog-2.mp3` | 883754 | Chó Sủa - Dog Bark | SieuAmThanh | CC0 1.0 | https://freesound.org/people/SieuAmThanh/sounds/883754/ |
 
-## Music
-
-All music is by [Komiku](https://loyaltyfreakmusic.com), released under CC0 1.0. Each track is used whole, level-matched and re-encoded by `tools/audio/build.py`.
-
-| File | Title | Album | License | Source |
-| --- | --- | --- | --- | --- |
-| `public/audio/music/menu.mp3` | Choose your kart ! | Komiku Incredible Kart Game | CC0 1.0 | https://archive.org/details/komiku-incredible-kart-game |
-| `public/audio/music/morning.mp3` | Poupi on a scooter | Poupi's incredible adventures ! | CC0 1.0 | https://archive.org/details/Komiku-Poupis_incredible_adventures |
-| `public/audio/music/noon.mp3` | Visiting the city with your kart | Komiku Incredible Kart Game | CC0 1.0 | https://archive.org/details/komiku-incredible-kart-game |
-| `public/audio/music/monsoon.mp3` | Cliff Road Chill | Helice Awesome Dance Adventure !! | CC0 1.0 | https://archive.org/details/komiku-cliff-road-chill |
-| `public/audio/music/night.mp3` | Road 2 Chill | Helice Awesome Dance Adventure !! | CC0 1.0 | https://archive.org/details/Komiku-HeliceAwesomeDanceAdventure |
-| `public/audio/music/festival.mp3` | Cat Race Challenge | Poupi's incredible adventures ! | CC0 1.0 | https://archive.org/details/Komiku-Poupis_incredible_adventures |
-| `public/audio/music/sunset.mp3` | Road 1 Chill | Helice Awesome Dance Adventure !! | CC0 1.0 | https://archive.org/details/Komiku-HeliceAwesomeDanceAdventure |
-| `public/audio/music/flowers.mp3` | Time for the walk of the day | Poupi's incredible adventures ! | CC0 1.0 | https://archive.org/details/Komiku-Poupis_incredible_adventures |
-| `public/audio/music/storm.mp3` | Cliff Road Fight | Helice Awesome Dance Adventure !! | CC0 1.0 | https://archive.org/details/Komiku-HeliceAwesomeDanceAdventure |
-| `public/audio/music/match.mp3` | Rock'n Roll Circuit | Komiku Incredible Kart Game | CC0 1.0 | https://archive.org/details/komiku-incredible-kart-game |
-| `public/audio/music/blackout.mp3` | Quiet Saturday | Poupi's incredible adventures ! | CC0 1.0 | https://archive.org/details/Komiku-Poupis_incredible_adventures |
-
 ## Models and pictures
 
 The models and pictures in the game are built by our own scripts in `tools/models/` and `tools/art/` from these openly licensed sources. No picture was made by an image generator.

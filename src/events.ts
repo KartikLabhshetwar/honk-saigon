@@ -71,8 +71,8 @@ export class StreetEvents {
   }
 
   /** Arms the event that belongs to a level track (none outside Monsoon Hour, Neon Night and Festival Eve). */
-  reset(track: Track) {
-    this.kind = KIND_OF[track] ?? null;
+  reset(track: Track | null) {
+    this.kind = (track && KIND_OF[track]) ?? null;
     this.wait = FIRST;
     this.hide();
   }

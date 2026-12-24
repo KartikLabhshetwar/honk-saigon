@@ -1,4 +1,4 @@
-"""Render public/audio from the CC0 recordings listed in CREDITS.md, saved as <freesound id>.mp3, vcsl/*.wav and komiku/*.mp3: python3 tools/audio/build.py <raw_dir> [name ...]."""
+"""Render public/audio from the CC0 recordings listed in CREDITS.md, saved as <freesound id>.mp3 and vcsl/*.wav: python3 tools/audio/build.py <raw_dir> [name ...]."""
 
 import os
 import re
@@ -149,22 +149,6 @@ NOTE = 1.1
 SCALE = [("Fs3", 66), ("Gs3", 68), ("B3", 71), ("Cs4", 73), ("Ds4", 75), ("Fs4", 78), ("Gs4", 80), ("B4", 83), ("B4", 85), ("B4", 87)]
 BARS = {"F3": 65, "C4": 72, "G4": 79, "B4": 83, "F5": 89}
 
-MUSIC = {
-    "music/menu.mp3": "choose-your-kart",
-    "music/morning.mp3": "poupi-on-a-scooter",
-    "music/noon.mp3": "visiting-the-city-with-your-kart",
-    "music/monsoon.mp3": "cliff-road-chill",
-    "music/night.mp3": "road-2-chill",
-    "music/festival.mp3": "cat-race-challenge",
-    "music/sunset.mp3": "road-1-chill",
-    "music/flowers.mp3": "time-for-the-walk-of-the-day",
-    "music/storm.mp3": "cliff-road-fight",
-    "music/match.mp3": "rock-n-roll-circuit",
-    "music/blackout.mp3": "quiet-saturday",
-}
-
-MUSIC_RMS = {"music/sunset.mp3": -14.5}
-
 VOICES = {
     "voice/voice-female.mp3": "800349",
     "voice/voice-male.mp3": "817526",
@@ -242,11 +226,6 @@ def loud_to(x: np.ndarray, lufs: float, whole: bool = False, ceiling: float = -1
     """Scale to a loudness target, soft-limiting peaks and never driving them more than 3 dB over the ceiling."""
     gain = min(10 ** ((lufs - loudness(x, whole)) / 20), 1.41 * 10 ** (ceiling / 20) / np.abs(x).max())
     return limit(x * gain, ceiling)
-
-
-def rms_to(x: np.ndarray, db: float) -> np.ndarray:
-    """Scale to an RMS target, then soft-limit peaks under the ceiling."""
-    return limit(x * (10 ** (db / 20) / (np.sqrt(np.mean(x**2)) + 1e-9)))
 
 
 def phrases(x: np.ndarray, most: int) -> np.ndarray:
@@ -379,11 +358,6 @@ PHRASES = {
 }
 
 
-def track(raw: Path, dest: str) -> None:
-    x = decode(raw / "komiku" / f"{MUSIC[dest]}.mp3", 0, None, 2)
-    encode(rms_to(fades(x, 0.002, 0.005), MUSIC_RMS.get(dest, -18)), dest, "128k")
-
-
 def voice(raw: Path, dest: str) -> None:
     encode(phrases(decode(source(raw, VOICES[dest]), 0, None, 1, "highpass=f=120"), 10), dest, "64k", 22050)
 
@@ -396,7 +370,6 @@ JOBS = {
     "sfx/notes.mp3": notes,
     "sfx/tap.mp3": tap,
     **{dest: partial(phrase, parts=parts, dur=dur) for dest, (parts, dur) in PHRASES.items()},
-    **{dest: track for dest in MUSIC},
     **{dest: voice for dest in VOICES},
 }
 
@@ -413,7 +386,7 @@ def main(raw: Path, only: list[str]) -> None:
         for dest in pool.map(partial(make, raw), want):
             print(f"{dest} {(OUT / dest).stat().st_size / 1e3:.0f} KB")
     total = sum(p.stat().st_size for p in OUT.rglob("*.mp3"))
-    assert total < 21.5e6, total
+    assert total < 6e6, total
     print(f"total {total / 1e6:.2f} MB")
 
 

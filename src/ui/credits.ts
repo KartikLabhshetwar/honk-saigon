@@ -15,7 +15,6 @@ const PICTURE: Credit[] = [
 ];
 
 const SOUND: Credit[] = [
-  ['Music', out('https://loyaltyfreakmusic.com', 'Komiku'), 'From Komiku Incredible Kart Game, Poupi’s incredible adventures and Helice Awesome Dance Adventure'],
   ['Đàn tranh, marimba, bells, woodblock and whistle', out('https://github.com/sgossner/VCSL', 'Versilian Community Sample Library'), 'Versilian Studios'],
   ['Engines, horns and wind', 'Singular_Estudio, richwise, 3bagbrew, derjuli, rsn267, SieuAmThanh, 13FPanska_Mikova_Adela, innov8_Music, boedie, AntumDeluge, mcpable, kyles'],
   ['Streets and markets', 'polymorpheva, _Evile, kyles, alexandereberle, cynthia_1968, felix.blume, SieuAmThanh'],
@@ -32,5 +31,5 @@ export const credits = () =>
   page(
     'Credits',
     'The people and the sources behind the game',
-    `<section>${roll('Picture', PICTURE)}${roll('Sound', SOUND, `<p class="quiet">All music and sound is CC0. The names above are authors on ${out('https://freesound.org', 'Freesound')}. ${out('https://github.com/KartikLabhshetwar/honk-saigon/blob/main/CREDITS.md', 'CREDITS.md')} lists every file with its source.</p>`)}</section>`,
+    `<section>${roll('Picture', PICTURE)}${roll('Sound', SOUND, `<p class="quiet">Every sound is CC0. The names above are authors on ${out('https://freesound.org', 'Freesound')}. ${out('https://github.com/KartikLabhshetwar/honk-saigon/blob/main/CREDITS.md', 'CREDITS.md')} lists every file with its source.</p>`)}</section>`,
   );

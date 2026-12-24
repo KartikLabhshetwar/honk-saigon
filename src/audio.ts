@@ -8,11 +8,9 @@ import { Ear, Loop, Mixer, type Cue, type Point } from './sound/mix';
 import { Street, type Vehicle } from './sound/street';
 
 export type BarkMood = 'happy' | 'scared' | 'angry' | 'neutral';
-export type Place = 'day' | 'evening' | 'night' | 'market' | 'storm' | 'match' | 'blackout';
+type Place = 'day' | 'evening' | 'night' | 'market' | 'storm' | 'match' | 'blackout';
 
 const MUTE_KEY = 'honk-saigon-muted';
-const MUSIC_GAIN = 0.54;
-const MUSIC_FADE = 1.6;
 /** The top speed without a boost, and how far beyond it the wind still grows. */
 const TOP_SPEED = 19;
 const GALLOP = 1.5;
@@ -22,8 +20,7 @@ const DRUM_PACE = 2.5;
 const { max, min, random } = Math;
 
 /** Where every shift takes place. */
-export const PLACES: Record<Track, Place> = {
-  menu: 'day',
+const PLACES: Record<Track, Place> = {
   morning: 'day',
   noon: 'market',
   monsoon: 'day',
@@ -60,8 +57,6 @@ const NEEDS: Partial<Record<Track, Sound[]>> = {
 };
 const DOWNPOURS: Track[] = ['monsoon', 'storm'];
 
-/** Semitones from the zither, which is tuned to B, to the key of each track. */
-const KEYS: Record<Track, number> = { menu: -3, morning: 0, noon: 3, monsoon: 4, night: -4, festival: 3, sunset: -4, flowers: 0, storm: -1, match: 0, blackout: -1 };
 const SLOT = 1.1;
 /** What the zither plays: for every note its step on the scale, when it comes and how loud it is. */
 type Tune = [step: number, at: number, vol: number][];
@@ -110,12 +105,6 @@ const pick = <T,>(items: readonly T[]): T => items[Math.floor(random() * items.l
 const between = (lo: number, hi: number) => lo + random() * (hi - lo);
 const clamp = (x: number) => min(1, max(0, x));
 
-interface MusicVoice {
-  track: Track;
-  gain: GainNode;
-  src?: AudioBufferSourceNode;
-}
-
 /** The loops that follow the ride. */
 type Follower = 'windRide' | 'windHowl' | 'skid' | 'spray' | 'wade' | 'rainLight' | 'rainHeavy' | 'lionDrums';
 
@@ -128,15 +117,12 @@ export class Sfx {
   private loops = new Map<Follower, Loop>();
   private bed?: { place: Place; loop: Loop };
   private ear = new Ear();
-  private music?: MusicVoice;
-  private wantTrack?: Track;
-  private place?: Place;
+  private track?: Track;
   private raining = false;
   private wading = false;
   /** The wind a level has asked for. */
   private gale = 0;
   private isMuted = readMuted();
-  private musicVolume = 1;
   private horn?: GainNode;
   private lastBark = 0;
   private lastWhistle = 0;
@@ -154,9 +140,7 @@ export class Sfx {
     this.street = new Street(mix, this.coarse ? 4 : 7);
     for (const name of ['windRide', 'windHowl', 'skid', 'spray', 'wade', 'rainLight', 'rainHeavy'] as const) this.loops.set(name, new Loop(mix, name, mix.world));
     this.loops.set('lionDrums', new Loop(mix, 'lionDrums', mix.world, true));
-    this.setMusicVolume(this.musicVolume);
-    if (this.wantTrack) this.playMusic(this.wantTrack);
-    if (this.place) this.setAmbience(true, this.place);
+    if (this.track) this.enter(this.track);
     this.setRain(this.raining);
     if (import.meta.env.DEV) (globalThis as { honkAudio?: Sfx }).honkAudio = this;
   }
@@ -171,29 +155,26 @@ export class Sfx {
     this.mix?.mute(m);
   }
 
-  setMusicVolume(v: number) {
-    this.musicVolume = clamp(v);
-    this.mix?.music.gain.setTargetAtTime(MUSIC_GAIN * this.musicVolume, this.mix.now, 0.1);
-  }
-
   /** Silences the game while it is paused. The drums start again afterwards, on the beat of the dance that stood still. */
   hold(on: boolean) {
     this.mix?.hold(on);
     if (!on) this.loops.get('lionDrums')?.set(0, 0);
   }
 
-  playMusic(track: Track) {
-    this.wantTrack = track;
+  /** Goes to the street of a shift and gets its sounds. */
+  enter(track: Track) {
+    this.track = track;
+    this.wind(0);
     const { mix } = this;
     if (!mix) return;
-    mix.bank.stock(NEEDS[track] ?? []);
-    if (this.music?.track !== track) this.begin(mix, track);
+    const place = PLACES[track];
+    mix.bank.stock([place, ...(NEEDS[track] ?? [])]);
     mix.hold(false);
-  }
-
-  stopMusic() {
-    this.wantTrack = undefined;
-    this.fadeOutMusic();
+    if (this.bed?.place === place) return;
+    this.bed?.loop.set(0, 1.2);
+    this.bed = { place, loop: new Loop(mix, place, mix.bed) };
+    this.bed.loop.set(STREETS[place].vol, 2);
+    this.nextGuest = mix.now + 4;
   }
 
   /** The bike from frame to frame: engine and wind, tyres, water and kerbs. */
@@ -251,7 +232,6 @@ export class Sfx {
   /** The bike goes into deep water. */
   splash() {
     this.mix?.play(pick(['splash1', 'splash2']), this.mix.world, { vol: 0.85, rate: between(0.86, 1), echo: 0.15 });
-    this.mix?.duck(0.6, 0.6);
   }
 
   setRain(on: boolean) {
@@ -260,18 +240,6 @@ export class Sfx {
     this.loop('rainHeavy', this.pouring ? 0.95 : 0, on ? 4 : 1.5);
     this.wind(this.gale);
     if (this.mix) this.nextThunder = this.mix.now + 1.5;
-  }
-
-  setAmbience(on: boolean, place: Place = 'day') {
-    this.place = on ? place : undefined;
-    if (!on) this.wind(0);
-    if (!this.mix || (on && this.bed?.place === place)) return;
-    this.bed?.loop.set(0, 1.2);
-    this.bed = undefined;
-    if (!on) return;
-    this.bed = { place, loop: new Loop(this.mix, place, this.mix.world) };
-    this.bed.loop.set(STREETS[place].vol, 2);
-    this.nextGuest = this.mix.now + 4;
   }
 
   /** The howling of the weather, from 0 to 1, until the shift ends. A downpour brings some of its own. */
@@ -287,19 +255,19 @@ export class Sfx {
     if (!mix) return;
     const near = strength > 0.6;
     mix.play(pick<Sound>(near ? ['thunderNear1', 'thunderNear2'] : ['thunderFar1', 'thunderFar2']), mix.world, { vol: 0.45 + 0.75 * clamp(strength), rate: between(0.9, 1.05) });
-    if (near) mix.duck(0.55, 1.6);
   }
 
   /** The traffic around the camera, and whatever else the street has to say. */
   hear(camera: Camera, list: readonly Vehicle[]) {
-    const { mix, place } = this;
-    if (!mix) return;
-    this.street!.hear(camera, list, place ? STREETS[place].bustle : 1);
+    const { mix, bed } = this;
+    if (!mix || !bed) return;
+    const { place } = bed;
+    this.street!.hear(camera, list, STREETS[place].bustle);
     if (this.raining && place !== 'storm' && mix.now > this.nextThunder) {
       if (this.nextThunder > 0) this.thunder(random() ** 2);
       this.nextThunder = mix.now + between(11, 24);
     }
-    const also = place && STREETS[place].also;
+    const { also } = STREETS[place];
     if (!also || mix.now < this.nextGuest) return;
     this.nextGuest = mix.now + between(...also.gap);
     mix.play(pick(also.sounds), mix.world, { vol: also.vol * between(0.5, 1), rate: between(0.95, 1.05), pan: between(-0.8, 0.8), low: between(1800, 5000), echo: 0.5 });
@@ -329,14 +297,12 @@ export class Sfx {
   honk() {
     const { mix } = this;
     if (!mix) return;
-    mix.duck(0.6, 0.4);
     this.horn?.gain.setTargetAtTime(0, mix.now, 0.01);
     this.horn = mix.play('horn', mix.world, { vol: 0.83, rate: between(0.97, 1.03), echo: 0.3 }) ?? undefined;
     this.street!.answer(2);
   }
 
   chime(up: boolean) {
-    this.mix?.duck(0.6, 0.5);
     this.tune(up ? WELCOME : SORRY);
   }
 
@@ -396,7 +362,7 @@ export class Sfx {
   }
 
   cheer() {
-    this.mix?.play(this.wantTrack === 'match' ? 'roar' : 'cheer', this.mix.world, { vol: 0.6, at: 0.5 });
+    this.mix?.play(this.track === 'match' ? 'roar' : 'cheer', this.mix.world, { vol: 0.6, at: 0.5 });
   }
 
   countdown(final: boolean) {
@@ -407,7 +373,7 @@ export class Sfx {
     const { mix } = this;
     if (!mix) return;
     const { world } = mix;
-    mix.duck(0.35, 0.9);
+    mix.duck(0.5, 0.9);
     this.engine!.box.cut(0.5);
     mix.play('crashBody', world, { vol: 1.1, rate: between(0.85, 1), echo: 0.2 });
     mix.play(pick(['crashMetal1', 'crashMetal2']), world, { vol: 0.88, rate: between(0.9, 1.1), echo: 0.3 });
@@ -424,7 +390,7 @@ export class Sfx {
     if (!mix || !buf || mix.now - this.lastBark < 0.5) return;
     this.lastBark = mix.now;
     const phrase = Math.floor(random() * Math.round(buf.duration / PHRASE));
-    mix.duck(0.5, 0.75, 0.75);
+    mix.duck(0.65, 0.75, 0.75);
     mix.play(file, mix.voice, { vol: feel.vol, rate: rate * feel.rate * between(0.97, 1.03), from: phrase * PHRASE, len: PHRASE, echo: 0.06 });
   }
 
@@ -432,23 +398,18 @@ export class Sfx {
     this.mix?.play(name, this.mix.ui, cue);
   }
 
-  /** Plays notes on the zither, in the key of the music. */
+  /** Plays notes on the zither. */
   private tune(notes: Tune, wait = 0) {
-    const rate = this.key;
-    for (const [step, at, vol] of notes) this.cue('notes', { vol, rate, at: wait + at, from: step * SLOT, len: SLOT });
+    for (const [step, at, vol] of notes) this.cue('notes', { vol, at: wait + at, from: step * SLOT, len: SLOT });
   }
 
   private get pouring() {
-    return this.raining && DOWNPOURS.includes(this.wantTrack ?? 'menu');
-  }
-
-  private get key() {
-    return 2 ** (KEYS[this.wantTrack ?? 'menu'] / 12);
+    return this.raining && this.track !== undefined && DOWNPOURS.includes(this.track);
   }
 
   private finale(name: Sound, time: number) {
-    this.mix?.duck(0.3, time);
-    this.cue(name, { vol: 0.95, rate: this.key });
+    this.mix?.duck(0.6, time);
+    this.cue(name, { vol: 0.95 });
   }
 
   private loop(name: Follower, vol: number, ease: number, rate = 1) {
@@ -458,32 +419,5 @@ export class Sfx {
   private aim(camera: Camera, at: Point) {
     this.ear.aim(camera);
     return this.ear.find(at);
-  }
-
-  private begin(mix: Mixer, track: Track) {
-    this.fadeOutMusic();
-    const gain = new GainNode(mix.ctx, { gain: 0 });
-    gain.connect(mix.music);
-    const voice: MusicVoice = (this.music = { track, gain });
-    void mix.bank.music(track).then((src) => {
-      if (!src || this.music !== voice) return;
-      voice.src = src;
-      src.connect(gain);
-      src.start(0, src.loopStart);
-      gain.gain.setTargetAtTime(1, mix.now, MUSIC_FADE / 3);
-    });
-  }
-
-  private fadeOutMusic() {
-    const old = this.music;
-    this.music = undefined;
-    if (!old || !this.mix) return;
-    const { now } = this.mix;
-    const time = this.mix.fade(MUSIC_FADE);
-    old.gain.gain.cancelScheduledValues(now);
-    old.gain.gain.setTargetAtTime(0, now, time / 4);
-    if (!old.src) return old.gain.disconnect();
-    old.src.onended = () => old.gain.disconnect();
-    old.src.stop(now + time * 2.5);
   }
 }
