@@ -71,6 +71,18 @@ export function route(from: Place, to: Place, yaw = 0): Place[] {
 /** How many metres of riding a route takes. */
 export const length = (way: Place[]) => way.reduce((sum, p, i) => (i ? sum + walk(way[i - 1], p) : 0), 0);
 
+/** How many metres are left to ride for somebody who is where a route starts, also on their way over a crossing. */
+export function remaining(from: Place, way: Place[]) {
+  const [a, b] = way;
+  if (!b) return 0;
+  const [x, z] = [from.x - a.x, from.z - a.z];
+  const [dx, dz] = [Math.sign(b.x - a.x), Math.sign(b.z - a.z)];
+  return length(way) - (x * dx + z * dz) + Math.max(0, Math.abs(x * dz - z * dx) - ROAD / 4);
+}
+
+/** A distance in the steps that a road sign shows. */
+export const rounded = (metres: number) => Math.max(5, Math.round(metres / 5) * 5);
+
 /** The place so many metres along a route, and the heading there. */
 export function alongRoute(way: Place[], far: number) {
   let i = 1;

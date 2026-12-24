@@ -1,4 +1,4 @@
-import type { Move, Step } from '../nav';
+import { rounded, type Move, type Step } from '../nav';
 
 const HEAD = '<path class="tip" d="M32 3 52 27H12Z"/>';
 const ARROWS: Record<Move, string> = {
@@ -39,9 +39,9 @@ export class Sign {
     this.turn += Math.atan2(Math.sin(swing), Math.cos(swing)) * (dt > 0 ? 1 - Math.exp(-dt * 8) : 1);
     this.arrow.style.rotate = move === 'here' ? `${(-this.turn).toFixed(3)}rad` : '';
     this.el.dataset.now = String((move === 'left' || move === 'right') && far < NEAR);
-    set(this.what, SAYS[move] ?? (far < 5 ? 'Now' : `${Math.round(far / 5) * 5}\u00a0m`));
+    set(this.what, SAYS[move] ?? (far < 5 ? 'Now' : `${rounded(far)}\u00a0m`));
     set(this.street, street);
-    set(this.goal, move === 'here' ? goal : `${goal}, ${Math.round(dist)}\u00a0m`);
+    set(this.goal, move === 'here' ? goal : `${goal}, ${rounded(dist)}\u00a0m`);
   }
 }
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { CELL, GRID, nodePos } from './city';
 import { vnd, type Pillion } from './fares';
-import { length, route, walk, type Place } from './nav';
+import { length, remaining, rounded, route, walk, type Place } from './nav';
 import type { Traffic } from './traffic';
 import { Twist, type Stage } from './twist';
 import { Waypoint } from './waypoint';
@@ -164,13 +164,13 @@ export class Rival extends Twist {
     const { guest } = traffic;
     const { curb } = fares.pickup;
     this.due -= dt;
-    const his = length(route(guest.p, curb, guest.yaw));
+    const his = remaining(guest.p, route(guest.p, curb, guest.yaw));
     if (this.rests > 0) this.rests -= dt;
     else if (!guest.errand) traffic.send(curb, THREE.MathUtils.clamp(his / Math.max(1, this.due) / REAL, PACE.least, PACE.most));
     if (guest.speed < 1 && walk(guest.p, curb) < REACHED && bike.pos.distanceTo(curb) > MINE) return this.grab(stage);
     if (this.news > 0) return;
-    const ahead = his < length(route(bike.pos, curb, bike.yaw));
-    this.tell(`${NAME} has ${Math.max(5, Math.round(his / 5) * 5)} m to go`, ahead ? 'bad' : '');
+    const ahead = his < remaining(bike.pos, route(bike.pos, curb, bike.yaw));
+    this.tell(`${NAME} has ${rounded(his)} m to go`, ahead ? 'bad' : '');
   }
 
   private grab({ bike, fares, traffic, sfx }: Stage) {

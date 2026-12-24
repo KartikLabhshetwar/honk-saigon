@@ -3,7 +3,7 @@ import { createServer } from 'vite';
 
 const vite = await createServer({ logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
 try {
-  const { bearing, bends, nextStep, route, walk } = await vite.ssrLoadModule('/src/nav.ts');
+  const { alongRoute, bearing, bends, length: metres, nextStep, remaining, route, walk } = await vite.ssrLoadModule('/src/nav.ts');
   const { hidden } = await vite.ssrLoadModule('/src/scenery.ts');
   const { CELL, GRID, ORIGIN, ROAD, isOut, makeRng, nodePos, occasion, randomSpot } = await vite.ssrLoadModule('/src/city.ts');
   const { dress } = await vite.ssrLoadModule('/src/street.ts');
@@ -65,6 +65,19 @@ try {
 
   const across = [-7, -5, 0, 5, 9].map((x) => go(at(48 + x, 2.3), Math.PI / 2, at(99, -20)).move);
   assert.deepEqual(across, ['straight', 'straight', 'straight', 'straight', 'left'], 'the way straight over a crossing stays the same on it');
+
+  for (let i = 0; i < 400; i++) {
+    const to = randomSpot(rng).curb;
+    const way = route(onRoad(), to);
+    const left = [];
+    for (let far = 0; far < metres(way); far++) {
+      const { x, z, yaw } = alongRoute(way, far);
+      const place = { x: x - Math.cos(yaw) * 2.4, z: z + Math.sin(yaw) * 2.4 };
+      left.push(remaining(place, route(place, to, yaw)));
+    }
+    const slack = bends(way).length ? 6 : 0.01;
+    for (let k = 12; k < left.length; k++) assert.ok(Math.abs(left[k - 12] - left[k] - 12) < slack, `the metres on the sign go down as they are ridden (${left[k - 12].toFixed(1)} to ${left[k].toFixed(1)} in 12 m)`);
+  }
 
   const close = go(at(-2.4, 60), north, at(3.6, 70));
   assert.equal(close.move, 'here');
