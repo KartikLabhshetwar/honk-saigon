@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { Fn, mix, positionWorld, smoothstep } from 'three/tsl';
-import { collideCity } from './block';
+import { collideCity, overgrown } from './block';
 import { groundHeight } from './city';
 import { Flight, type Touch } from './flight';
 import { PAINTS } from './garage';
@@ -97,6 +97,9 @@ const SHUN = 0.1;
 /** Whoever hits something this squarely may choose the side to turn to, or is turned to the one that is free so many metres out. */
 const SQUARE = 0.3;
 const ASIDE = 1.5;
+/** What hedges and flower beds do to a bike: the share of its speed that they take each second, and how high it climbs on them. */
+const THICKET = 1.6;
+const CLIMB = 0.09;
 const HALT = 9;
 const SPILL = 0.1;
 /** A slow walking pace, in m/s. */
@@ -174,6 +177,7 @@ export class Bike {
   private heave = new Spring(3.1, 0.3);
   private ride = new Spring(5, 0.6);
   private kerb = 0;
+  private bushes = false;
   private bars = new Spring(4.2, 0.6);
   private wobble = new Spring(2.5, 0.17);
   private tip = new Spring(2.6, 0.7);
@@ -318,7 +322,7 @@ export class Bike {
       if (thr > 0) this.speed += ACCEL * thr * this.accelMul * dt * (this.speed < 0 ? 2.5 : push ? BOOST.pull : 1);
       else if (thr < 0) this.speed += (this.speed > 0 ? 22 : 6) * thr * dt;
       if (input.brake) this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 26 * dt);
-      this.speed -= this.speed * (thr === 0 ? 0.6 : 0.15) * dt;
+      this.speed -= this.speed * ((thr === 0 ? 0.6 : 0.15) + (this.bushes ? THICKET : 0)) * dt;
       this.speed = THREE.MathUtils.clamp(this.speed, this.waits ? -CRAWL : -5, most);
     }
 
@@ -336,6 +340,7 @@ export class Bike {
     this.crashCooldown = Math.max(0, this.crashCooldown - dt);
     this.back.copy(this.pos);
     const crashed = collideCity(this.pos, RADIUS) && this.scrape(this.back.subVectors(this.pos, this.back).normalize());
+    this.bushes = !flying && overgrown(this.pos);
 
     this.group.rotation.y = this.yaw;
     this.driver.body.fist = 0;
@@ -416,7 +421,7 @@ export class Bike {
     const flying = flight.air > 0;
     const across = Math.abs(this.vel.x * Math.cos(this.yaw) - this.vel.z * Math.sin(this.yaw));
     this.slide = speed > 3 && !flying ? Math.min(1, speed / 9) * Math.max(drive.surge < -11 ? 1 : 0, THREE.MathUtils.clamp((across - 2.5) / 4, 0, 1)) : 0;
-    const kerb = flying ? this.kerb : groundHeight(this.pos.x, this.pos.z);
+    const kerb = flying ? this.kerb : groundHeight(this.pos.x, this.pos.z) + (this.bushes ? CLIMB : 0);
     if (kerb !== this.kerb) {
       const knock = (kerb > this.kerb ? 1 : 0.6) * Math.min(1, 0.25 + drive.pace * 1.4);
       this.squat.v -= knock * 1.1;

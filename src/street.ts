@@ -5,7 +5,7 @@ import { SHOPS, occasion } from './block';
 import { KERB } from './city';
 import { Crowd } from './crowd';
 import type { Decor } from './levels';
-import { boardMaterial, drenched, finer, lamplight, lay, mirrored, mood, onStreet, paint, placed, relief, ripples, rooted, solid, streetMaterial, surface, type Surface } from './look';
+import { boardMaterial, drenched, fallsMaterial, finer, lamplight, lay, mirrored, mood, onStreet, paint, placed, relief, ripples, rooted, solid, streetMaterial, surface, type Surface } from './look';
 import { dice, nearest, soft } from './noise';
 import { FIELDS, Scenery } from './scenery';
 
@@ -75,12 +75,13 @@ function asphalt(photo: Surface, dirt: Surface) {
   return m;
 }
 
-function paving(photo: Surface) {
+/** Plates laid side by side, `size` metres to a photo, in the colour of their stone. */
+function paving(photo: Surface, size: number, stone: any) {
   const m = drenched(solid());
-  const { tone, normal } = lay(photo, 2.4, 1.2);
+  const { tone, normal } = lay(photo, size, 1.2);
   const p: any = positionWorld;
   const worn = soft(p.mul(vec3(0.35, 1, 0.35))).mul(0.14).add(0.95);
-  m.colorNode = vec3(0.34, 0.27, 0.215).mul(tone).mul(worn).mul(mix(float(1), float(0.55), mood.wet));
+  m.colorNode = stone.mul(tone).mul(worn).mul(mix(float(1), float(0.55), mood.wet));
   m.normalNode = normal;
   const shine = mirrored(mood.wet.mul(0.7));
   m.emissiveNode = (m.colorNode as any).mul(lamplight).add(shine.light);
@@ -147,10 +148,23 @@ function walls(photo: Surface, dirt: Surface, allPainted = false) {
   return m;
 }
 
+/** Cropped grass, lusher here and drier there. */
+function lawn(photo: Surface) {
+  const m = drenched(solid({ roughness: 0.95 }));
+  const p: any = positionWorld;
+  const { image, normal } = lay(photo, 1.9, 1.3);
+  const blades = (mix(image, lay(photo, 5.3).image, 0.35) as any).rgb.pow(2.2);
+  const dry = smoothstep(-0.1, 0.55, soft(p.mul(0.16)).add(soft(p.mul(0.9)).mul(0.35)));
+  m.colorNode = blades.mul(mix(vec3(0.72, 0.92, 0.6), vec3(1.25, 1.05, 0.95), dry)).mul(mix(float(1), float(0.62), mood.wet));
+  m.normalNode = normal;
+  m.emissiveNode = (m.colorNode as any).mul(lamplight);
+  return m;
+}
+
 /** Lays the streets of the endless city, and returns the switches the levels use. */
 export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: boolean) {
-  const [parts, sheet, bump, pictures, tar, slab, wall, dirt] = await Promise.all([
-    streetParts(), paint('street.webp'), relief('street_n.webp'), paint('signs.webp'), ...['asphalt', 'paving', 'plaster', 'stain'].map(surface),
+  const [parts, sheet, bump, pictures, tar, slab, wall, dirt, grass, plates] = await Promise.all([
+    streetParts(), paint('street.webp'), relief('street_n.webp'), paint('signs.webp'), ...['asphalt', 'paving', 'plaster', 'stain', 'grass', 'plates'].map(surface),
   ] as const);
   sheet.flipY = false;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), rooted(asphalt(tar, dirt)));
@@ -162,12 +176,14 @@ export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: bool
     parts,
     solid: streetMaterial(sheet, bump),
     leaf: streetMaterial(sheet, bump, 'leaf'),
-    own: { bike0: assets.asleep, bike1: assets.asleep, cables: wire, drops: wire },
-    shade: (kind, level) => (level === 'near' ? !SHOPS.includes(kind) : /^(tree|pole|cart|blind|canopy|tarp|bike|ramp)/.test(kind)),
+    own: { bike0: assets.asleep, bike1: assets.asleep, cables: wire, drops: wire, falls: fallsMaterial(!coarse) },
+    shade: (kind, level) => (level === 'near' ? ![...SHOPS, 'grass', 'falls'].includes(kind) : /^(tree|pole|cart|blind|canopy|tarp|bike|ramp|fountain|hedge|laundry)/.test(kind)),
     layers: {
-      walks: { fields: FIELDS.plain, material: placed(paving(slab)), shadow: false },
+      walks: { fields: FIELDS.plain, material: placed(paving(slab, 2.4, vec3(0.34, 0.27, 0.215))), shadow: false },
       kerb: { fields: FIELDS.plain, material: placed(kerbs(dirt)), shadow: true },
       lines: { fields: FIELDS.plain, material: placed(roadPaint(tar, dirt)), shadow: false },
+      lawn: { fields: FIELDS.plain, material: placed(lawn(grass)), shadow: false },
+      slabs: { fields: FIELDS.painted, material: placed(paving(plates, 3.6, attribute('dye', 'vec3'))), shadow: false },
       houses: { fields: FIELDS.painted, material: placed(walls(wall, dirt)), shadow: true },
       trim: { fields: FIELDS.painted, material: placed(walls(wall, dirt, true)), shadow: true },
       signs: { fields: FIELDS.board, material: placed(boardMaterial(pictures)), shadow: true },

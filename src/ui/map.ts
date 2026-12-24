@@ -1,4 +1,4 @@
-import { CELL, lineAt, nodePos } from '../city';
+import { CELL, LOT, ORIGIN, PLAN, alleyOf, isOpen, lineAt, nodePos, planOf } from '../city';
 import type { Place } from '../nav';
 import type { Dot } from '../twist';
 
@@ -7,6 +7,8 @@ const BELOW = 0.66;
 /** How many streets on every side of the rider are drawn. */
 const AROUND = 5;
 
+const [GREEN, STONE] = ['rgba(126,178,96,0.6)', 'rgba(255,247,232,0.24)'];
+
 /** Street map that turns with the rider: the way ahead is up, and its rim fades into the picture. */
 export class StreetMap {
   private g: CanvasRenderingContext2D;
@@ -14,6 +16,26 @@ export class StreetMap {
 
   constructor(canvas: HTMLCanvasElement) {
     this.g = canvas.getContext('2d')!;
+  }
+
+  /** Shades a park or a square, and traces the alley through a block of houses. */
+  private block(i: number, j: number) {
+    const { g } = this;
+    const plan = planOf(i, j);
+    if (plan === PLAN.houses) return;
+    const [x, z] = [i, j].map((k) => ORIGIN + (k + 0.5) * CELL);
+    const off = alleyOf(i, j);
+    const end = CELL / 2;
+    if (isOpen(i, j)) {
+      g.fillStyle = plan === PLAN.park ? GREEN : STONE;
+      g.fillRect(x - LOT, z - LOT, LOT * 2, LOT * 2);
+    } else if (plan === PLAN.alleyX) {
+      g.moveTo(x - end, z + off);
+      g.lineTo(x + end, z + off);
+    } else {
+      g.moveTo(x + off, z - end);
+      g.lineTo(x + off, z + end);
+    }
   }
 
   draw(me: Place, yaw: number, way: Place[], to: Place, color: string, dots: Dot[], dt: number) {
@@ -33,8 +55,15 @@ export class StreetMap {
       g.lineWidth = width / k;
       g.stroke();
     };
+    const [ci, cj] = [lineAt(me.x), lineAt(me.z)];
     g.beginPath();
-    const { x, z } = nodePos(lineAt(me.x), lineAt(me.z));
+    for (let i = ci - AROUND; i < ci + AROUND; i++) {
+      for (let j = cj - AROUND; j < cj + AROUND; j++) this.block(i, j);
+    }
+    stroke('rgba(26,18,13,0.36)', 8);
+    stroke('rgba(255,247,232,0.5)', 3);
+    g.beginPath();
+    const { x, z } = nodePos(ci, cj);
     const far = AROUND * CELL;
     for (let off = -far; off <= far; off += CELL) {
       g.moveTo(x + off, z - far);

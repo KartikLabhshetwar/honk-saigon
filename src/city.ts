@@ -41,12 +41,33 @@ export const PLAN = { houses: 0, alleyX: 1, alleyZ: 2, park: 3, square: 4 } as c
 
 /** The plan starts anew after so many blocks. What stands on them does not. */
 export const TOWN = 64;
-export const town = new Uint8Array(TOWN * TOWN);
+/** The share of all blocks that is open ground, how much of that is parks, and the share of the others that has an alley. */
+const OPEN = 0.12;
+const GREEN = 0.6;
+const THROUGH = 0.55;
+const town = new Uint8Array(TOWN * TOWN);
 const at = (bi: number, bj: number) => (bi & (TOWN - 1)) * TOWN + (bj & (TOWN - 1));
 export const planOf = (bi: number, bj: number) => town[at(bi, bj)];
 export const isOpen = (bi: number, bj: number) => planOf(bi, bj) >= PLAN.park;
 /** How far the alley of a block runs from its middle: just so far that the lamp post there stands at its corner. */
 export const alleyOf = (bi: number, bj: number) => ((bi * 5 + bj * 3) & 2 ? 2.2 : -2.2);
+/** The lamps in parks and on squares, and those that hang in alleys: how far they are from the middle of the block, and how high. */
+export const LIGHTS = { park: { off: 5.6, y: 3.2 }, alley: { off: 8, y: 4.1 } };
+
+/** Draws up the plan: open ground here and there, never side by side, and alleys through many of the other blocks. */
+function draft(chance: () => number) {
+  const some = () => Math.floor(chance() * TOWN);
+  for (let left = Math.round(town.length * OPEN); left > 0; ) {
+    const [bi, bj] = [some(), some()];
+    if ([-1, 0, 1].some((i) => [-1, 0, 1].some((j) => isOpen(bi + i, bj + j)))) continue;
+    town[at(bi, bj)] = chance() < GREEN ? PLAN.park : PLAN.square;
+    left--;
+  }
+  town.forEach((plan, k) => {
+    if (plan === PLAN.houses && chance() < THROUGH) town[k] = chance() < 0.5 ? PLAN.alleyX : PLAN.alleyZ;
+  });
+}
+draft(makeRng(9495));
 
 /** Whether houses cover a place that is given in metres from the middle of its block. `rim` moves their walls in. */
 export function covered(bi: number, bj: number, x: number, z: number, rim = 0) {

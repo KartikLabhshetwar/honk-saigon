@@ -209,6 +209,8 @@ button {
 .primary { display: inline-flex; align-items: center; gap: 0.55em; padding: 0.72em 2em 0.76em; border-radius: 3em; background: var(--white); color: rgb(var(--film)); font-size: 1.12em; font-weight: 800; line-height: 1.1; text-shadow: none; box-shadow: 0 0.2em 1.6em rgb(var(--film) / 0.35); transition: background 0.2s, transform 0.3s var(--ease); }
 .primary:hover { background: var(--amber); }
 .primary:active { transform: scale(0.97); }
+.ghost { background: rgb(var(--film) / 0.3); color: var(--white); box-shadow: inset 0 0 0 0.13em rgb(255 255 255 / 0.8); }
+.ghost:hover { color: rgb(var(--film)); }
 .text { display: inline-flex; align-items: center; gap: 0.5em; padding: 0.4em 0; font-weight: 800; opacity: 0.9; transition: opacity 0.2s, color 0.2s; white-space: nowrap; }
 .text:hover, .text[aria-pressed="true"] { opacity: 1; color: var(--amber); }
 .text:disabled, .swatch:disabled { opacity: 0.5; color: inherit; cursor: default; }
@@ -240,7 +242,7 @@ h1:focus { outline: none; }
 .kicker { display: flex; gap: 0.8em; font-weight: 800; }
 .start .facts { margin: 0.35em 0 1em; font-weight: 800; }
 .start .tip { max-width: 30em; }
-.go { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em 1.7em; margin-top: 1.5em; }
+.go { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em 0.8em; margin-top: 1.5em; }
 .start .note { position: absolute; left: 50%; top: var(--t); translate: -50% 0; }
 
 .journey { grid-area: 2 / 2; justify-self: end; align-self: center; }
