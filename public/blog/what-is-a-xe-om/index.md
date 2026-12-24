@@ -38,19 +38,27 @@ Honk Saigon takes those four skills and makes each one a rule.
 | Real xe om skill | What it is in the game |
 | --- | --- |
 | Speed without drama | Arrive early for a bigger tip, but a crash cuts the tip and breaks your combo |
-| Knowing the city | A procedural city of streets and crossings, with an arrow, mini-map and beacon to guide you |
-| Patience with people | Every rider has a patience timer, and six regulars have their own personalities and stories |
-| A light touch on the horn | Press H to honk and nearby scooters ahead of you move aside. Priya the backpacker loves it. Mr. Hoang the office manager does not |
+| Knowing the city | A grid of streets with real street names from District 1. A road sign tells you the next turn, and a small map shows the route |
+| Patience with people | Every rider has a patience timer, and six regulars have their own personalities, wishes and stories |
+| A light touch on the horn | Press H to honk and nearby scooters ahead of you move aside. Priya the backpacker loves it. Mr. Hoang the office manager does not, and a rider who asks for quiet pays extra if you never touch it |
 
-You pick up customers waving from the sidewalk, stop inside the orange ring, then race to the green ring before their patience runs out. Your earnings are counted in Vietnamese dong (VND), and each shift is a race to hit an earnings goal before the clock runs out.
+You pick up customers waving from the sidewalk, stop inside the ring, then race to the drop-off before their patience runs out. Your earnings are counted in Vietnamese dong (VND), and each shift is a race to hit an earnings goal before the clock runs out.
 
-![A xe om driver takes a student with a backpack down a Saigon street into the low morning sun, with power lines overhead and long shadows on the road](/screenshots/morning-commute.jpg)
+![Morning Commute in Honk Saigon: riding down a Saigon street into the low morning sun, with power lines overhead and long shadows on the road](/screenshots/morning-commute.jpg)
 
 The scooter swarm is the star of the show. Bikes pour out of side streets, cyclos crawl along the edge, and the space you were aiming for closes just as you get there. Pass close to traffic at speed and you earn Near Miss cash, which is the game's way of rewarding the thread-the-needle riding real drivers are famous for.
 
+## What of the real Saigon is in the game?
+
+The road sign names real streets from the centre of the city, such as Đồng Khởi, Nguyễn Huệ and Lê Lợi. The daytime traffic you hear was recorded in Ho Chi Minh City, and so was the crowd at the market. The ten levels follow the city's day and year: the morning commute, the monsoon, the lion dance, the flower market before Lunar New Year, and a night when Vietnam plays football and everybody rides out with a flag.
+
+The rest is made up. The streets form a neat grid, the shops are invented, and no real xe om driver jumps over traffic from a wooden ramp.
+
 ## Is Honk Saigon a realistic simulation?
 
-No, and it does not try to be. Honk Saigon is an arcade game. Shifts are under three minutes long, crashes are forgiving (the rider you hit swerves away and keeps going), and the city is invented. What it keeps is the feel: the horn as a tool, the swarm as a puzzle, and passengers as people rather than cargo.
+No, and it does not try to be. Honk Saigon is an arcade game. Every shift starts with less than three minutes on the clock, crashes are forgiving (the rider you hit swerves away and keeps going), and you are paid for riding closer to others than anyone should. What it keeps is the feel: the horn as a tool, the swarm as a puzzle, and passengers as people rather than cargo.
+
+If you only want to look around, take a Free Ride. It has no clock and no goal.
 
 If you have ridden a xe om in Saigon, you will recognise the rhythm. If you have not, it is the cheapest ticket there is. [Play Honk Saigon free in your browser](/), or read [why it is worth your next coffee break](/blog/why-play-honk-saigon/).
 

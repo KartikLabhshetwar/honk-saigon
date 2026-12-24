@@ -13,10 +13,10 @@ The game is the homepage at https://honksaigon.fun/, and a blog with guides and 
 
 - [Blog index](https://honksaigon.fun/blog/index.md): every post on guides, tips and Saigon street culture
 - [All ten levels of Honk Saigon and how to beat them](https://honksaigon.fun/blog/honk-saigon-levels/index.md): Honk Saigon has ten levels, from a quiet morning to a city-wide blackout. The time, goal, rule and three challenges of each one, and how to beat it.
-- [How to get 3 stars on every level of Honk Saigon](https://honksaigon.fun/blog/honk-saigon-three-star-guide/index.md): Three stars in Honk Saigon means earning twice the goal. This strategy guide covers every star target, how tips and combos multiply, which riders pay the most, and which garage upgrades to buy first.
-- [How to play Honk Saigon, a beginner's guide to your first shift](https://honksaigon.fun/blog/how-to-play-honk-saigon/index.md): A step-by-step guide to Honk Saigon for new players. Learn the controls, how pickups and drop-offs work, how fares and tips are paid, and the mistakes that cost the most money.
-- [What is a xe om? Saigon's motorbike taxis, explained](https://honksaigon.fun/blog/what-is-a-xe-om/index.md): A xe om is a Vietnamese motorbike taxi where you ride on the back seat behind the driver. Here is how they work, why the horn matters, and how Honk Saigon turns the job into a game.
-- [Why you should play Honk Saigon, the free motorbike taxi game](https://honksaigon.fun/blog/why-play-honk-saigon/index.md): Honk Saigon is a free browser game about driving a motorbike taxi through rush-hour Saigon. Here are nine reasons it is worth your next coffee break, from three-minute shifts to passengers with their own stories.
+- [How to get 3 stars on every level of Honk Saigon](https://honksaigon.fun/blog/honk-saigon-three-star-guide/index.md): Three stars in Honk Saigon means earning twice the goal. Star targets for all ten levels, the tip maths, the best riders and how to use the rule of each level.
+- [How to play Honk Saigon, a beginner's guide to your first shift](https://honksaigon.fun/blog/how-to-play-honk-saigon/index.md): A beginner's guide to Honk Saigon: the controls, the road sign, pickups and drop-offs, how fares and tips are paid, the boost, and what costs you money.
+- [What is a xe om? Saigon's motorbike taxis, explained](https://honksaigon.fun/blog/what-is-a-xe-om/index.md): A xe om is a Vietnamese motorbike taxi. You ride on the back seat, behind the driver. How it works, why the horn matters, and how it became a game.
+- [Why you should play Honk Saigon, the free motorbike taxi game](https://honksaigon.fun/blog/why-play-honk-saigon/index.md): Honk Saigon is a free browser game about driving a motorbike taxi through Saigon. Nine reasons to play it, from the scooter traffic to the passengers.
 
 ## Optional
 
