@@ -48,8 +48,9 @@ function block() {
 
 const stored = block();
 
-/** Soft noise between about -0.8 and 0.8, with one wave to a metre. */
-export const soft = Fn(([at]: any) => {
+/** Soft noise between about -0.8 and 0.8, with one wave to a metre. A plain picture does without. */
+export const soft = Fn(([at]: any, builder: any) => {
+  if (builder.context.plain) return float(0);
   const q: any = vec3(...(SLANT.map((row) => at.dot(row)) as [any, any, any])).mul(POINTS).sub(0.5).toVar();
   const cell: any = floor(q).toVar();
   const t: any = q.sub(cell).toVar();

@@ -13,7 +13,7 @@ import { keep, recall } from './saved';
 import { loadAssets } from './assets';
 import { watch } from './bring';
 import { catchUp, settle, settleAll } from './later';
-import { coarse } from './quality';
+import { Pace, quality, signs, simplest, tempo } from './quality';
 import { nextStep, remaining, wayFor } from './nav';
 import { Lanes } from './lanes';
 import { Cruise } from './cruise';
@@ -39,10 +39,15 @@ import { Studio, type Sitting } from './studio';
 import type { Shift } from './ui/journey';
 import { watchPads } from './ui/pads';
 import { Shutter } from './ui/shutter';
+import { Spots } from './spots';
 
 type State = 'menu' | 'countdown' | 'play' | 'pause' | 'result';
 
-if (coarse) document.body.classList.add('touch');
+const seen = signs();
+const pace = new Pace(seen);
+/** Whether fewer people are about and simpler shapes stand in, which cannot change any more once the city is built. */
+const coarse = !quality.crowded;
+if (seen.touch) document.body.classList.add('touch');
 window.addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
 
 const boot = document.querySelector<HTMLElement>('#boot')!;
@@ -62,12 +67,7 @@ scene.fogNode = haze();
 
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 460);
 const sun = new THREE.DirectionalLight(0xffd6a0, 2.4);
-sun.castShadow = true;
-sun.shadow.normalBias = coarse ? 0.07 : 0.03;
 sun.shadow.bias = -0.0004;
-sun.shadow.mapSize.setScalar(coarse ? 1024 : 3072);
-sun.shadow.radius = 2.5;
-soften(sun.shadow, coarse);
 Object.assign(sun.shadow.camera, { left: -62, right: 62, top: 46, bottom: -46, near: 1, far: 320 });
 scene.add(sun, sun.target);
 
@@ -77,11 +77,6 @@ const hud = new Hud(root, onAction);
 const shutter = new Shutter(root);
 const net = new Net();
 const account = net.refresh();
-/** How finely the game is drawn, from the best down: points of the picture to a point of the page, and how many of those are drawn anew in every frame. */
-const GRADES = coarse ? [[1.5, 1.5], [1.2, 1.2], [1, 1], [0.8, 0.8]] : [[1.5, 1], [1.5, 0.8], [1.2, 0.65], [1, 0.55]];
-let grade = 0;
-let late = 0;
-let beat = 1 / 60;
 const COUNTDOWN = 3;
 /** How much longer customers wait on a free ride. */
 const EASY = 1.5;
@@ -162,6 +157,12 @@ function setScene() {
   mood.night.value = level.night ? 1 : 0;
   mood.festival.value = level.decor === 'lanterns' ? 1 : 0;
   city.decorate(level.decor);
+  if (view.lens !== quality.lens) {
+    view.dispose();
+    view = mount();
+    unmeet();
+  }
+  refine();
   view.set(level);
   twist.leave(stage);
   traffic.setDensity(level.traffic, level.cyclos, bike);
@@ -293,7 +294,7 @@ function left({ online, user }: Account) {
 
 function ride() {
   state = 'countdown';
-  refine(grade - 1);
+  pace.rise();
   setOut();
   bike.updateCamera(camera, 0, true);
   if (daily) daily.scored = startDaily(daily.day);
@@ -701,22 +702,41 @@ function celebrate() {
   fares.say(endless ? 'Your best night so far!' : [`Goal reached! Two stars at ${vnd(goal * 1.5)}`, `Two stars! Three at ${vnd(goal * 2)}`, 'Three stars! The city loves you'][earned - 1], 3.4);
 }
 
-/** Draws the game more or less finely. */
-function refine(to: number) {
-  grade = Math.max(0, to);
-  late = 0;
-  const [shown, drawn] = GRADES[grade];
+/** Puts the lens that the ladder asks for on the camera, and has the sun throw shadows that suit it. */
+function mount() {
+  const { lens, shadow } = quality;
+  sun.castShadow = shadow > 0;
+  sun.shadow.normalBias = lens === 'film' ? 0.03 : 0.07;
+  sun.shadow.mapSize.setScalar(shadow);
+  soften(sun.shadow, lens !== 'film');
+  if (shadow) spots.removeFromParent();
+  else scene.add(spots);
+  return new Finish(renderer, scene, camera, lens);
+}
+
+/** Draws as finely as the ladder asks for. Another lens has to wait until the picture is dark, and until then the simplest step with this one has to do. */
+function refine() {
+  const { shown, drawn, shadow } = view.lens === quality.lens ? quality : simplest(view.lens);
   const ratio = Math.min(window.devicePixelRatio, shown);
   renderer.setPixelRatio(ratio);
   view.draw(Math.min(1, drawn / ratio));
-  if (!coarse) sun.shadow.mapSize.setScalar(grade ? 2048 : 3072);
+  sun.shadow.mapSize.setScalar(shadow);
 }
 
-/** Draws less finely when frames keep arriving late: at first already when the screen could show more of them, after that only below 50 a second. */
+/** Finds the step that this machine can carry while the still covers the picture. */
+async function weigh() {
+  await lit;
+  while (pace.judge(await tempo(), busy)) {
+    setScene();
+    await lit;
+  }
+}
+
+/** Follows the ladder when frames come late for a while. */
 function keepPace(dt: number) {
-  beat += (dt - beat) * (dt < beat ? 0.03 : 0.002);
-  late = dt > (grade ? 0.02 : Math.min(0.02, beat * 1.4)) ? late + dt : Math.max(0, late - dt / 2);
-  if (late > 1.5 && grade < GRADES.length - 1) refine(grade + 1);
+  if (view.lens !== quality.lens) {
+    if (state === 'menu') void dip(setScene);
+  } else if (pace.tick(dt, busy)) refine();
 }
 
 let rehearsed = false;
@@ -780,7 +800,8 @@ const heavens = new Sky(scene, renderer);
 const petals = new Petals(scene, coarse ? 800 : 2000);
 const rain = new Rain(scene, coarse ? 900 : 3200);
 const effects = new Effects(scene);
-const view = new Finish(renderer, scene, camera, coarse);
+const spots = new Spots(Math.max(...LEVELS.map((l) => l.traffic + l.cyclos)) + 2);
+let view = mount();
 const bike = new Bike(scene, assets);
 const traffic = new Traffic(scene, Math.max(...LEVELS.map((l) => l.traffic)), Math.max(...LEVELS.map((l) => l.cyclos)), assets, coarse);
 const fares = new Fares(scene, assets);
@@ -823,10 +844,13 @@ const stage: Stage = {
 };
 
 const timer = new THREE.Timer();
+/** How many seconds the game itself worked on the last frame. */
+let busy = 0;
 renderer.setAnimationLoop((time) => {
+  const from = performance.now();
   timer.update(time);
   const dt = Math.min(timer.getDelta(), 0.05);
-  if (ready) keepPace(dt);
+  if (ready) keepPace(timer.getDelta());
 
   if (state === 'play') play(dt);
   else if (state === 'countdown') {
@@ -894,21 +918,23 @@ renderer.setAnimationLoop((time) => {
   sun.position.copy(sun.target.position).addScaledVector(mood.sunDir.value, 160);
   sun.shadow.autoUpdate = sun.intensity >= FAINT || !sun.shadow.autoUpdate;
   heavens.follow(camera.position);
-  city.look(camera, coarse ? 200 : 300);
-  traffic.look(camera, coarse ? 26 : 45);
+  city.look(camera, quality.reach);
+  traffic.look(camera, quality.near);
+  if (spots.parent) spots.look([{ p: bike.pos, yaw: bike.yaw }, ...traffic.list]);
   twist.look(state === 'pause' ? 0 : dt, stage);
   party.update(state === 'pause' ? 0 : dt, camera, sfx);
-  if (!scene.environment) return;
+  if (!heavens.lit) return;
   if (rehearsed) view.render(state === 'pause' ? 0 : dt, shutter.busy || dipping || !boot.classList.contains('done'));
   else drawAll();
   if (ready) settle();
+  busy = (performance.now() - from) / 1000;
 });
 
 /** Fits the picture to the window. */
 function fit() {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  refine(grade);
+  refine();
   renderer.setSize(window.innerWidth, window.innerHeight);
 }
 
@@ -927,8 +953,7 @@ fit();
 bike.setPaint(paintColor(garage));
 fares.hideMarkers();
 strollOut();
-await lit;
-await pictures();
+await Promise.all([pictures(), weigh()]);
 await steady();
 loading(1);
 unveil();
@@ -948,7 +973,10 @@ if (import.meta.env.DEV) {
       renderer,
       scene,
       heavens,
-      view,
+      get view() {
+        return view;
+      },
+      pace,
       mood,
       sun,
       levels: LEVELS,

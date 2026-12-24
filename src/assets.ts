@@ -5,6 +5,7 @@ import { bring, open } from './bring';
 import { RANK, later } from './later';
 import { clothMaterial, eventMaterial, machineMaterial, paint, relief } from './look';
 import { PERSONAS, type PersonaId } from './personas';
+import { quality } from './quality';
 import { BONES, FACES, type Bone, type Person } from './rig';
 
 /** One part of a vehicle and the point it turns about. */
@@ -67,8 +68,12 @@ interface First {
 let simple: ReturnType<typeof model> | undefined;
 const first = () => (simple ??= model('first'));
 
+/** Loads finer shapes once there is time, where the ladder asks for them. */
+const refine = (rank: number, job: Parameters<typeof later>[1]) => later(rank, async () => (quality.detailed ? job() : []));
+
 /** A simple shape with room for the fine one that takes its place later. Without a simple one there is nothing to see until then. */
-function roomy(from: THREE.BufferGeometry, [points, corners]: Room, empty = false) {
+function roomy(from: THREE.BufferGeometry, room: Room, empty = false) {
+  const [points, corners] = quality.detailed ? room : [1, 3];
   const widen = ({ array, itemSize, normalized }: THREE.BufferAttribute, count: number) => {
     const wide = new (array.constructor as Uint8ArrayConstructor)(Math.max(count * itemSize, empty ? 0 : array.length));
     if (!empty) wide.set(array);
@@ -99,7 +104,7 @@ export async function machine(name: string, waits = false): Promise<Machine> {
 /** The bike one rides: the one from the traffic, until the detailed one takes its place. */
 function ownBike(simple: Machine, rooms: First['bike']): Machine {
   const own = Object.fromEntries(Object.entries(simple).map(([part, { geometry, at }]) => [part, { geometry: roomy(geometry, rooms[part]), at }]));
-  later(RANK.driver, async () => {
+  refine(RANK.driver, async () => {
     const fine = await machine('cub', true);
     return Object.keys(own).map((part) => () => fill(own[part].geometry, fine[part].geometry));
   });
@@ -126,7 +131,7 @@ export async function streetParts(): Promise<Record<string, THREE.BufferGeometry
     const far = parts[name.replace('_near', '_far')];
     parts[name] = roomy(far ?? any, room, !far);
   }
-  later(RANK.street, async () => {
+  refine(RANK.street, async () => {
     const fine = (await model('street', true)).scene;
     return Object.keys(street.near).map((name) => () => fill(parts[name], unpack((fine.getObjectByName(name) as THREE.Mesh).geometry, fine.userData as Scale, true)));
   });
@@ -202,7 +207,7 @@ export async function person(name: string): Promise<Person> {
   }) as Person['grips'];
   const far = piece('Far')!;
   const skin = fine ?? (regular ? become(new THREE.BufferGeometry(), far) : roomy(far, extras.skin));
-  if (!lead) later(regular ? RANK.regulars : RANK.people, async () => {
+  if (!lead) refine(regular ? RANK.regulars : RANK.people, async () => {
     const ready = await fineSkin(name, true);
     return [Object.assign(() => void (regular ? become : fill)(skin, ready), { unseen: regular })];
   });

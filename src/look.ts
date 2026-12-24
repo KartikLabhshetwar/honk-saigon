@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import {
-  Break, Fn, If, Loop, abs, asin, atan, attribute, cameraFar, cameraPosition, cameraViewMatrix, cameraWorldMatrix, convertToTexture, cos, dFdx, dFdy, deltaTime, exp, exp2, float, floor, fog, frameId, frontFacing, hash, instanceIndex, int, interleavedGradientNoise, ivec2, log2, mix, mod, mrt, normalLocal, normalWorld, overrideNodes, perspectiveDepthToViewZ,
-  max, normalGeometry, normalMap, normalView, normalViewGeometry, normalWorldGeometry, output, pass, positionGeometry, positionLocal, positionPrevious, positionView, positionViewDirection, positionWorld, reflect, renderGroup, renderOutput, rotate, screenCoordinate, screenSize, screenUV, select, sin, smoothstep, step, texture, textureSize, time, uint, uniform, uv, varying, vec2, vec3, vec4, velocity, viewZToPerspectiveDepth, vogelDiskSample,
+  Break, Fn, If, Loop, abs, asin, atan, attribute, cameraFar, cameraPosition, cameraViewMatrix, cameraWorldMatrix, convertToTexture, cos, dFdx, dFdy, deltaTime, diffuseColor, exp, exp2, float, floor, fog, frameId, frontFacing, hash, instanceIndex, int, interleavedGradientNoise, ivec2, lightPosition, lightTargetPosition, log2, mix, mod, mrt, normalLocal, normalWorld, overrideNodes, perspectiveDepthToViewZ,
+  max, normalGeometry, normalMap, normalView, normalViewGeometry, normalWorldGeometry, output, pass, positionGeometry, positionLocal, positionPrevious, positionView, positionViewDirection, positionWorld, reference, reflect, renderGroup, renderOutput, rotate, screenCoordinate, screenSize, screenUV, select, sin, smoothstep, step, texture, textureSize, time, uint, uniform, uv, varying, vec2, vec3, vec4, velocity, viewZToPerspectiveDepth, vogelDiskSample,
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
@@ -12,7 +12,7 @@ import { CELL, LOT, ORIGIN } from './city';
 import { RANK, later } from './later';
 import type { Level } from './levels';
 import { dice, soft } from './noise';
-import { sharp } from './quality';
+import { quality, type Rung } from './quality';
 
 /** Whether the player asked for a calm picture, without flashes. */
 export const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -89,7 +89,8 @@ const BIG = 2e6;
 async function dress(t: THREE.Texture, path: string, rank: number, worn?: () => void) {
   wear(t, await read(`small/${path}`, t.flipY));
   const quick = await webgpu;
-  if (sharp && (NEW || quick)) later(rank, async () => {
+  if (NEW || quick) later(rank, async () => {
+    if (!quality.sharp) return [];
     const full = await read(path, t.flipY, true);
     const put = () => {
       wear(t, full);
@@ -359,11 +360,15 @@ function streaks(ray: any, smear: any): any {
   return light.mul(mood.night).mul(smear.mul(-0.6).add(1));
 }
 
-/** What wet ground mirrors, houses, people and lamps, and how much of the sky they hide. Still water shows it all sharply where `rough` is 0, and a wet road smears it where that is 1. */
-const mirror = (rough: any) => Fn(() => {
+/** What wet ground mirrors, houses, people and lamps, and how much of the sky they hide. Still water shows it all sharply where `rough` is 0, and a wet road smears it where that is 1. In a plain picture there is only a sheen of the sky. */
+const mirror = (rough: any) => Fn((builder: any) => {
   const light: any = vec4(0).toVar();
   If(mood.wet.greaterThan(0.01), () => {
     const look: any = positionWorld.sub(cameraPosition).normalize().toVar();
+    if (builder.context.plain) {
+      light.assign(vec4(skyLight(vec3(look.x, 0.4, look.z).normalize(), 6).mul(look.y.add(1).pow(4)).mul(0.22), 0));
+      return;
+    }
     const smear: any = float(rough).toVar();
     const bounced = (n: any): any => {
       const ray: any = reflect(look, n);
@@ -400,7 +405,8 @@ export function drenched<M extends THREE.NodeMaterial>(m: M) {
 }
 
 /** What a window mirrors by day: the houses across the street, lit where the low sun clears the roofs behind you, and the sky above them. */
-const glazing = (glass: any) => Fn(() => {
+const glazing = (glass: any) => Fn((builder: any) => {
+  if (builder.context.plain) return vec3(0);
   const light: any = vec3(0).toVar();
   If(glass, () => {
     const p: any = positionWorld;
@@ -434,7 +440,8 @@ export const coarseness = (): any => {
 };
 
 /** Rings that rain drops draw on wet ground: a slope to add to its normal, and how many of them are too fine to be seen from here. */
-export const ripples = Fn(() => {
+export const ripples = Fn((builder: any) => {
+  if (builder.context.plain) return vec3(0);
   const slope: any = vec2(0).toVar();
   const lost: any = float(0).toVar();
   If(mood.rain.greaterThan(0.05), () => {
@@ -734,7 +741,8 @@ export function air(dir: any) {
 }
 
 /** Stands two rows of far towers in the haze at the foot of the sky, with some windows lit at night. */
-function skyline(dir: any, sky: any) {
+const skyline = (dir: any, sky: any): any => Fn((builder: any) => {
+  if (builder.context.plain) return sky;
   const around: any = atan(dir.x, dir.z).div(Math.PI * 2).add(0.5);
   const misty: any = exp(mood.density.mul(-900)).oneMinus();
   const rows = [
@@ -752,7 +760,7 @@ function skyline(dir: any, sky: any) {
     const lamp = vec3(1, 0.66, 0.34).mul(step(0.84, pane)).mul(mood.night).mul(mood.power).mul(clear * 0.5);
     return mix(behind, air(dir).mul(mix(float(1 - clear), float(1), misty.mul(0.6))).add(lamp), cover);
   }, sky);
-}
+})();
 
 /** Air that thickens with distance and lies low over the street. */
 export function haze() {
@@ -791,10 +799,14 @@ export class Sky {
   private baked: THREE.CubeRenderTarget | null = null;
   private bakedWet = 0;
   private scene: THREE.Scene;
+  private renderer: THREE.WebGPURenderer;
+  /** Whether there is any light yet. */
+  lit = false;
   private shown = '';
 
   constructor(scene: THREE.Scene, renderer: THREE.WebGPURenderer) {
     this.scene = scene;
+    this.renderer = renderer;
     this.baker = new THREE.PMREMGenerator(renderer);
     const dir: any = positionLocal.normalize();
     const flat: any = vec3(dir.x, 0, dir.z).normalize();
@@ -836,6 +848,8 @@ export class Sky {
 
   private bake(wet: number) {
     this.bakedWet = mood.rain.value = wet;
+    this.lit = true;
+    if (drawsPlainly(this.renderer)) return;
     this.calm.value = 5;
     skyView.seen.value = 1;
     this.town.value = Math.sign(this.fronts.value);
@@ -854,7 +868,7 @@ export class Sky {
     mood.wet.value = Math.max(wet, level.damp);
     mood.rain.value = wet;
     mood.density.value = level.haze * (1 + wet * 0.9);
-    if (this.baked && Math.abs(wet - this.bakedWet) > 0.6) this.bake(Math.round(wet));
+    if (this.lit && Math.abs(wet - this.bakedWet) > 0.6) this.bake(Math.round(wet));
   }
 
   follow(p: THREE.Vector3) {
@@ -1003,13 +1017,16 @@ const LONGEST = 0.05;
 const JUMP = 0.12;
 /** Nothing moves this many metres in one frame, so what did has only just appeared there. */
 const LEAP = 3;
-/** Gives a light a soft shadow edge without the dots that a standing noise leaves in it. Phones do not blend frames, so there nine weighted taps make a tent over five points of the shadow picture. */
-export function soften(shadow: THREE.LightShadow, coarse: boolean) {
+/** How far apart the taps at a soft shadow edge are, as a share of the shadow picture. */
+const SOFT = 0.0008;
+
+/** Gives a light a soft shadow edge without the dots that a standing noise leaves in it. A `simple` lens does not blend frames, so there nine weighted taps make a tent over five points of the shadow picture. */
+export function soften(shadow: THREE.LightShadow, simple: boolean) {
   const { x: size } = shadow.mapSize;
   shadow.filterNode = Fn(({ depthTexture, shadowCoord }: any) => {
     const lit = (at: any): any => (texture(depthTexture, at) as any).compare(shadowCoord.z);
-    if (!coarse) {
-      const tap = (i: number) => lit(shadowCoord.xy.add((vogelDiskSample as any)(int(i), int(5), restless.mul(Math.PI * 2)).mul(shadow.radius / size)));
+    if (!simple) {
+      const tap = (i: number) => lit(shadowCoord.xy.add((vogelDiskSample as any)(int(i), int(5), restless.mul(Math.PI * 2)).mul(SOFT)));
       return tap(0).add(tap(1), tap(2), tap(3), tap(4)).div(5);
     }
     const at: any = shadowCoord.xy.mul(size).add(0.5).toVar();
@@ -1174,32 +1191,110 @@ export function patient(renderer: THREE.WebGPURenderer) {
 const EAGER = 0.45;
 const IN_SUN = -2.4;
 
-/** Final image, as if filmed: contact shadow, a lens that can focus, gets used to the light and takes blue out of the shade, motion blur, glow around bright light, film curve, grain and a soft vignette. */
+/** Develops light into the colours of a screen the way film does: with more colour and contrast, and with shade that is never quite black. */
+function developed(light: any): any {
+  const { rgb }: any = renderOutput(vec4(light, 1), THREE.ACESFilmicToneMapping, THREE.SRGBColorSpace);
+  const rich: any = mix(vec3(rgb.dot(vec3(0.3, 0.59, 0.11))), rgb, 1.12);
+  return mix(vec3(0.012, 0.014, 0.022), vec3(1, 0.985, 0.955), mix(rich, rich.mul(rich).mul(rich.mul(-2).add(3)), 0.4));
+}
+
+/** How bright a plain picture comes out. Nobody meters that one, so the light of the street is guessed: a little from the lamps, some from the sky and most from the sun, even where that is so low that only walls catch it. */
+const steadyLight = uniform(1);
+const guessed = ({ sky, sunAt, sunIntensity }: Level) => 0.026 + 0.036 * sky.light + 0.062 * sunIntensity * Math.max(0.2, Math.sin(THREE.MathUtils.degToRad(sunAt[1])));
+
+/** What makes every material a plain one. The lamps light the whole street alike there. */
+const PLAIN = {
+  plain: true,
+  ...(overrideNodes([[lamplight, (vec3(SODIUM) as any).mul(mood.power).add((vec3(SILK) as any).mul(mood.festival)).mul(smoothstep(13, 1, positionWorld.y)).mul((normalWorldGeometry.y as any).max(0).mul(0.45).add(0.17)).mul(mood.night)]]) as any).value,
+};
+
+/** Whether everything is drawn plainly: straight to the screen, lit at its corners, without shadows and mirrors. */
+const drawsPlainly = (renderer: THREE.WebGPURenderer): boolean => (renderer as any).contextNode.value.plain === true;
+
+/** The light where nothing stands in the way: from the sky, from the ground and from the sun. */
+const openLight = Fn(() => {
+  const n: any = normalWorldGeometry;
+  const sky: any = skyLight(vec3(0, 0.7, 0.7), 8);
+  const ground = sky.mul(0.3).add(mood.sunLight.mul(mood.sunDir.y.max(0)).mul(0.08));
+  return mix(ground, sky, (n.y as any).mul(0.5).add(0.5)).add(mood.sunLight.mul(n.dot(mood.sunDir).max(0)).div(Math.PI));
+});
+const atCorners: any = varying(openLight());
+
+/** What a headlight throws on this point at night. */
+const thrown = (lamp: THREE.SpotLight): any => Fn(() => {
+  const light: any = float(0).toVar();
+  If(mood.night.greaterThan(0), () => {
+    const from: any = lightPosition(lamp);
+    const to: any = from.sub(positionWorld).toVar();
+    const far: any = to.length().toVar();
+    const cone = smoothstep(Math.cos(lamp.angle), 1, to.div(far).dot(from.sub(lightTargetPosition(lamp)).normalize()));
+    light.assign(cone.mul(to.div(far).dot(normalWorldGeometry).max(0)).mul(smoothstep(reference('distance', 'float', lamp) as any, 0, far)).mul(reference('intensity', 'float', lamp) as any).div(far.pow(lamp.decay).mul(Math.PI)));
+  });
+  return vec3(lamp.color.r, lamp.color.g, lamp.color.b).mul(light);
+})();
+
+/** Teaches every material the plain way. */
+function teach() {
+  const every: any = THREE.NodeMaterial.prototype;
+  const { setupOutput } = every;
+  every.setupOutput = function (builder: any, out: any) {
+    const seen: any = setupOutput.call(this, builder, out);
+    return builder.context.plain ? vec4(developed(seen.rgb.mul(steadyLight)), seen.a) : seen;
+  };
+  for (const { prototype } of [THREE.MeshStandardNodeMaterial, THREE.MeshPhysicalNodeMaterial] as any[]) {
+    const { setupVariants, setupLighting } = prototype;
+    prototype.setupVariants = function (builder: any) {
+      if (!builder.context.plain) setupVariants.call(this, builder);
+    };
+    prototype.setupLighting = function (builder: any) {
+      if (!builder.context.plain) return setupLighting.call(this, builder);
+      const lamp = builder.lightsNode?.getLights().find((light: any) => light.isSpotLight);
+      const open = (this.flatShading ? openLight() : atCorners).mul(this.aoNode ? this.aoNode.mul(0.6).add(0.4) : 1);
+      return diffuseColor.rgb.mul(lamp ? open.add(thrown(lamp)) : open).add(this.emissiveNode ?? 0);
+    };
+  }
+}
+teach();
+
+/** Final image, as if filmed: contact shadow, a lens that can focus, gets used to the light and takes blue out of the shade, motion blur, glow around bright light, film curve, grain and a soft vignette. The short lens does without the first and the glow, and the bare one without all of it. */
 export class Finish {
+  readonly lens: Rung['lens'];
   private glare = uniform(0.2);
   private glareFrom = uniform(3);
   private exposure = uniform(1);
-  /** How bright the street is, as a power of two on one single point, and how fast the lens follows it. */
-  private light = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+  /** How fast the lens follows the light of the street. */
   private haste = uniform(1);
   private sunny = uniform(0);
-  private colour = uniform(1.12);
-  private punch = uniform(0.4);
   private shutter = uniform(SHUTTER);
   private focus = uniform(4);
   private open = uniform(0);
   private sight = new THREE.Vector3();
   private camera: THREE.Camera;
-  private pipeline: THREE.RenderPipeline;
-  /** Meters the finished frame, and keeps it for wet ground to mirror in the next one. */
-  private after: (mirrored: boolean) => void;
+  private shoot: () => void;
+  /** Whatever holds memory of the graphics chip. */
+  private parts: { dispose(): void }[] = [];
   /** Draws the street anew with only this share of the picture's points across, from 0.5 to 1. The rest comes from the frames before. */
   draw: (share: number) => void = () => {};
 
-  constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, coarse: boolean) {
+  constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, lens: Rung['lens']) {
+    this.lens = lens;
     this.camera = camera;
-    if (coarse) inside(renderer);
-    const scenePass = pass(scene, camera, { samples: coarse ? 4 : 0 });
+    finer.value = 0;
+    const { contextNode }: any = renderer;
+    contextNode.value = lens === 'bare' ? PLAIN : {};
+    contextNode.needsUpdate = true;
+    if (lens === 'bare') {
+      renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+      this.shoot = () => renderer.render(scene, camera);
+      return;
+    }
+    const simple = lens === 'short';
+    const part = <T extends { dispose(): void }>(made: T) => {
+      this.parts.push(made);
+      return made;
+    };
+    if (simple) inside(renderer);
+    const scenePass = part(pass(scene, camera, { samples: simple ? 4 : 0 }));
     scenePass.contextNode = SPARED;
     const stride: any = positionWorld.sub((velocity as any).previousModelWorldMatrix.mul(positionPrevious).xyz);
     const nearer = (cameraViewMatrix as any).mul(vec4(stride, 0)).z;
@@ -1207,20 +1302,21 @@ export class Finish {
     const moved: any = scenePass.getTextureNode('velocity');
     let image: any = scenePass.getTextureNode('output');
     let whole = image;
-    if (!coarse) {
+    if (!simple) {
       const depth = scenePass.getTextureNode('depth');
-      const contact = ao(depth, null as any, camera);
+      const contact = part(ao(depth, null as any, camera));
       contact.radius.value = 0.9;
       contact.thickness.value = 1.2;
       contact.samples.value = 12;
       contact.useTemporalFiltering = true;
       const away = metres(depth, camera as THREE.PerspectiveCamera);
       const open = calmed(contact.getTextureNode(), away);
-      const shaded: any = convertToTexture(vec4(image.rgb.mul(mix(float(1), open, smoothstep(2.4, 0.7, image.r))), 1) as any);
+      const shaded: any = part(convertToTexture(vec4(image.rgb.mul(mix(float(1), open, smoothstep(2.4, 0.7, image.r))), 1) as any) as any);
       whole = rebuilt(shaded, depth, moved, camera);
-      image = convertToTexture(throughLens(whole, away, this.focus, this.open));
+      part(whole.passNode);
+      image = part(convertToTexture(throughLens(whole, away, this.focus, this.open)) as any);
       this.draw = (share) => {
-        for (const part of [scenePass, shaded]) part.setResolutionScale(share);
+        for (const each of [scenePass, shaded]) each.setResolutionScale(share);
         contact.resolutionScale = share / 2;
         finer.value = Math.log2(share);
       };
@@ -1229,15 +1325,17 @@ export class Finish {
     const size = new THREE.Vector2();
     const copies = ([
       [past, THREE.RGBAFormat, 1, vec4(last.rgb, 1)],
-      [away, THREE.RedFormat, coarse ? 0 : 1, vec4(metres(texture(scenePass.getTexture('depth')), camera as THREE.PerspectiveCamera)(screenUV))],
+      [away, THREE.RedFormat, simple ? 0 : 1, vec4(metres(texture(scenePass.getTexture('depth')), camera as THREE.PerspectiveCamera)(screenUV))],
     ] as const).map(([node, format, halved, what]) => {
-      const target = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, format, depthBuffer: false });
-      const quad = new THREE.QuadMesh(new THREE.NodeMaterial());
+      const target = part(new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, format, depthBuffer: false }));
+      const quad = new THREE.QuadMesh(part(new THREE.NodeMaterial()));
       (quad.material as THREE.NodeMaterial).fragmentNode = what as any;
       node.value = target.texture;
       return { target, quad, halved };
     });
-    const metering = new THREE.NodeMaterial();
+    /** How bright the street is, as a power of two on one single point. */
+    const light = part(new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }));
+    const metering = part(new THREE.NodeMaterial());
     metering.transparent = true;
     metering.fragmentNode = Fn(() => {
       const sum: any = vec2(0).toVar();
@@ -1250,21 +1348,7 @@ export class Finish {
       return vec4(sum.x.div(sum.y).clamp(-6, -1), 0, 0, this.haste);
     })() as any;
     const metered = new THREE.QuadMesh(metering);
-    this.after = (mirrored) => {
-      renderer.getDrawingBufferSize(size);
-      last.value = whole.value;
-      renderer.autoClear = false;
-      renderer.setRenderTarget(this.light);
-      metered.render(renderer);
-      renderer.autoClear = true;
-      if (mirrored) for (const { target, quad, halved } of copies) {
-        target.setSize(size.x >> halved, size.y >> halved);
-        renderer.setRenderTarget(target);
-        quad.render(renderer);
-      }
-      renderer.setRenderTarget(null);
-    };
-    const taps = coarse ? 5 : 8;
+    const taps = simple ? 5 : 8;
     const smear = (from: any, reach: number): any => Fn(() => {
       const mine: any = moved.sample(screenUV).xy.mul(vec2(0.5, -0.5)).mul(this.shutter).toVar();
       const speed: any = mine.length().toVar();
@@ -1278,24 +1362,35 @@ export class Finish {
       });
       return vec4(sum.rgb.div(sum.a), 1);
     })();
-    const filmed = smear(convertToTexture(smear(image, 1)), 1 / taps);
+    const filmed = smear(part(convertToTexture(smear(image, 1)) as any), 1 / taps);
     let color: any = filmed.rgb;
-    if (!coarse) color = color.add(bloom(image, this.glare as any, 0.75, this.glareFrom as any).rgb);
-    const opened: any = exp2((texture(this.light.texture, vec2(0.5) as any) as any).r.mul(-EAGER)).toVar();
+    if (!simple) color = color.add(part(bloom(image, this.glare as any, 0.75, this.glareFrom as any)).rgb);
+    const opened: any = exp2((texture(light.texture, vec2(0.5) as any) as any).r.mul(-EAGER)).toVar();
     const balance = vec3(0.2, 0, -0.3).mul(opened.div(2 ** (-IN_SUN * EAGER)).sub(1).clamp(0, 0.7)).mul(this.sunny).add(1);
-    const film: any = renderOutput(vec4(color.mul(balance).mul(opened).mul(this.exposure), 1), THREE.ACESFilmicToneMapping, THREE.SRGBColorSpace);
-    const grey = film.rgb.dot(vec3(0.3, 0.59, 0.11));
-    let graded: any = mix(vec3(grey), film.rgb, this.colour);
-    graded = mix(graded, graded.mul(graded).mul(graded.mul(-2).add(3)), this.punch);
-    graded = mix(vec3(0.012, 0.014, 0.022), vec3(1, 0.985, 0.955), graded);
+    let graded: any = developed(color.mul(balance).mul(opened).mul(this.exposure));
     const r = (screenUV as any).sub(0.5).mul(vec2(screenSize.x.div(screenSize.y), 1)).length();
     graded = graded.mul(smoothstep(1.35, 0.4, r).mul(0.2).add(0.8));
-    if (!coarse) graded = (fxaa(vec4(graded, 1) as any) as any).rgb;
+    if (!simple) graded = (fxaa(part(convertToTexture(vec4(graded, 1) as any) as any)) as any).rgb;
     const speck = hash(floor(screenCoordinate.x).add(floor(screenCoordinate.y).mul(4099)).add(floor(time.mul(24)).mod(89).mul(977))).sub(0.5);
     graded = graded.add(speck.mul(0.028));
-    this.pipeline = new THREE.RenderPipeline(renderer);
-    this.pipeline.outputColorTransform = false;
-    this.pipeline.outputNode = vec4(graded, 1);
+    const pipeline = part(new THREE.RenderPipeline(renderer));
+    pipeline.outputColorTransform = false;
+    pipeline.outputNode = vec4(graded, 1);
+    this.shoot = () => {
+      pipeline.render();
+      renderer.getDrawingBufferSize(size);
+      last.value = whole.value;
+      renderer.autoClear = false;
+      renderer.setRenderTarget(light);
+      metered.render(renderer);
+      renderer.autoClear = true;
+      if (mood.wet.value > 0.01) for (const { target, quad, halved } of copies) {
+        target.setSize(size.x >> halved, size.y >> halved);
+        renderer.setRenderTarget(target);
+        quad.render(renderer);
+      }
+      renderer.setRenderTarget(null);
+    };
   }
 
   set(level: Level) {
@@ -1303,6 +1398,7 @@ export class Finish {
     this.glareFrom.value = level.night ? 1 : 3;
     this.exposure.value = level.exposure;
     this.sunny.value = Math.sign(level.fronts);
+    steadyLight.value = level.exposure * guessed(level) ** -EAGER;
   }
 
   /** Focuses the lens on a place; the street behind it is soft at 1 and sharp at 0. */
@@ -1319,7 +1415,10 @@ export class Finish {
     seenBefore.value.copy(seenNow.value);
     seenNow.value.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
     this.shutter.value = dt > 0 ? SHUTTER * Math.min(2, 1 / 60 / dt) : 0;
-    this.pipeline.render();
-    this.after(mood.wet.value > 0.01);
+    this.shoot();
+  }
+
+  dispose() {
+    for (const part of this.parts) part.dispose();
   }
 }
