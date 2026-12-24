@@ -97,7 +97,7 @@ npm run build
 ```
 
 `npm run build` type-checks with `tsc` and writes a static bundle to `dist/`. `npm run check` runs the game's own checks without a browser: a pile-up never traps the bike, the rules for money, challenges, regulars and the Daily Shift hold, street events behave, jumps and boosts are the same on every frame rate, the rules of the last five levels work, routes keep to the roads, dust and spray settle, the engine goes through its gears without hunting, and every packed model has the parts the game needs. It also checks the motion code: hands stay on the bars, planted feet do not slide, nobody does the splits, and customers climb on and off without jumping.
-`npm test` checks the leaderboard API and X sign-in against an in-memory database, the Worker's content negotiation and 404s, the no-JavaScript homepage text, the JSON-LD, the agent files (`llms.txt`, `robots.txt`, `sitemap.xml`), that every level table, star target and challenge in the texts matches `src/levels.ts` and `src/goals.ts`, that every link and picture on the pages exists, and that every sound is shipped, credited and looped at its exact length.
+`npm test` checks the leaderboard API and X sign-in against an in-memory database, the Worker's content negotiation and 404s, the no-JavaScript homepage text, the JSON-LD, the agent files (`llms.txt`, `robots.txt`, `sitemap.xml`), that every level table, star target and challenge in the texts matches `src/levels.ts` and `src/goals.ts`, that no page loads a tracker before a yes, how visits are counted, that every link and picture on the pages exists, and that every sound is shipped, credited and looped at its exact length.
 
 ### Art
 
@@ -162,6 +162,18 @@ npx wrangler d1 execute DB --remote --command "DELETE FROM players WHERE name = 
 ```
 
 The server signs the start of every shift, checks that enough time has passed, caps the score for that time and accepts each shift once. This stops casual cheating. It does not stop someone who edits the game and waits out the clock.
+
+### Privacy and play time
+
+`public/consent.js` is the only place that loads Google Analytics (through Tag Manager), Microsoft Clarity and Databull. It does so after somebody says yes on the start screen, on the blog or on `/privacy/`. The answer stays in `localStorage`. Without a yes it wipes their cookies. The text of the privacy page is `content/privacy.md`. Change it whenever you change what the website stores or loads.
+
+The game counts play time itself, without cookies and without knowing who plays. `src/visit.ts` adds up the seconds of a visit and the seconds of riding, and sends them to `POST /api/visit` when the page is hidden and after each shift. To see the last 14 days:
+
+```bash
+npm run plays
+```
+
+`npm run plays -- 30` shows 30 days. Look at the middle value first: one tab that stays open for hours moves the average but not the middle.
 
 ### Blog
 

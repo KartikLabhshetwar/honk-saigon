@@ -4,6 +4,7 @@ import { challengeFor, open, randomToken, seal } from './tokens.js';
 
 const LAUNCH = Date.UTC(2026, 11, 22);
 const DAY_MS = 86400000;
+const DAY_S = 86400;
 const TOP = 50;
 const SESSION = '__Host-honk';
 const HANDSHAKE = '__Host-honk-x';
@@ -168,6 +169,25 @@ async function claim(request, env, _url, { ticket, name }) {
   return success ? join(env, tidy(name), shift) : refuse(429, 'Too many new names at once. Try again in a minute.');
 }
 
+const count = (value, most) => (Number.isSafeInteger(value) && value >= 0 && value <= most ? value : null);
+
+/** Keeps how long a visit has lasted so far. The number of the visit comes from the page and is never linked to a player or an address. */
+async function visit(request, env, _url, sums) {
+  const seen = count(sums.seen, DAY_S);
+  const rode = count(sums.rode, DAY_S);
+  const shifts = count(sums.shifts, 1000);
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(sums.id) || seen === null || rode === null || shifts === null || rode > seen) return refuse(400, 'This is not a visit.');
+  const { success } = await env.VISITS.limit({ key: request.headers.get('CF-Connecting-IP') ?? '' });
+  if (!success) return refuse(429, 'Too many visits at once.');
+  await env.DB.prepare(
+    `INSERT INTO visits (id, day, seen, rode, shifts) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (id) DO UPDATE SET seen = MAX(seen, excluded.seen), rode = MAX(rode, excluded.rode), shifts = MAX(shifts, excluded.shifts)`,
+  )
+    .bind(sums.id, new Date().toISOString().slice(0, 10), seen, rode, shifts)
+    .run();
+  return json({ ok: true });
+}
+
 const signedOut = () => json({ ok: true }, 200, { 'Set-Cookie': cookie(SESSION, '', 0) });
 
 async function forget(request, env) {
@@ -243,6 +263,7 @@ const ROUTES = {
   'POST /api/run': startRun,
   'POST /api/score': score,
   'POST /api/claim': claim,
+  'POST /api/visit': visit,
   'GET /auth/x': authorize,
   'GET /auth/x/callback': finishSignIn,
   'POST /auth/logout': signedOut,

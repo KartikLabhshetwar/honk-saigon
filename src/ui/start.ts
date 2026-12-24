@@ -18,10 +18,12 @@ export interface StartState {
   account: Account;
   /** The board of a finished shift that waits for a name. */
   waiting: string;
+  /** The question about cookies as long as it is open. */
+  ask: string;
 }
 
 /** The chosen shift over the live street, with the route of every shift beside it. */
-export function start({ pick, level, progress, goals, nightBest, daily, muted, music, account, waiting }: StartState) {
+export function start({ pick, level, progress, goals, nightBest, daily, muted, music, account, waiting, ask }: StartState) {
   const night = pick === NIGHT_INDEX;
   const day = dayNumber();
   const played = pick === 'daily' && daily.last === day;
@@ -53,6 +55,7 @@ export function start({ pick, level, progress, goals, nightBest, daily, muted, m
         ${more}
         <div class="go"><button class="primary" data-action="ride">${played ? 'Practice' : 'Ride'}</button>${typeof pick === 'number' && !night ? '<button class="primary ghost" data-action="free" title="No clock and no goal: the whole city is yours">Free ride</button>' : ''}</div>
       </section>
-      <nav class="links low" aria-label="Settings">${who}${link('mute', muted ? 'Sound is off' : 'Sound is on')}${link('music', music ? 'Music is on' : 'Music is off')}${link('credits', 'Credits')}</nav>
-      <p class="note" role="status"></p>`;
+      <nav class="links low" aria-label="Settings">${who}${link('mute', muted ? 'Sound is off' : 'Sound is on')}${link('music', music ? 'Music is on' : 'Music is off')}${link('credits', 'Credits')}<a class="text" href="/privacy/" target="_blank" rel="noopener">Privacy</a></nav>
+      <p class="note" role="status"></p>
+      ${ask}`;
 }

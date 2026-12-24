@@ -594,6 +594,61 @@ th:last-child, td:last-child {
   }
 }
 
+.ask {
+  position: fixed;
+  z-index: 3;
+  right: var(--edge);
+  bottom: 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem 1.4rem;
+  max-width: min(36rem, 100vw - 2 * var(--edge));
+  padding: 1rem 1.4rem;
+  border: 1px solid var(--line);
+  border-radius: 1.4rem;
+  background: rgb(var(--film));
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.ask div {
+  display: flex;
+  flex: 1;
+  gap: 0.6rem;
+}
+
+.ask button, .button[data-consent] {
+  flex: 1;
+  min-width: 6rem;
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: 3em;
+  background: var(--white);
+  color: rgb(var(--film));
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.ask button:hover, .button[data-consent]:hover {
+  background: var(--amber);
+}
+
+.choice {
+  display: flex;
+  gap: 0.6rem;
+  max-width: 16rem;
+}
+
+.button[data-consent][aria-pressed="true"] {
+  background: var(--amber);
+}
+
+.button[data-consent][aria-pressed="true"]::before {
+  content: "\2713\00a0" / "";
+}
+
 @media (min-width: 62rem) {
   .scene-text::before {
     -webkit-mask-image: linear-gradient(90deg, #000 66%, rgb(0 0 0 / 0.2));

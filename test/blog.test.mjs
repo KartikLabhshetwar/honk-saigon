@@ -28,7 +28,8 @@ const newer = {
   ...parsePost('first-shift.md', source({ ...fields, title: 'Your first shift', published: '2026-12-23', updated: '2026-12-23' })),
   imageSizes: { '/screenshots/neon.jpg': { width: 1600, height: 900 } },
 };
-const site = buildSite([older, newer], indexHtml, llmsTxt);
+const privacy = parsePost('privacy.md', read('content/privacy.md'));
+const site = buildSite([older, newer], indexHtml, llmsTxt, privacy);
 
 const ldBlocks = (html) => [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
 
@@ -121,18 +122,20 @@ test('buildSite writes every page, Markdown twin, the sitemap and llms.txt', () 
     'public/blog/riding-at-night/index.html',
     'public/blog/riding-at-night/index.md',
     'public/llms.txt',
+    'public/privacy/index.html',
+    'public/privacy/index.md',
     'public/sitemap.xml',
   ]);
   assert.match(site.get('public/blog/riding-at-night/index.md'), /^# Riding at night\n\n## Lights[\s\S]*https:\/\/honksaigon\.fun\/blog\/riding-at-night\/[\s\S]*https:\/\/honksaigon\.fun\//);
 });
 
-test('post pages carry trailing-slash canonicals, valid JSON-LD and the analytics snippets', () => {
+test('post pages carry trailing-slash canonicals, valid JSON-LD and the question about cookies', () => {
   const html = site.get('public/blog/first-shift/index.html');
   assert.match(html, /<link rel="canonical" href="https:\/\/honksaigon\.fun\/blog\/first-shift\/">/);
   assert.match(html, /<title>Your first shift \| Honk Saigon<\/title>/);
   assert.match(html, /<meta property="article:published_time" content="2026-12-23">/);
   assert.match(html, /<img class="hero" src="\/screenshots\/neon\.jpg" alt="A scooter under neon signs" width="1600" height="900"/);
-  for (const marker of ['GTM-WZXMCXQF', 'clarity.ms/tag/', 'data-website-id="dc_ju837pxjra1ccy"']) assert.ok(html.includes(marker), marker);
+  assert.match(html, /<script defer src="\/consent\.js"><\/script>[\s\S]*<body data-asks>/);
   assert.ok(!html.includes("getElementById('boot')"), 'the game loader stays on the homepage');
   const blocks = ldBlocks(html);
   assert.equal(blocks.length, 1);
@@ -168,6 +171,7 @@ test('sitemap lists the homepage first, then the blog and each post with lastmod
     ['https://honksaigon.fun/blog/', '2026-12-23'],
     ['https://honksaigon.fun/blog/first-shift/', '2026-12-23'],
     ['https://honksaigon.fun/blog/riding-at-night/', '2026-12-22'],
+    ['https://honksaigon.fun/privacy/', privacy.updated],
   ]);
 });
 
@@ -184,7 +188,7 @@ test('llms.txt gains a Blog section after Docs and stays the same when applied t
 });
 
 test('generated files on disk match content/blog (run npm run blog if this fails)', () => {
-  const files = buildSite(loadPosts(join(root, 'content/blog'), join(root, 'public')), indexHtml, llmsTxt);
+  const files = buildSite(loadPosts(join(root, 'content/blog'), join(root, 'public')), indexHtml, llmsTxt, privacy);
   for (const [path, contents] of files) assert.equal(read(path), contents, `${path} is stale`);
   const onDisk = readdirSync(join(root, 'public/blog'), { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())

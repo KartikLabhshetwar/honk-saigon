@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import { LEVELS } from '../src/levels.ts';
 import worker from '../worker/index.js';
 
 const SITE = 'https://honksaigon.fun';
-const SCHEMA = readFileSync(new URL('../worker/migrations/0001_leaderboard.sql', import.meta.url), 'utf8');
+const MIGRATIONS = new URL('../worker/migrations/', import.meta.url);
+const SCHEMA = readdirSync(MIGRATIONS).sort().map((name) => readFileSync(new URL(name, MIGRATIONS), 'utf8')).join('\n');
 const NOON = Date.UTC(2026, 11, 25, 12);
 const realFetch = globalThis.fetch;
 
@@ -26,7 +27,7 @@ function fakeD1() {
 let env;
 
 beforeEach(() => {
-  env = { DB: fakeD1(), SIGN_UPS: { limit: async () => ({ success: true }) }, SESSION_SECRET: 'test-secret', X_CLIENT_ID: 'client', X_CLIENT_SECRET: 'hush' };
+  env = { DB: fakeD1(), SIGN_UPS: { limit: async () => ({ success: true }) }, VISITS: { limit: async () => ({ success: true }) }, SESSION_SECRET: 'test-secret', X_CLIENT_ID: 'client', X_CLIENT_SECRET: 'hush' };
   mock.timers.enable({ apis: ['Date'], now: NOON });
 });
 

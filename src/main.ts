@@ -34,6 +34,7 @@ import { Gifts } from './gifts';
 import { Gusts } from './gusts';
 import { Fans } from './match';
 import { Blackout } from './blackout';
+import { Visit } from './visit';
 import { Net, type Account, type Board } from './net';
 import type { PersonaId } from './personas';
 import { Studio, type Sitting } from './studio';
@@ -99,6 +100,7 @@ const sfx = new Sfx(coarse);
 const hud = new Hud(root, onAction);
 const shutter = new Shutter(root);
 const net = new Net();
+const visit = new Visit();
 const account = net.refresh();
 const COUNTDOWN = 3;
 /** How much longer customers wait on a free ride. */
@@ -257,7 +259,7 @@ function setTouch(on: boolean) {
 }
 
 function openStart() {
-  hud.start({ pick, level, progress, goals, nightBest, daily: loadDaily(), muted: sfx.muted, music: sfx.music, account: net.account, waiting: net.waiting });
+  hud.start({ pick, level, progress, goals, nightBest, daily: loadDaily(), muted: sfx.muted, music: sfx.music, account: net.account, waiting: net.waiting, ask: window.consent?.question() ?? '' });
 }
 
 function showMenu() {
@@ -401,6 +403,7 @@ function save() {
 
 function finish() {
   state = 'result';
+  visit.finishShift();
   fares.cash += chain.end();
   fares.waypoint.hide();
   save();
@@ -550,7 +553,9 @@ let back = -Infinity;
 const AWAY = 5000;
 document.addEventListener('visibilitychange', () => {
   back = performance.now();
-  if (document.hidden) pause();
+  if (!document.hidden) return;
+  pause();
+  visit.send();
 });
 
 watchPads(hud.touchPad, (pad, on) => {
@@ -922,7 +927,10 @@ renderer.setAnimationLoop((time) => {
   const from = performance.now();
   timer.update(time);
   const dt = Math.min(timer.getDelta(), 0.05);
-  if (ready) keepPace(timer.getDelta());
+  if (ready) {
+    keepPace(timer.getDelta());
+    visit.tick(Math.min(timer.getDelta(), 1), state === 'play');
+  }
 
   if (state === 'play') play(dt);
   else if (state === 'countdown') {

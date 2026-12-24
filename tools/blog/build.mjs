@@ -1,4 +1,4 @@
-/** Builds the Honk Saigon blog from content/blog/*.md into public/, plus the sitemap and llms.txt. */
+/** Builds the Honk Saigon blog and the privacy page from content/ into public/, plus the sitemap and llms.txt. */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -222,16 +222,11 @@ function absolute(url) {
 }
 
 function homepageParts(homepageHtml) {
-  const scripts = [...homepageHtml.split('</head>')[0].matchAll(/<script\b[^>]*>[\s\S]*?<\/script>/g)].map((m) => m[0]);
-  const analytics = scripts.filter((s) => !s.includes('application/ld+json') && !s.includes('type="module"'));
-  for (const marker of ['googletagmanager.com', 'clarity.ms', 'databull']) {
-    if (!analytics.some((s) => s.includes(marker))) throw new Error(`index.html: analytics snippet for ${marker} not found`);
-  }
   const icons = [...homepageHtml.matchAll(/<link rel="(?:icon|apple-touch-icon)"[^>]*>/g)].map((m) => m[0]);
   const ld = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(homepageHtml);
   const modified = ld && JSON.parse(ld[1]).dateModified;
   if (!/^\d{4}-\d{2}-\d{2}/.test(modified ?? '')) throw new Error('index.html: JSON-LD needs a "dateModified" YYYY-MM-DD value for the sitemap');
-  return { analytics: analytics.join('\n'), icons: icons.join('\n'), modified: modified.slice(0, 10) };
+  return { icons: icons.join('\n'), modified: modified.slice(0, 10) };
 }
 
 function jsonLd(data) {
@@ -249,7 +244,7 @@ function head(page, parts) {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-${parts.analytics}
+<script defer src="/consent.js"></script>
 <title>${escapeHtml(page.title)}</title>
 ${meta('name', 'description', page.description)}
 <link rel="canonical" href="${page.url}">
@@ -297,6 +292,7 @@ const SITE_FOOTER = `<footer class="site-footer">
 <a href="/">Home</a>
 <a href="/blog/">Blog</a>
 <a href="${REPO}" rel="noopener">GitHub</a>
+<a href="/privacy/">Privacy</a>
 </nav>
 <p>Made by <a href="${AUTHOR.url}" rel="author noopener">Kartik Labhshetwar</a></p>
 </footer>`;
@@ -384,7 +380,7 @@ ${others.map((p) => card(p, 3)).join('\n')}
 </section>`
     : '';
   return `${head(page, parts)}
-<body>
+<body data-asks>
 ${SITE_HEADER}
 <main id="main">
 <article class="post">
@@ -443,7 +439,7 @@ function indexPage(posts, parts) {
     ? `<ul class="cards cards-index" role="list">\n${posts.map((p) => card(p, 2)).join('\n')}\n</ul>`
     : '<p class="empty">The first posts are on their way. Until then, the streets are open.</p>';
   return `${head(page, parts)}
-<body>
+<body data-asks>
 ${SITE_HEADER}
 <main id="main">
 <header class="index-header">
@@ -457,6 +453,64 @@ ${CTA}
 ${SITE_FOOTER}
 </body>
 </html>
+`;
+}
+
+const CHOICE = `<section>
+<h2 id="your-choice">Your choice</h2>
+<div>
+<p>May Google Analytics, Microsoft Clarity and Databull set cookies in this browser? The game works the same without them.</p>
+<p class="choice"><button type="button" class="button" data-consent="no" aria-pressed="false">No</button> <button type="button" class="button" data-consent="yes" aria-pressed="false">Yes</button></p>
+<noscript><p>JavaScript is off, so none of them load.</p></noscript>
+</div>
+</section>`;
+
+function privacyPage(privacy, parts) {
+  const url = `${SITE}/privacy/`;
+  const page = {
+    title: `${privacy.title} | Honk Saigon`,
+    socialTitle: `${privacy.title} | Honk Saigon`,
+    description: privacy.description,
+    url,
+    ogType: 'website',
+    image: absolute(privacy.image),
+    imageAlt: privacy.imageAlt,
+    extraMeta: [],
+    markdownHref: '/privacy/index.md',
+    ld: {
+      '@context': 'https://schema.org',
+      '@graph': [
+        { '@type': 'WebPage', name: privacy.title, description: privacy.description, url, dateModified: privacy.updated, inLanguage: 'en', publisher: AUTHOR },
+        breadcrumbs([['Home', `${SITE}/`], [privacy.title, url]]),
+      ],
+    },
+  };
+  return `${head(page, parts)}
+<body>
+${SITE_HEADER}
+<main id="main">
+<header class="index-header">
+<h1>${escapeHtml(privacy.title)}</h1>
+<p class="dek">${escapeHtml(privacy.description)}</p>
+<p class="byline">Last changed <time datetime="${privacy.updated}">${formatDate(privacy.updated)}</time></p>
+</header>
+<div class="prose">
+${CHOICE}
+${inSections(renderMarkdown(privacy.body))}
+</div>
+</main>
+${SITE_FOOTER}
+</body>
+</html>
+`;
+}
+
+function privacyMarkdown(privacy) {
+  return `# ${privacy.title}
+
+${privacy.body}
+
+You can change your answer about cookies on the web at [honksaigon.fun/privacy/](${SITE}/privacy/).
 `;
 }
 
@@ -483,12 +537,12 @@ Read the blog on the web at [honksaigon.fun/blog/](${SITE}/blog/), or [play Honk
 `;
 }
 
-function sitemap(posts, homepageModified) {
+function sitemap(posts, homepageModified, privacy) {
   const entry = (loc, lastmod) => `  <url>\n    <loc>${loc}</loc>\n${lastmod ? `    <lastmod>${lastmod}</lastmod>\n` : ''}  </url>`;
   const newest = posts.map((p) => p.updated).sort().at(-1);
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${[entry(`${SITE}/`, homepageModified), entry(`${SITE}/blog/`, newest), ...posts.map((p) => entry(postUrl(p), p.updated))].join('\n')}
+${[entry(`${SITE}/`, homepageModified), entry(`${SITE}/blog/`, newest), ...posts.map((p) => entry(postUrl(p), p.updated)), entry(`${SITE}/privacy/`, privacy.updated)].join('\n')}
 </urlset>
 `;
 }
@@ -510,7 +564,7 @@ export function updateLlms(llms, posts) {
 }
 
 /** Returns every generated file as a Map of repo-relative path to contents. */
-export function buildSite(posts, homepageHtml, llmsTxt) {
+export function buildSite(posts, homepageHtml, llmsTxt, privacy) {
   const sorted = sortPosts(posts);
   const parts = homepageParts(homepageHtml);
   const files = new Map();
@@ -520,7 +574,9 @@ export function buildSite(posts, homepageHtml, llmsTxt) {
   }
   files.set('public/blog/index.html', indexPage(sorted, parts));
   files.set('public/blog/index.md', indexMarkdown(sorted));
-  files.set('public/sitemap.xml', sitemap(sorted, parts.modified));
+  files.set('public/sitemap.xml', sitemap(sorted, parts.modified, privacy));
+  files.set('public/privacy/index.html', privacyPage(privacy, parts));
+  files.set('public/privacy/index.md', privacyMarkdown(privacy));
   files.set('public/llms.txt', updateLlms(llmsTxt, sorted));
   return files;
 }
@@ -529,7 +585,7 @@ export function buildSite(posts, homepageHtml, llmsTxt) {
 export function main(root) {
   const read = (path) => readFileSync(join(root, path), 'utf8');
   const posts = loadPosts(join(root, 'content/blog'), join(root, 'public'));
-  const files = buildSite(posts, read('index.html'), read('public/llms.txt'));
+  const files = buildSite(posts, read('index.html'), read('public/llms.txt'), parsePost('privacy.md', read('content/privacy.md')));
   const blogDir = join(root, 'public/blog');
   const slugs = new Set(posts.map((p) => p.slug));
   if (existsSync(blogDir)) {
