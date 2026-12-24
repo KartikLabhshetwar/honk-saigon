@@ -12,7 +12,7 @@ import type { Garage } from './garage';
 import { account } from './ui/account';
 import { board } from './ui/board';
 import { contacts } from './ui/contacts';
-import { Counter } from './ui/counter';
+import { Counter, calm } from './ui/counter';
 import { credits } from './ui/credits';
 import { dailyResult, freeResult, nightResult, rank, result } from './ui/finish';
 import { garage } from './ui/garage';
@@ -259,7 +259,7 @@ export class Hud {
 
   contacts(book: Regulars, id: PersonaId, told?: number) {
     this.screen('sheet contacts', contacts(book, id, told));
-    if (told !== undefined) this.el.card.querySelector('.words')!.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (told !== undefined) this.el.card.querySelector('.words')!.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' });
   }
 
   /** The shop for the bike. What was bought just now is paid from the savings before the player's eyes. */

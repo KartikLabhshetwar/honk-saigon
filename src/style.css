@@ -634,6 +634,6 @@ body:has(#overlay[data-on~="sheet"]) #hud { visibility: hidden; }
 @keyframes note { 0% { opacity: 0; } 8%, 80% { opacity: 1; } 100% { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
   .bonus.gain, .card .note.on, .count.pop, .chain.banked, .chain.lost { animation-duration: 1.4s !important; }
 }

@@ -1,4 +1,5 @@
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
+/** The player asked for less motion. */
+export const calm = matchMedia('(prefers-reduced-motion: reduce)');
 /** How long a sum runs, in milliseconds: at least, and more for every digit it gains or loses. */
 const RUN = 260;
 const PER_DIGIT = 140;
