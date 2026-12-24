@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  Break, Fn, If, Loop, abs, asin, atan, attribute, cameraFar, cameraPosition, cameraViewMatrix, convertToTexture, cos, dFdx, dFdy, deltaTime, exp, exp2, float, floor, fog, frameId, frontFacing, hash, instanceIndex, int, interleavedGradientNoise, ivec2, log2, mix, mod, mrt, normalLocal, normalWorld, overrideNodes, perspectiveDepthToViewZ,
+  Break, Fn, If, Loop, abs, asin, atan, attribute, cameraFar, cameraPosition, cameraViewMatrix, cameraWorldMatrix, convertToTexture, cos, dFdx, dFdy, deltaTime, exp, exp2, float, floor, fog, frameId, frontFacing, hash, instanceIndex, int, interleavedGradientNoise, ivec2, log2, mix, mod, mrt, normalLocal, normalWorld, overrideNodes, perspectiveDepthToViewZ,
   max, normalGeometry, normalMap, normalView, normalViewGeometry, normalWorldGeometry, output, pass, positionGeometry, positionLocal, positionPrevious, positionView, positionViewDirection, positionWorld, reflect, renderGroup, renderOutput, rotate, screenCoordinate, screenSize, screenUV, select, sin, smoothstep, step, texture, time, uint, uniform, uv, varying, vec2, vec3, vec4, velocity, viewZToPerspectiveDepth, vogelDiskSample,
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -788,14 +788,22 @@ export class Sky {
   }
 }
 
-/** What flies through the air: dry leaves, blossom, leaves that the storm tears off, or confetti. */
-const FLYING = { leaves: [0xc8622a, 0xd9a441], blossom: [0xf0b62a, 0xe58fa4], torn: [0x3f5a1e, 0x7d7a2c], confetti: [0xd8141a, 0xf5c518] };
+/** What flies through the air: dry leaves, blossom, leaves that the storm tears off, or confetti. Each has two colours, a share of all the pieces, a way to catch the lamps, a breadth and a length, and how many metres the cloud of them measures. */
+const FLYING = {
+  leaves: { tints: [0xc8622a, 0xd9a441], share: 0.09, shine: 1, scale: [1, 1], room: 44 },
+  blossom: { tints: [0xf0b62a, 0xf09cb2], share: 0.45, shine: 1, scale: [1.3, 1.1], room: 44 },
+  torn: { tints: [0x3f5a1e, 0x7d7a2c], share: 0.21, shine: 1, scale: [1, 1], room: 44 },
+  confetti: { tints: [0xf0201c, 0xffd21e], share: 1, shine: 5, scale: [2.5, 1.25], room: 25 },
+};
 export type Litter = keyof typeof FLYING;
 
-/** Leaves and petals that drift around the camera and catch the light. */
+/** Leaves and petals that drift past the camera and catch the light. */
 export class Petals {
   private mesh: THREE.InstancedMesh;
-  private tints = FLYING.leaves.map((hex) => uniform(new THREE.Color(hex)));
+  private tints = FLYING.leaves.tints.map((hex) => uniform(new THREE.Color(hex)));
+  private shine = uniform(1);
+  private scale = uniform(new THREE.Vector2(1, 1));
+  private room = uniform(FLYING.leaves.room);
   /** The share of them that flies. */
   private fill = uniform(1);
 
@@ -807,23 +815,27 @@ export class Petals {
     const m = solid({ side: THREE.DoubleSide });
     const i = float(instanceIndex);
     const seed: any = vec3(hash(i), hash(i.add(711)), hash(i.add(1931)));
-    const box = vec3(44, 15, 44);
-    const cam = vec3(cameraPosition.x, 0, cameraPosition.z);
-    const half = vec3(22, 0, 22);
-    const size: any = seed.z.mul(0.7).add(0.7).mul(smoothstep(0, 0.12, (this.fill as any).sub(seed.x.mul(0.88))));
+    const box: any = vec3(1, 0.34, 1).mul(this.room);
+    const half: any = vec3(0.5, 0, 0.5).mul(this.room);
+    const ahead: any = (cameraWorldMatrix as any).mul(vec4(0, 0, -1, 0)).xyz;
+    const middle: any = vec3(cameraPosition.x, 0, cameraPosition.z).add(vec3(ahead.x, 0, ahead.z).mul(this.room).mul(0.36));
+    const size: any = seed.z.mul(0.7).add(0.7).mul(smoothstep(0, 0.03, (this.fill as any).sub(i.mul(0.97 / count))));
     const blown = (t: any, carried: any) => {
       const sway: any = sin(t.mul(0.9).add(seed.x.mul(6.283)));
-      const drift: any = vec3(carried.x.add(sway.mul(0.9)), t.mul(seed.y.mul(0.6).add(0.55)).negate(), carried.y.add(sway.mul(0.6)));
-      const at = (mod as any)(seed.mul(box).add(drift).sub(cam).add(half), box).sub(half).add(cam);
+      const drift: any = vec3(carried.x.add(sway.mul(0.9)), t.mul(seed.z.mul(0.6).add(0.55)).negate(), carried.y.add(sway.mul(0.6)));
+      const from: any = (mod as any)(seed.mul(box).add(drift).sub(middle).add(half), box).sub(half);
+      const at = from.add(middle);
+      const rim: any = max(from.x.abs(), from.z.abs()).div(this.room);
+      const seen = smoothstep(1.6, 4.5, at.sub(cameraPosition).length()).mul(smoothstep(0.5, 0.44, rim));
       const spin = vec3(t.mul(seed.x.mul(2).add(1)), t.mul(seed.y.mul(2.4)), seed.z.mul(6.283)) as any;
-      return (rotate as any)(positionGeometry.mul(size).mul(smoothstep(1.6, 4.5, at.sub(cameraPosition).length())), spin).add(at);
+      return (rotate as any)((positionGeometry as any).mul(vec3(this.scale, 1)).mul(size).mul(seen), spin).add(at);
     };
     m.positionNode = Fn((builder: any) => {
       if (builder.needsPreviousData()) positionPrevious.assign(blown((time as any).sub(deltaTime), (mood.drift as any).zw));
       return blown(time, (mood.drift as any).xy);
     })();
     m.colorNode = mix(this.tints[0], this.tints[1], step(0.6, seed.y));
-    m.emissiveNode = (m.colorNode as any).mul(lamplight);
+    m.emissiveNode = (m.colorNode as any).mul(lamplight).mul(this.shine);
     this.mesh = new THREE.InstancedMesh(new THREE.ShapeGeometry(shape, 3), m, count);
     this.mesh.frustumCulled = false;
     const identity = new THREE.Matrix4();
@@ -833,8 +845,12 @@ export class Petals {
 
   /** Chooses what flies, and how much of it. Rain beats dry leaves and petals to the ground. */
   set(what: Litter, fill: number, wet: number) {
-    this.tints.forEach((tint, i) => tint.value.setHex(FLYING[what][i]));
-    this.fill.value = what === 'leaves' || what === 'blossom' ? fill * Math.max(0, 1 - wet * 2.5) : fill;
+    const { tints, share, shine, scale, room } = FLYING[what];
+    this.tints.forEach((tint, i) => tint.value.setHex(tints[i]));
+    this.shine.value = shine;
+    this.scale.value.set(scale[0], scale[1]);
+    this.room.value = room;
+    this.fill.value = share * fill * (what === 'leaves' || what === 'blossom' ? Math.max(0, 1 - wet * 2.5) : 1);
     this.mesh.visible = this.fill.value > 0;
   }
 }

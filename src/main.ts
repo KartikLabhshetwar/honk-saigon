@@ -70,7 +70,7 @@ const city = await buildCity(scene, assets, coarse);
 const lanes = new Lanes(scene, city.paint);
 loading(0.92);
 const heavens = new Sky(scene, renderer);
-const petals = new Petals(scene, coarse ? 90 : 220);
+const petals = new Petals(scene, coarse ? 800 : 2000);
 const rain = new Rain(scene, coarse ? 900 : 3200);
 const effects = new Effects(scene);
 const view = new Finish(renderer, scene, camera, coarse);
