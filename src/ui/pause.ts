@@ -1,5 +1,5 @@
 /** The shift stands still. */
-export const pause = (muted: boolean, free: boolean) => `<h2>Paused</h2>
+export const pause = (muted: boolean, free: boolean) => `<h1>Paused</h1>
       <div class="buttons">
         <button class="primary" data-action="resume">Resume</button>
         <button class="text" data-action="howto">How to play</button>
