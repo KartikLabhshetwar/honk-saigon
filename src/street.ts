@@ -1,9 +1,9 @@
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, attribute, cameraViewMatrix, dFdx, dFdy, float, floor, mix, normalGeometry, positionGeometry, positionWorld, smoothstep, step, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, attribute, cameraViewMatrix, dFdx, dFdy, exp2, float, floor, mix, normalGeometry, positionGeometry, positionWorld, smoothstep, step, vec2, vec3, vec4 } from 'three/tsl';
 import { COATS, streetParts, type Assets } from './assets';
 import { CELL, GRID, HALF_BLOCK, KERB, LOT, ORIGIN, ROAD, SIDES, addSolid, blockCenter, makeRng, nodePos } from './city';
 import { Crowd, type Passer, type Pavement } from './crowd';
-import { boardMaterial, lamplight, lay, mirrored, mood, onStreet, paint, relief, ripples, solid, streetMaterial, surface, type Surface } from './look';
+import { boardMaterial, finer, lamplight, lay, mirrored, mood, onStreet, paint, relief, ripples, rooted, solid, streetMaterial, surface, type Surface } from './look';
 import { Boxes } from './mesh';
 import { dice, nearest, soft } from './noise';
 import { Scenery, type Spot } from './scenery';
@@ -71,7 +71,7 @@ function asphalt(photo: Surface, dirt: Surface) {
     const old: any = smoothstep(0.12, 0.4, broad.add(mid.mul(0.55)).add(bend.mul(0.3))).mul(cut.oneMinus()).toVar();
     const rough: any = near.tone.sub(1).mul(0.004).toVar();
     const spot: any = vec2(p.x.add(bend.mul(0.26)).add(fine.mul(0.16)).add(jag.mul(0.05)), p.z.add(mid.mul(0.5)).sub(fine.mul(0.12)).add(jag.mul(0.06))).mul(WEB).toVar();
-    const [right, down]: any[] = [dFdx(p.xz).mul(WEB).toVar(), dFdy(p.xz).mul(WEB).toVar()];
+    const [right, down]: any[] = [dFdx(p.xz), dFdy(p.xz)].map((step: any) => step.mul(exp2(finer).mul(WEB)).toVar());
     If(old.greaterThan(0), () => {
       const { first, second } = nearest(spot);
       const gap = second.length().sub(first.length()).add(rough).max(0);
@@ -307,6 +307,7 @@ export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: bool
   const own = { bike0: assets.asleep, bike1: assets.asleep, cables: wire, drops: wire };
   const scenery = new Scenery(scene, { parts, solid: streetMaterial(sheet, bump), leaf: streetMaterial(sheet, bump, 'leaf'), own, shade }, spots, coarse ? 28 : 54);
   const chunks = scene.children.filter((o) => o instanceof THREE.Group).flatMap((g) => g.children.filter((m) => m instanceof THREE.InstancedMesh));
+  for (const { material } of chunks) rooted(material as THREE.NodeMaterial);
   const ends = new Set(chunks.filter(({ boundingSphere }) => Math.max(...boundingSphere!.center.toArray().map(Math.abs)) > CELL - ORIGIN));
   const crowd = new Crowd(scene, passers, assets, coarse);
   return {

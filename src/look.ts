@@ -1,12 +1,12 @@
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, Loop, abs, asin, atan, attribute, cameraPosition, cameraViewMatrix, convertToTexture, cos, dFdx, dFdy, deltaTime, exp, float, floor, fog, frameId, frontFacing, hash, instanceIndex, int, interleavedGradientNoise, log2, mix, mod, mrt, normalLocal, normalWorld,
-  max, normalGeometry, normalMap, normalView, normalViewGeometry, normalWorldGeometry, output, pass, positionGeometry, positionLocal, positionPrevious, positionView, positionViewDirection, positionWorld, reflect, renderOutput, rotate, screenCoordinate, screenSize, screenUV, select, sin, smoothstep, step, texture, time, uint, uniform, uv, varying, vec2, vec3, vec4, velocity, vogelDiskSample,
+  Fn, If, Loop, abs, asin, atan, attribute, cameraPosition, cameraViewMatrix, convertToTexture, cos, dFdx, dFdy, deltaTime, exp, exp2, float, floor, fog, frameId, frontFacing, hash, instanceIndex, int, interleavedGradientNoise, ivec2, log2, mix, mod, mrt, normalLocal, normalWorld, overrideNodes, perspectiveDepthToViewZ,
+  max, normalGeometry, normalMap, normalView, normalViewGeometry, normalWorldGeometry, output, pass, positionGeometry, positionLocal, positionPrevious, positionView, positionViewDirection, positionWorld, reflect, renderGroup, renderOutput, rotate, screenCoordinate, screenSize, screenUV, select, sin, smoothstep, step, texture, time, uint, uniform, uv, varying, vec2, vec3, vec4, velocity, viewZToPerspectiveDepth, vogelDiskSample,
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
-import { traa } from 'three/addons/tsl/display/TRAANode.js';
+import { taau } from 'three/addons/tsl/display/TAAUNode.js';
 import { CELL, LOT, ORIGIN } from './city';
 import type { Level } from './levels';
 import { dice, soft } from './noise';
@@ -23,6 +23,11 @@ export const mood = {
   beacons: [uniform(new THREE.Vector3()), uniform(new THREE.Vector3())],
   flash: uniform(new THREE.Color(0, 0, 0)),
 };
+
+/** How many times photos are halved less often than the points drawn anew ask for. The frames laid over each other bring that detail back. */
+export const finer: any = uniform(0);
+
+const photo = (map: THREE.Texture, at?: any): any => texture(map, at).bias(finer);
 
 const loader = new THREE.TextureLoader();
 
@@ -66,9 +71,9 @@ export function lay({ grey, bump }: Surface, size: number, depth = 1) {
   const at: any = facing(n, p.xz, p.zy, p.xy).div(size);
   const across = facing(n, vec3(1, 0, 0), vec3(0, 0, 1), vec3(1, 0, 0));
   const up = facing(n, vec3(0, 0, 1), vec3(0, 1, 0), vec3(0, 1, 0));
-  const tilt: any = texture(bump, at).xy.mul(2).sub(1).mul(depth);
+  const tilt: any = photo(bump, at).xy.mul(2).sub(1).mul(depth);
   const bent = n.add(across.mul(tilt.x)).add(up.mul(tilt.y)).normalize();
-  return { tone: texture(grey, at).r.mul(2) as any, normal: (cameraViewMatrix as any).transformDirection(bent) };
+  return { tone: photo(grey, at).r.mul(2), normal: (cameraViewMatrix as any).transformDirection(bent) };
 }
 
 /** Metres from the middle of the nearest street (x) and metres along it (y), with a number of its own for every street (z). */
@@ -291,6 +296,16 @@ export const solid = ({ side = THREE.FrontSide, roughness = 0.82 }: { side?: THR
 
 const WHITE = new THREE.Color(1, 1, 1);
 const GOLDEN = 0.618034;
+const seenNow = uniform(new THREE.Matrix4()).setGroup(renderGroup);
+const seenBefore = uniform(new THREE.Matrix4()).setGroup(renderGroup);
+
+/** Marks the material of things that never move: how far they shift in the picture follows from the camera alone, which spares every corner of theirs two positions. */
+export function rooted<M extends THREE.NodeMaterial>(m: M) {
+  const at: any = vec4(positionWorld, 1);
+  const [now, before]: any[] = [seenNow.mul(at), seenBefore.mul(at)];
+  m.mrtNode = mrt({ velocity: vec4(now.xy.div(now.w).sub(before.xy.div(before.w)), 0, 1) });
+  return m;
+}
 
 /** Noise from pixel to pixel that also turns from frame to frame, so that frames laid over each other smooth it out. */
 const restless: any = interleavedGradientNoise(screenCoordinate.xy).add(float(frameId.mod(uint(64))).mul(GOLDEN)).fract();
@@ -320,9 +335,9 @@ export function clothMaterial(map: THREE.Texture, bump: THREE.Texture, crowd = f
   const m = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.5 });
   const look: any = attribute('look', 'vec4');
   const dye: any = crowd ? attribute('dye', 'vec3') : own('dye', WHITE);
-  const image: any = texture(map);
+  const image = photo(map);
   m.colorNode = vec4(image.rgb.mul(mix(vec3(1), dye, look.z)), image.a);
-  m.normalNode = creased(embossed(texture(bump)));
+  m.normalNode = creased(embossed(photo(bump)));
   m.roughnessNode = look.x;
   m.metalnessNode = look.y;
   m.emissiveNode = (m.colorNode as any).rgb.mul(lamplight);
@@ -355,13 +370,13 @@ function plated(map: THREE.Texture, seed: any) {
   const at: any = uv();
   const lines: any = varying((floor((vec2(hash(seed), hash(seed.add(97))) as any).mul(7)) as any).add(1).div(8));
   const plate = step(0.49, at.x).mul(step(at.y, 0.126));
-  return texture(map, at.add(vec2(0, mix(lines.x, lines.y, step(0.0625, at.y)).mul(plate)))).grad(dFdx(at), dFdy(at));
+  return texture(map, at.add(vec2(0, mix(lines.x, lines.y, step(0.0625, at.y)).mul(plate)))).grad(dFdx(at).mul(exp2(finer)), dFdy(at).mul(exp2(finer)));
 }
 
 /** Lacquer, chrome, rubber and glass of vehicles: `tone` holds colour and how open a point is to the sky, `look` roughness, metal, how much of the `dye` it takes and how much it shines. */
 export function machineMaterial(map: THREE.Texture, use: 'one' | 'many' | 'parked') {
   const m = new THREE.MeshStandardNodeMaterial();
-  if (use === 'parked') m.positionNode = stand();
+  if (use === 'parked') rooted(m).positionNode = stand();
   const look: any = attribute('look', 'vec4');
   const tone: any = attribute('tone', 'vec4');
   const dye: any = use === 'one' ? own('dye', WHITE) : attribute('dye', 'vec3');
@@ -370,7 +385,7 @@ export function machineMaterial(map: THREE.Texture, use: 'one' | 'many' | 'parke
   const speck: any = soft(at.mul(23)).mul(0.5).add(soft(at.mul(7)).mul(0.5));
   const dust = low.mul(speck.mul(0.5).add(0.42)).clamp(0, 1).mul(0.62);
   const lot: any = attribute('place', 'vec4');
-  const image: any = use === 'one' ? texture(map) : plated(map, use === 'many' ? float(instanceIndex).add(dye.x.mul(4096)) : lot.x.mul(7).add(lot.z.mul(13)).abs());
+  const image: any = use === 'one' ? photo(map) : plated(map, use === 'many' ? float(instanceIndex).add(dye.x.mul(4096)) : lot.x.mul(7).add(lot.z.mul(13)).abs());
   const paint: any = tone.rgb.mul(image.rgb).mul(mix(vec3(1), dye, look.z));
   const film = dust.mul(look.y.mul(0.5).oneMinus());
   m.colorNode = mix(paint, vec3(0.17, 0.135, 0.1), film).mul(tone.w.mul(0.45).add(0.55));
@@ -403,7 +418,7 @@ function shrunk(map: THREE.Texture) {
   const { width, height } = map.image as HTMLImageElement;
   const at: any = uv().mul(vec2(width, height));
   const [across, down]: any[] = [dFdx(at), dFdy(at)];
-  return log2(across.dot(across).max(down.dot(down)).max(1)).mul(0.5);
+  return log2(across.dot(across).max(down.dot(down)).max(1)).mul(0.5).add(finer).max(0);
 }
 
 /** How far a flat face is turned towards the camera: 0 is edge-on. */
@@ -422,8 +437,8 @@ export function streetMaterial(map: THREE.Texture, bump: THREE.Texture, use: 'so
   const dye: any = attribute('dye', 'vec3');
   const colour: any = attribute('lamp', 'vec3');
   const lamp = abs(colour).mul(mix(step(0, colour.x).mul(LAMPS[0]), float(LAMPS[1]), mood.night));
-  const image: any = leaf ? texture(map).bias(float(-0.7)) : texture(map);
-  const shape: any = texture(bump);
+  const image: any = leaf ? texture(map).bias(finer.sub(0.7)) : photo(map);
+  const shape = photo(bump);
   const p: any = positionWorld;
   const speck: any = soft(p.mul(9)).mul(0.5).add(soft(p.mul(2.3)).mul(0.5));
   m.positionNode = leaf ? stand(breeze) : use === 'wire' ? stand(taut) : stand();
@@ -447,7 +462,7 @@ export function streetMaterial(map: THREE.Texture, bump: THREE.Texture, use: 'so
   }
   const lit = tone.rgb.mul(image.rgb).mul(look.w.mul(look.w)).mul(lamp).add(paint.mul(lamplight).mul(tone.w));
   m.emissiveNode = use === 'wire' ? lit : lit.add(glazing(shape.z.lessThan(0.1).and(look.w.greaterThan(0.4))));
-  return m;
+  return rooted(m);
 }
 
 const [RED, GREEN, BLUE] = [0xff0000, 0x00ff00, 0x0000ff].map((hex) => new THREE.Color(hex));
@@ -457,8 +472,8 @@ export function eventMaterial(map: THREE.Texture, bump: THREE.Texture) {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.5 });
   const look: any = attribute('look', 'vec4');
   const tone: any = attribute('tone', 'vec4');
-  const image: any = texture(map);
-  const shape: any = texture(bump);
+  const image = photo(map);
+  const shape = photo(bump);
   const hair: any = (normalGeometry as any).length().lessThan(0.75);
   const paint: any = tone.rgb.mul(own('main', RED).mul(image.r).add(own('trim', GREEN).mul(image.g)).add(own('pale', BLUE).mul(image.b))).mul(select(hair, float(1.5), select(frontFacing.or(look.z.greaterThan(0.9)), float(1), float(0.4)))).min(0.7);
   const tilt = shape.xy.mul(2).sub(1);
@@ -489,7 +504,7 @@ export function boardMaterial(map: THREE.Texture) {
   const m = solid();
   const cell: any = attribute('cell', 'vec4');
   const face: any = step(0.5, abs(normalGeometry.z));
-  const image: any = texture(map, cell.xy.add(uv().mul(cell.zw)));
+  const image = photo(map, cell.xy.add(uv().mul(cell.zw)));
   const p: any = positionWorld;
   const grime: any = soft(p.mul(vec3(3, 0.6, 3))).mul(0.5).add(soft(p.mul(1.1)).mul(0.5));
   m.colorNode = mix(vec3(0.16, 0.165, 0.17), image.rgb.mul(grime.mul(0.22).add(0.86)), face);
@@ -790,6 +805,24 @@ function calmed(shade: any, away: (at: any) => any) {
   })();
 }
 
+/** Reads between the points of a picture without softening it, by a curve through the four nearest points each way. */
+function keenly(image: any, at: any): any {
+  const size: any = vec2(image.size()).toVar();
+  const spot: any = at.mul(size).toVar();
+  const middle: any = floor(spot.sub(0.5)).add(0.5).toVar();
+  const f: any = spot.sub(middle).toVar();
+  const before = f.mul(f.mul(f.mul(-0.5).add(1)).sub(0.5)).toVar();
+  const second = f.mul(f.mul(f.mul(-1.5).add(2)).add(0.5)).toVar();
+  const after = f.mul(f).mul(f.mul(0.5).sub(0.5)).toVar();
+  const both = before.add(after).oneMinus().toVar();
+  const near = middle.add(second.div(both)).div(size).toVar();
+  const low = middle.sub(1).div(size).toVar();
+  const high = middle.add(2).div(size).toVar();
+  const taps: [any, any, any][] = [[near.x, near.y, both.x.mul(both.y)], [near.x, low.y, both.x.mul(before.y)], [low.x, near.y, before.x.mul(both.y)], [high.x, near.y, after.x.mul(both.y)], [near.x, high.y, both.x.mul(after.y)]];
+  const sum = taps.map(([x, y, w]) => image.sample(vec2(x, y)).mul(w)).reduce((a, b) => a.add(b));
+  return sum.div(taps.map((t) => t[2]).reduce((a, b) => a.add(b))).max(0);
+}
+
 /** Brings back the fine detail that smoothing over time takes away, as far as the points next to it leave room for more contrast. */
 function crisp(image: any): any {
   const packed = (x: number, y: number): any => {
@@ -806,6 +839,40 @@ function crisp(image: any): any {
   const lobe = room.x.min(room.y).min(room.z).clamp(0, 0.1875).mul(alone.mul(0.5).sub(1)).toVar();
   const c = sum.mul(lobe).add(here).div(lobe.mul(4).add(1)).clamp(0, high.max(0.7)).toVar();
   return c.mul(c).div(c.mul(c).oneMinus());
+}
+
+/** Brightness and two tints of a colour, and the colour that belongs to them. */
+const tinted = (c: any): any => vec3(c.dot(vec3(0.25, 0.5, 0.25)), c.r.sub(c.b).mul(0.5), c.dot(vec3(-0.25, 0.5, -0.25)));
+const plain = (t: any): any => vec3(t.x.add(t.y).sub(t.z), t.x.add(t.z), t.x.sub(t.y).sub(t.z));
+
+/** Rebuilds the full picture out of the frames before it from a street that is drawn with fewer points. The past is read keenly, or everything that moves would grow softer from frame to frame, but it keeps to the colours that are there now. `moved` also says how much nearer a thing has come by itself, or whoever rides along with the camera would pass for someone who has just come into sight. */
+function rebuilt(image: any, depth: any, moved: any, camera: THREE.Camera): any {
+  const steady: any = taau(image, depth, moved, camera);
+  const past = steady._historyTextureNode;
+  const track = steady._reprojection;
+  const { getHistoryUV, getPreviousDepth } = track;
+  let spot: any;
+  track.getHistoryUV = (at: any, texel: any) => getHistoryUV.call(track, at, (spot = texel));
+  track.getPreviousDepth = (at: any, lens: any) => {
+    const [near, far] = [lens.x, lens.y];
+    const z: any = perspectiveDepthToViewZ(getPreviousDepth.call(track, at, lens), near, far);
+    return viewZToPerspectiveDepth(z.add(moved.load(spot).z), near, far);
+  };
+  steady._historyTextureNode = {
+    size: () => past.size(),
+    sample: (at: any) => {
+      const size: any = ivec2(image.size());
+      const here: any = ivec2((uv() as any).mul(vec2(size)).sub(steady._jitterOffset.add(0.5)).round());
+      const around = [-1, 0, 1].flatMap((x) => [-1, 0, 1].map((y) => tinted(image.load(here.add(ivec2(x, y)).clamp(ivec2(0), size.sub(1))).rgb).toVar()));
+      const [low, high] = [around.reduce((a, b) => a.min(b)), around.reduce((a, b) => a.max(b))];
+      return vec4(plain(tinted(keenly(past, at).rgb).clamp(low, high)), 1);
+    },
+    set value(picture: THREE.Texture) {
+      past.value = picture;
+    },
+  };
+  steady.currentFrameWeight = 0.06;
+  return steady.getTextureNode();
 }
 
 /** Softens what the lens is not focused on. Sharp things in front do not bleed into the soft street behind them. */
@@ -832,6 +899,17 @@ function throughLens(image: any, away: (at: any) => any, focus: any, open: any) 
   })();
 }
 
+/** What follows from where a point stands in the world is worked out for every pixel, because handing it on from every corner of every triangle takes longer. */
+const SPARED = overrideNodes(
+  (
+    [
+      [positionView, (cameraViewMatrix as any).mul(vec4(positionWorld, 1)).xyz],
+      [positionViewDirection, (cameraViewMatrix as any).mul(vec4((cameraPosition as any).sub(positionWorld), 0)).xyz.normalize()],
+      [normalWorldGeometry, (normalViewGeometry as any).transformNormalByInverseViewMatrix(cameraViewMatrix).normalize()],
+    ] as [any, any][]
+  ).map(([given, worked]) => [given, (builder: any) => (builder.shaderStage === 'fragment' ? worked : given)]),
+) as any;
+
 /** Final image, as if filmed: contact shadow, a lens that can focus, motion blur, glow around bright light, film curve, grain and a soft vignette. */
 export class Finish {
   private glare = uniform(0.2);
@@ -843,26 +921,36 @@ export class Finish {
   private focus = uniform(4);
   private open = uniform(0);
   private sight = new THREE.Vector3();
+  private camera: THREE.Camera;
   private pipeline: THREE.RenderPipeline;
+  /** Draws the street anew with only this share of the picture's points across, from 0.5 to 1. The rest comes from the frames before. */
+  draw: (share: number) => void = () => {};
 
   constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, coarse: boolean) {
+    this.camera = camera;
     const scenePass = pass(scene, camera, { samples: coarse ? 4 : 0 });
-    const leap = positionWorld.distance((velocity as any).previousModelWorldMatrix.mul(positionPrevious).xyz);
-    scenePass.setMRT(mrt({ output, velocity: vec4(velocity.mul(step(leap, LEAP)), 0, 1) }).setBlendMode('velocity', new THREE.BlendMode(THREE.MaterialBlending)));
+    scenePass.contextNode = SPARED;
+    const stride: any = positionWorld.sub((velocity as any).previousModelWorldMatrix.mul(positionPrevious).xyz);
+    const nearer = (cameraViewMatrix as any).mul(vec4(stride, 0)).z;
+    scenePass.setMRT(mrt({ output, velocity: vec4((vec3(velocity, nearer) as any).mul(step(stride.length(), LEAP)), 1) }).setBlendMode('velocity', new THREE.BlendMode(THREE.MaterialBlending)));
     const moved: any = scenePass.getTextureNode('velocity');
     let image: any = scenePass.getTextureNode('output');
     if (!coarse) {
       const depth = scenePass.getTextureNode('depth');
       const contact = ao(depth, null as any, camera);
-      contact.resolutionScale = 0.5;
       contact.radius.value = 0.9;
       contact.thickness.value = 1.2;
       contact.samples.value = 12;
       contact.useTemporalFiltering = true;
       const away = metres(depth, camera as THREE.PerspectiveCamera);
       const open = calmed(contact.getTextureNode(), away);
-      const shaded = vec4(image.rgb.mul(mix(float(1), open, smoothstep(2.4, 0.7, image.r))), 1);
-      image = convertToTexture(throughLens((traa(shaded as any, depth, moved, camera) as any).getTextureNode(), away, this.focus, this.open));
+      const shaded: any = convertToTexture(vec4(image.rgb.mul(mix(float(1), open, smoothstep(2.4, 0.7, image.r))), 1) as any);
+      image = convertToTexture(throughLens(rebuilt(shaded, depth, moved, camera), away, this.focus, this.open));
+      this.draw = (share) => {
+        for (const part of [scenePass, shaded]) part.setResolutionScale(share);
+        contact.resolutionScale = share / 2;
+        finer.value = Math.log2(share);
+      };
     }
     const taps = coarse ? 5 : 8;
     const smear = (from: any, reach: number): any => Fn(() => {
@@ -910,6 +998,9 @@ export class Finish {
   }
 
   render(dt: number) {
+    this.camera.updateMatrixWorld();
+    seenBefore.value.copy(seenNow.value);
+    seenNow.value.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
     this.shutter.value = dt > 0 ? SHUTTER * Math.min(2, 1 / 60 / dt) : 0;
     this.pipeline.render();
   }

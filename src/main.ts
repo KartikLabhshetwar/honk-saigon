@@ -17,6 +17,7 @@ import { Run, loadGoals } from './goals';
 import { dailyLevel, dailyRng, dayNumber, finishDaily, loadDaily, shareText, startDaily } from './daily';
 import { bank, buyUpgrade, choosePaint, loadGarage, paintColor, perks, saveGarage, type UpgradeId } from './garage';
 import { StreetEvents } from './events';
+import { steady } from './show';
 import { Effects } from './effects';
 import { Net } from './net';
 import type { Shift } from './ui/journey';
@@ -35,10 +36,6 @@ THREE.DefaultLoadingManager.onProgress = (_url, loaded, total) => loading((loade
 const root = document.querySelector<HTMLElement>('#app')!;
 root.replaceChildren();
 const renderer = new THREE.WebGPURenderer({ antialias: false });
-const RATIOS = [1.5, 1.2, 1];
-let sharpness = 0;
-let late = 0;
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, RATIOS[0]));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 root.appendChild(renderer.domElement);
@@ -51,7 +48,7 @@ const sun = new THREE.DirectionalLight(0xffd6a0, 2.4);
 sun.castShadow = true;
 sun.shadow.normalBias = coarse ? 0.07 : 0.03;
 sun.shadow.bias = -0.0004;
-sun.shadow.mapSize.setScalar(coarse ? 1024 : 4096);
+sun.shadow.mapSize.setScalar(coarse ? 1024 : 3072);
 sun.shadow.radius = 2.5;
 soften(sun.shadow, coarse);
 Object.assign(sun.shadow.camera, { left: -62, right: 62, top: 46, bottom: -46, near: 1, far: 320 });
@@ -78,6 +75,11 @@ const net = new Net();
 const account = net.refresh();
 const cruise = new Cruise();
 const events = new StreetEvents(scene, assets, coarse);
+/** How finely the game is drawn, from the best down: points of the picture to a point of the page, and how many of those are drawn anew in every frame. */
+const GRADES = coarse ? [[1.5, 1.5], [1.2, 1.2], [1, 1], [0.8, 0.8]] : [[1.5, 1], [1.5, 0.8], [1.2, 0.65], [1, 0.55]];
+let grade = 0;
+let late = 0;
+let beat = 1 / 60;
 const COUNTDOWN = 3;
 const LOOK_AHEAD = 24;
 const ARRIVING = 18;
@@ -239,6 +241,7 @@ async function greet() {
 
 function ride() {
   state = 'countdown';
+  refine(grade - 1);
   setOut();
   bike.updateCamera(camera, 0, true);
   if (daily) daily.scored = startDaily(daily.day);
@@ -556,13 +559,37 @@ function play(dt: number) {
   }
 }
 
-/** Draws a smaller picture when frames keep arriving late. */
-function keepPace(dt: number) {
-  late = dt > 0.02 ? late + dt : Math.max(0, late - dt / 2);
-  if (late < 1.5 || sharpness === RATIOS.length - 1) return;
+/** Draws the game more or less finely. */
+function refine(to: number) {
+  grade = Math.max(0, to);
   late = 0;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, RATIOS[++sharpness]));
-  if (!coarse) sun.shadow.mapSize.setScalar(2048);
+  const [shown, drawn] = GRADES[grade];
+  const ratio = Math.min(window.devicePixelRatio, shown);
+  renderer.setPixelRatio(ratio);
+  view.draw(Math.min(1, drawn / ratio));
+  if (!coarse) sun.shadow.mapSize.setScalar(grade ? 2048 : 3072);
+}
+
+/** Draws less finely when frames keep arriving late: at first already when the screen could show more of them, after that only below 50 a second. */
+function keepPace(dt: number) {
+  beat += (dt - beat) * (dt < beat ? 0.03 : 0.002);
+  late = dt > (grade ? 0.02 : Math.min(0.02, beat * 1.4)) ? late + dt : Math.max(0, late - dt / 2);
+  if (late > 1.5 && grade < GRADES.length - 1) refine(grade + 1);
+}
+
+let rehearsed = true;
+
+/** Draws everything once, hidden things too, so that nothing has to be made ready in the middle of a ride. */
+function drawAll() {
+  const before: [THREE.Object3D, boolean, boolean][] = [];
+  scene.traverse((o) => {
+    before.push([o, o.visible, o.frustumCulled]);
+    o.visible = true;
+    o.frustumCulled = false;
+  });
+  view.render(0);
+  for (const [o, visible, frustumCulled] of before) Object.assign(o, { visible, frustumCulled });
+  rehearsed = true;
 }
 
 const timer = new THREE.Timer();
@@ -632,18 +659,23 @@ renderer.setAnimationLoop((time) => {
   heavens.follow(camera.position);
   city.look(camera, coarse ? 200 : 300);
   traffic.look(camera, coarse ? 26 : 45);
-  view.render(state === 'pause' ? 0 : dt);
+  if (rehearsed) view.render(state === 'pause' ? 0 : dt);
+  else drawAll();
 });
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
+  refine(grade);
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
+refine(0);
 bike.setPaint(paintColor(garage));
 showMenu();
 await lit;
+rehearsed = false;
+await steady();
 loading(1);
 view.render(0);
 setTimeout(() => boot.classList.add('done'), 350);
