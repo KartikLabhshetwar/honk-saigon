@@ -159,7 +159,7 @@ button {
 .combo { font-weight: 800; color: var(--amber); min-height: 1.4em; }
 .pace { display: block; color: var(--green); }
 .pace.behind { color: var(--red); }
-.chain { opacity: 0; transform: translateX(0.6em); transition: opacity 0.35s, transform 0.4s var(--ease); font-weight: 800; }
+.chain { opacity: 0; transform: translateX(0.6em); transition: opacity 0.35s, transform 0.4s var(--ease); font-weight: 800; white-space: nowrap; }
 .chain b { font-size: 1.5em; }
 .chain .line { margin: 0.2em 0 0.2em auto; width: 9em; }
 .chain .line i { transform-origin: right; transition: none; }
@@ -502,7 +502,7 @@ body:has(#overlay[data-on~="sheet"]) #hud { visibility: hidden; }
   .pad .gas { width: min(98px, 24vw); height: min(98px, 24vw); }
   .speed b { font-size: 2.6em; }
   .cash { font-size: 1.9em; }
-  .title b { font-size: 14vw; }
+  .title b { max-width: 6em; font-size: 14vw; }
   .start { grid-template: auto minmax(7em, 1fr) auto auto auto / minmax(0, 1fr); }
   .start .pick h2 { max-width: none; font-size: min(14vw, calc(151vw / var(--len))); white-space: nowrap; }
   .start .facts { gap: 0.1em 1em; }

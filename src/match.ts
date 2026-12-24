@@ -135,7 +135,7 @@ export class Fans extends Twist {
     fares.cash += SHOUT * near.length;
     run.feat('fan', near.length);
     if (this.party > 0) return;
-    this.tell(`${near.length === 1 ? 'A fan cheers' : `${near.length} fans cheer`} with you +${vnd(SHOUT * near.length)}`, 'good');
+    this.tell(`${near.length === 1 ? 'A fan cheers' : `${near.length} fans cheer`}! +${vnd(SHOUT * near.length)}`, 'good');
     this.news = 2;
   }
 

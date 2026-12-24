@@ -30,7 +30,7 @@ export function howto(touch: boolean) {
     [`<p class="cash">120,000 <small>VND</small></p>${goalLine(1.6)}`, 'Reach the goal', 'One star opens the next level. Twice the goal is three stars.'],
   ];
   const keyboard = keys('Keyboard', [['W A S D', 'or arrows drive'], ['Space', 'brake'], ['Shift', 'boost'], ['H', 'honk'], ['Esc', 'pause'], ['M', 'sound']]);
-  const thumbs = keys('Touch', [[ICON.left + ICON.right, 'steer'], [ICON.gas, 'gas'], [ICON.brake, 'brake'], [ICON.boost, 'boost'], [ICON.honk, 'honk'], [ICON.pause, 'pause']]);
+  const thumbs = keys('Touch', [[ICON.left + ICON.right, 'steer'], [ICON.gas, 'gas'], [ICON.brake, 'brake, hold it to roll back'], [ICON.boost, 'boost'], [ICON.honk, 'honk'], [ICON.pause, 'pause']]);
   return page(
     'How to play',
     'One ride, four stops',
@@ -41,7 +41,7 @@ export function howto(touch: boolean) {
         ${list('Earn more', [
           [CHAIN, 'Pass others closely, again and again'],
           ['<span class="combo">Combo x3</span>', 'Each clean ride adds 25% to the tip. A crash ends it'],
-          [tank(touch), 'Near misses, jumps and drop-offs fill it'],
+          [tank(touch), 'Near misses, jumps, perfect stops and drop-offs fill it'],
           [`Jump! 0.9 s in the air +${vnd(6000)}`, 'Take the ramps, over the other riders'],
         ])}
         ${list('Customers with a wish', [

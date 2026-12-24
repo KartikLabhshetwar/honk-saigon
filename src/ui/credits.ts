@@ -20,7 +20,7 @@ const SOUND: Credit[] = [
   ['Engines, horns and wind', 'Singular_Estudio, richwise, 3bagbrew, derjuli, rsn267, SieuAmThanh, 13FPanska_Mikova_Adela, innov8_Music, boedie, AntumDeluge, mcpable, kyles'],
   ['Streets and markets', 'polymorpheva, _Evile, kyles, alexandereberle, cynthia_1968, felix.blume, SieuAmThanh'],
   ['Weather', 'Borgory, conleec, kijjaz, SieuAmThanh, BonnyOrbit, macdaddyno1, ahill86, JSilverSound, TRP, loganzsound'],
-  ['Voices, crowds and drums', 'cloyen, Lancemartin, BeeProductive, Nox_Sound, D.jones, nomerodin1, cordilleradelosandes, Jor92'],
+  ['Voices, crowds, drums and fireworks', 'cloyen, Lancemartin, BeeProductive, Nox_Sound, D.jones, nomerodin1, cordilleradelosandes, Jor92, jakubp.jp, richwise'],
   ['Crashes and coins', 'audible-edge, roisin.gleeson, qubodup, Feed_, SpeedyVelcro, apinasaundi, leonelmail, xkeril, D4XX, jalastram, CapsLok'],
 ];
 
