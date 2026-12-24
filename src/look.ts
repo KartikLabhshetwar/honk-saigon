@@ -12,7 +12,7 @@ import type { Level } from './levels';
 import { dice, soft } from './noise';
 
 /** Whether the player asked for a calm picture, without flashes. */
-export const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 export const mood = {
   wet: uniform(0),

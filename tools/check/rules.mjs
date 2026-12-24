@@ -4,7 +4,6 @@ import { testAssets } from './lib/assets.mjs';
 
 const store = new Map();
 globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
-globalThis.matchMedia ??= () => ({ matches: false });
 const pen = new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
 globalThis.document ??= { createElement: () => ({ getContext: () => pen }) };
 const vite = await createServer({ logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
