@@ -77,7 +77,7 @@ Not checked (needs live lookups). Known profiles: GitHub repo, X @code_kartik. N
 ## Schema recommendations
 
 - Done: `VideoGame` now has `datePublished`, `dateModified` and `author.sameAs` (X, GitHub).
-- Done: `screenshot` lists four pictures from the game. `og.png` is a logo, not gameplay.
+- Done: `screenshot` lists four pictures from the game. `og.jpg` shows the name over the street.
 - Optional: add a `trailer` (VideoObject) once a gameplay video exists.
 - Skipped: `FAQPage` JSON-LD. Google stopped showing FAQ rich results on 7 May 2026 ([Google Search updates](https://developers.google.com/search/updates#removing-faq-rich-result)), and AI tools read the visible FAQ anyway. The test also allows only one JSON-LD block.
 

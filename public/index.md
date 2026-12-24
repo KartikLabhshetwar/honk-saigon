@@ -7,6 +7,7 @@ Honk Saigon is a free 3D browser game about driving a motorbike taxi, called a "
 ## How do you play Honk Saigon?
 
 - Follow the road sign at the top of the screen. It names the next street, the turn and the distance. Amber leads to a customer, blue to a regular who phoned you and green to the drop-off. White arrows on the road mark the lane before a corner.
+- Ride anywhere. The city is open in every direction, with parks, squares and alleys as shortcuts, and the sign finds the way again from wherever you are.
 - Stop inside the ring to pick up a customer, and inside the next ring to drop them off. A stop right in the middle is a perfect stop and pays 3,000 VND extra.
 - The meter grows with distance. Arrive early for a bigger tip and 5 to 15 extra seconds on the clock. Crashes cut the tip and break your combo.
 - Pass close to traffic at speed for Near Miss cash. Near misses within about 2 seconds chain up to x5, and a crash loses the pot.
@@ -62,7 +63,7 @@ The garage is where you spend your savings on a louder horn, rain tires, a comfy
 
 ## What does Honk Saigon look and sound like?
 
-Every level has its own photographed sky and light: a low morning sun with long shadows, grey monsoon rain, shop signs mirrored in wet roads, or a blackout with nothing but headlights. The engines, horns, rain and thunder are recordings, and the daytime streets and the market were recorded in Ho Chi Minh City. There is no background music, only the street and a Vietnamese zither when you earn something.
+Every level has its own photographed sky and light: a low morning sun with long shadows, grey monsoon rain, shop signs mirrored in wet roads, or a blackout with nothing but headlights. The engines, horns, rain and thunder are recordings, and the daytime streets and the market were recorded in Ho Chi Minh City. Every passenger has the voice of a real person. Six quiet pieces of music play under the street, with a switch of their own, and a Vietnamese zither rings when you earn something.
 
 ![Blackout in Honk Saigon: a dark street, lit only by the headlights of the traffic](https://honksaigon.fun/screenshots/blackout.jpg)
 
@@ -82,11 +83,11 @@ Yes, Honk Saigon is free to play. There are no ads before a shift and no levels 
 
 ### Do I need a download or an account?
 
-No, Honk Saigon runs in the browser at honksaigon.fun, with nothing to install and no account. Only the leaderboard asks you to connect an X account, and only if you want your own scores on it.
+No, Honk Saigon runs in the browser at honksaigon.fun, with nothing to install and no account. Only the leaderboard asks for something: a name, which you type after a shift. There is no email and no password.
 
 ### Which browsers and phones can run Honk Saigon?
 
-Honk Saigon runs in current versions of Chrome, Edge, Firefox and Safari on computers, phones and tablets. The browser needs JavaScript and WebGPU or WebGL 2. The game uses WebGPU when the browser has it and falls back to WebGL 2 by itself.
+Honk Saigon runs in Chrome and Edge 94, Firefox 100, Safari 15.4 and everything newer, on computers, phones and tablets. The browser needs JavaScript and WebGPU or WebGL 2. The game measures how fast your device draws and picks the best of ten quality steps by itself.
 
 ### How many levels does Honk Saigon have?
 
@@ -108,6 +109,10 @@ Stop at the customer before Khoa does. Khoa is the rival in the orange jacket, a
 
 Free Ride is Honk Saigon without a clock and without a goal, on any level you have opened. Customers wait longer, and what you earn goes into your garage savings. It does not count for stars, challenges, best scores or the leaderboard.
 
+### Is Honk Saigon an open world game?
+
+Yes, the whole city is open from your first shift. It has no walls and no edge, you can take any street, and parks, squares and alleys make good shortcuts. The road sign finds the way to your customer again from wherever you are. In Free Ride you explore without a clock.
+
 ### What is a xe om?
 
 A xe om is a motorbike taxi in Vietnam: the passenger rides on the back seat behind the driver. "Xe" means vehicle and "om" means to hug, because the passenger holds on to the driver. In Honk Saigon you are the xe om driver.
@@ -118,7 +123,7 @@ Yes, your browser keeps your open levels, stars, best scores, challenges, saving
 
 ### Does Honk Saigon have a leaderboard?
 
-Yes, every level, the Night Shift and each Daily Shift has a leaderboard that anyone can read. To put your own score on it, you connect an X account.
+Yes, every level, the Night Shift and each Daily Shift has a leaderboard that anyone can read. To put your own score on it, type a name after a shift. There is no email and no password.
 
 ### What are the pictures in Honk Saigon made from?
 
@@ -126,6 +131,6 @@ Honk Saigon is made from openly licensed photographs and scans. The faces come f
 
 ### Who made Honk Saigon?
 
-Honk Saigon was made by [Kartik Labhshetwar](https://x.com/code_kartik). The source code is on [GitHub](https://github.com/KartikLabhshetwar/honk-saigon) under the Apache-2.0 license. The sounds are recordings from Freesound and the Versilian Community Sample Library, all CC0.
+Honk Saigon was made by [Kartik Labhshetwar](https://x.com/code_kartik). The source code is on [GitHub](https://github.com/KartikLabhshetwar/honk-saigon) under the Apache-2.0 license. The sounds are recordings from Freesound and the Versilian Community Sample Library, and the music is by Broke For Free, Josh Woodward, Scott Buckley and John Bartmann. Every author and license is in the [credits](https://github.com/KartikLabhshetwar/honk-saigon/blob/main/CREDITS.md).
 
 First published 22 December 2026, last updated 24 December 2026. A Markdown version of this page is at [/index.md](https://honksaigon.fun/index.md) and a site summary for AI agents is at [/llms.txt](https://honksaigon.fun/llms.txt).

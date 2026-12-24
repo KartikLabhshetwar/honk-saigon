@@ -1,5 +1,7 @@
 # Honk Saigon
 
+![Honk Saigon: a motorbike taxi rider in a green jacket heads up a Saigon street into the low sun](public/og.jpg)
+
 **Play it now: https://honksaigon.fun**
 
 A browser arcade game about driving a motorbike taxi (called a "xe om" in Vietnam) through rush-hour Saigon. Pick up customers waving from the sidewalk, weave through swarms of scooters and cyclos, and drop them off before their patience runs out. Clear ten shifts, from a quiet morning commute to a blackout, earning as much Vietnamese dong (VND) as you can. Money is shown as "12,000 VND"; 1,000 VND is roughly 3 Indian rupees.
@@ -41,6 +43,7 @@ Ten levels, each with its own time limit, earnings goal, traffic density, weathe
 
 - Reach the goal to clear a level and unlock the next one. 1.5x the goal earns 2 stars, 2x earns 3 stars. The game celebrates every star during the ride, with confetti and by night with fireworks. Progress and best scores are saved in `localStorage`.
 - A road sign at the top of the screen says where to turn, into which street and how far it is: amber on the way to a customer, blue on the way to a regular who called you, green on the way to the drop-off. White arrows on the road mark the lane before each corner. Stop inside the ring to pick up or drop off. A stop right in the middle is a perfect stop and pays 3,000 VND.
+- The whole city is open. It has no walls and no edge. Take any street, cut through parks, squares and alleys, and reach a customer or a drop-off from any side. The road sign plans the way again from wherever you are.
 - Your driver waits while a customer climbs on or off. The shift clock stands still for that moment.
 - The meter grows with distance. Arrive early for a bigger tip. Crashes cut the tip and break your combo; clean rides in a row raise the combo multiplier.
 - Pass close to traffic at speed for Near Miss cash. Near misses within about 2 seconds chain up to x5 into a pot that pays out when the chain ends; a crash loses the pot.
@@ -55,7 +58,7 @@ Ten levels, each with its own time limit, earnings goal, traffic density, weathe
 - Night Shift: an endless mode unlocked by clearing Festival Eve. Traffic and impatience keep rising; beat your best.
 - Daily Shift: one seeded shift per day, the same for every player. It takes turns through the ten levels, with a goal 20% higher. Your first run counts, retries are practice, and a Share button copies your result and streak.
 - Free Ride: the second button on every level you have opened. The street, weather, traffic and rule of that level stay, but there is no clock and no goal. The cash goes into your savings, and nothing counts for stars, challenges, best scores or the leaderboard.
-- Leaderboard: one board for each level, the Night Shift and each Daily Shift. Anyone can read it. Connect an X account to save scores, either from the menu or from the finish screen after a shift.
+- Leaderboard: one board for each level, the Night Shift and each Daily Shift. Anyone can read it. After a shift, type a name to put your score on it. There is no email and no password, and connecting an X account instead is optional.
 - Garage: every shift's earnings go into savings. Spend them on a louder horn, rain tires, a comfy seat, a tuned engine and paint colours.
 
 ## Sound
@@ -118,9 +121,11 @@ The portraits in `public/portraits` are stills taken from the game. Take them ag
 
 ### Start
 
-The start screen comes up over a still picture of the street while the 3D world loads behind it. The first ride needs about 4.5 MB: `first.glb.gz`, the half-size pictures and one sky. After that `src/later.ts` loads the detailed shapes and the full pictures and puts them in place one per frame. Phones keep the half-size pictures. `npm run check` fails when the simple files no longer match the full ones.
+The loading page in `index.html` plays a four-second film of the first level, or shows a still of your own level when you come back. The small rider on the road below the name shows how much has loaded. When the street is ready, the name flies to the start screen and the film turns into the live street. After eight seconds the start screen comes anyway, and the rest loads behind it.
 
-The stills in `public/art/still` are photographs of the running game. Take them again after you change how the street looks: run `npx vite`, then `node tools/brand/stills.mjs http://127.0.0.1:5173/`.
+The first ride needs about 5 MB: the film, `first.glb.gz`, the half-size pictures and one sky. After that `src/later.ts` loads the detailed shapes and the full pictures and puts them in place one per frame. Phones keep the half-size pictures. `npm run check` fails when the simple files no longer match the full ones.
+
+The film and the stills in `public/art/still` are taken from the running game. Take them again after you change how the street looks: run `npx vite`, then `node tools/brand/stills.mjs http://127.0.0.1:5173/`. The film needs an `ffmpeg` with libx264 (set `FFMPEG` to use another one).
 
 ### Motion
 
@@ -128,7 +133,8 @@ Every character is one skinned mesh on a 17-bone skeleton. `src/rig.ts` places h
 
 ### Look
 
-`src/look.ts` holds the film look: low sun, haze, sky light from a photo, wet roads that mirror the houses, soft contact shadows, motion blur, bloom, colour grade and grain. The game measures the frame time and lowers the resolution on slower machines.
+`src/look.ts` holds the film look: low sun, haze, sky light from a photo, wet roads that mirror the houses, soft contact shadows, motion blur, bloom, colour grade and grain.
+`src/quality.ts` is a ladder of ten steps, from the whole film look down to a plain picture that even a processor can draw. The game picks a first step for the machine, measures how long frames take and moves along the ladder while you play. It needs Chrome or Edge 94, Firefox 100, Safari 15.4 or anything newer, with WebGPU or WebGL 2. Where that is missing, a page says why the game cannot start and what helps.
 
 Both the motion and the look were inspired by [Low Sun](https://claude.ai/artifact/Ad1AgixsAzWAp4y6p6zkCA) by @brandongalang. The code, models and pictures here are our own.
 
@@ -144,12 +150,16 @@ npm run dev
 
 Vite sends `/api` and `/auth` to `wrangler dev` on port 8787. Without it, the game still plays and hides the online parts.
 
-Sign-in needs three secrets. The game hides the leaderboard and sign-in until all three are set. Put them in `.dev.vars` for local work (not committed), and add `ORIGIN=http://127.0.0.1:5173` there so X returns to the dev server. Open the game at that address too, because X does not accept `localhost` callbacks:
+Players sign up with a name after a shift (`worker/names.js` holds the rules for names). The name belongs to the browser that saved it. The game hides the leaderboard until `SESSION_SECRET` is set, and "Connect X" until both X secrets are set too. Put them in `.dev.vars` for local work (not committed). For X, add `ORIGIN=http://127.0.0.1:5173` there so X returns to the dev server, and open the game at that address, because X does not accept `localhost` callbacks:
 
-- `X_CLIENT_ID` and `X_CLIENT_SECRET`: from an app in the [X Developer Console](https://console.x.com) with OAuth 2.0 turned on, type "Web App", and the callback URLs `https://honksaigon.fun/auth/x/callback` and `http://127.0.0.1:5173/auth/x/callback`. X bills each profile read to the app, so the account needs credits.
 - `SESSION_SECRET`: any long random string, for example from `openssl rand -hex 32`. Changing it signs everyone out.
+- `X_CLIENT_ID` and `X_CLIENT_SECRET` (optional): from an app in the [X Developer Console](https://console.x.com) with OAuth 2.0 turned on, type "Web App", and the callback URLs `https://honksaigon.fun/auth/x/callback` and `http://127.0.0.1:5173/auth/x/callback`. X bills each profile read to the app, so the account needs credits.
 
-The game asks X only for `tweet.read` and `users.read`, reads the player's name, handle and picture once, and does not keep the X access token. A player can delete their account and scores from the account screen.
+The game asks X only for `tweet.read` and `users.read`, reads the player's name, handle and picture once, and does not keep the X access token. A player who connects X later keeps the scores saved under the name. Every player can delete their account and scores from the account screen. To take a name off the boards yourself, delete the player, and the scores go with it:
+
+```bash
+npx wrangler d1 execute DB --remote --command "DELETE FROM players WHERE name = 'the name'"
+```
 
 The server signs the start of every shift, checks that enough time has passed, caps the score for that time and accepts each shift once. This stops casual cheating. It does not stop someone who edits the game and waits out the clock.
 
@@ -157,11 +167,11 @@ The server signs the start of every shift, checks that enough time has passed, c
 
 Posts live in `content/blog/<slug>.md`, one Markdown file each, with a frontmatter block (`title`, `description`, `published`, optional `updated`, `image`, `imageAlt`). The body starts at `##`; the template renders the title as the H1. `npm run blog` (also run by `dev` and `build`) turns them into `public/blog/<slug>/index.html` and `index.md`, the blog index, `public/sitemap.xml` and the Blog section of `public/llms.txt`. Commit the generated files: `npm test` fails when they are stale. The stylesheet is `public/blog/blog.css`, and the 404 page in `worker/index.js` uses it too.
 
-The logo mark is `public/favicon.svg`. `tools/brand/build.sh` renders the share image (`og.png`), the logo lockup (`logo.png`), the Apple touch icon and `favicon.ico` from it with headless Chrome, `rsvg-convert` and Pillow. `tools/brand/screenshots.mjs` drives the built game in headless Chrome over the DevTools protocol and saves gameplay shots to `public/screenshots/`: run `npx vite preview --port 4180`, then pass the shots as a `SCENARIOS` JSON list of key taps, holds, waits and `localStorage` seeds.
+The logo is the driver of the game on the bike in front of a low sun (`public/favicon.svg`), and the name with a sun for its first "o" (`tools/brand/name.svg`). `tools/brand/build.sh` makes the share picture (`og.jpg`), both parts side by side (`logo.png`), the Apple touch icon and `favicon.ico` from them with headless Chrome, `rsvg-convert` and Pillow. `tools/brand/screenshots.mjs` drives the built game in headless Chrome over the DevTools protocol and saves gameplay shots to `public/screenshots/`: run `npx vite preview --port 4180`, then pass the shots as a `SCENARIOS` JSON list of key taps, holds, waits and `localStorage` seeds.
 
 ## Deploy to Cloudflare
 
-The game runs on Cloudflare Workers static assets, with a D1 database for the leaderboard. Set the secrets once, then deploy:
+The game runs on Cloudflare Workers static assets, with a D1 database for the leaderboard. Set the secrets once (the two for X are optional), then deploy:
 
 ```bash
 npx wrangler secret put SESSION_SECRET
@@ -187,4 +197,4 @@ Any static host also works for the game without the leaderboard: build command `
 
 ## License
 
-Apache-2.0. Copyright 2026 Kartik Labhshetwar ([X @code_kartik](https://x.com/code_kartik))
+Apache-2.0. Copyright 2026 Kartik Labhshetwar ([X @code_kartik](https://x.com/code_kartik)). The sounds, music, models and pictures keep the licenses of their authors, which [CREDITS.md](CREDITS.md) lists.
