@@ -5,7 +5,8 @@ const vite = await createServer({ logLevel: 'error', server: { middlewareMode: t
 try {
   const { bearing, bends, nextStep, route, walk } = await vite.ssrLoadModule('/src/nav.ts');
   const { hidden } = await vite.ssrLoadModule('/src/scenery.ts');
-  const { CELL, GRID, ORIGIN, ROAD, makeRng, nodePos, randomSpot } = await vite.ssrLoadModule('/src/city.ts');
+  const { CELL, GRID, ORIGIN, ROAD, isOut, makeRng, nodePos, occasion, randomSpot } = await vite.ssrLoadModule('/src/city.ts');
+  const { dress } = await vite.ssrLoadModule('/src/street.ts');
   const rng = makeRng(11);
   const near = (a, b) => Math.abs(a - b) < 1e-6;
   const onLine = (v) => near((v - ORIGIN) / CELL, Math.round((v - ORIGIN) / CELL));
@@ -77,7 +78,27 @@ try {
     const [p, q] = [0, 1].map(() => ({ x: street + (rng() - 0.5) * ROAD, z: ORIGIN + rng() * GRID * CELL }));
     assert.ok(!hidden(p.x, p.z, q.x, q.z), 'nothing in the same street is hidden');
   }
-  console.log(`streets ok: 4000 routes up to ${longest.toFixed(0)} m keep to the roads`);
+
+  const out = {};
+  for (const phone of [false, true]) {
+    const spots = [];
+    const sides = new Set(dress(spots, makeRng(7), makeRng(24), phone).map(({ on }) => on));
+    for (const { decor } of spots) out[decor] = (out[decor] ?? 0) + 1;
+    for (const { things } of sides) {
+      const festive = things.filter((o) => o.decor);
+      for (const o of festive) assert.ok(things.every((k) => k === o || (k.decor && k.decor !== o.decor) || Math.hypot(k.n - o.n, k.t - o.t) > Math.min(k.r, o.r)), 'festive things find a place of their own');
+    }
+    for (let i = 0; i < 4000; i++) {
+      occasion.now = [undefined, 'lanterns', 'blossom', 'pennants'][i % 4];
+      const { pos, curb, facing } = randomSpot(rng);
+      const on = [...sides].find(({ center, nx, nz }) => near(Math.atan2(nx, nz), facing) && Math.max(Math.abs(center.x - pos.x), Math.abs(center.z - pos.z)) < CELL / 2);
+      const place = (p) => [(p.x - on.center.x) * on.nx + (p.z - on.center.z) * on.nz, (p.z - on.center.z) * on.nx - (p.x - on.center.x) * on.nz];
+      const [[n, t], [far]] = [place(pos), place(curb)];
+      for (const o of on.things.filter(isOut)) assert.ok(Math.hypot(o.n - Math.min(far, Math.max(n, o.n)), o.t - t) > o.r + 0.3, `customers wait on free ground and have a free way to the road (${occasion.now}, ${JSON.stringify(o)}, ${t.toFixed(1)})`);
+    }
+  }
+  assert.ok(out.lanterns > 300 && out.blossom > 1500 && out.pennants > 600, `the festive levels are dressed (${JSON.stringify(out)})`);
+  console.log(`streets ok: 4000 routes up to ${longest.toFixed(0)} m keep to the roads, 8000 customers wait on free ground`);
 } finally {
   await vite.close();
 }

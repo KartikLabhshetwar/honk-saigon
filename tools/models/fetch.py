@@ -1,4 +1,4 @@
-"""Downloads the openly licensed sources that the model tools read: python3 tools/models/fetch.py [people] [props] [skins] [skies]."""
+"""Downloads the openly licensed sources that the model tools read: python3 tools/models/fetch.py [people] [props] [petals] [skins] [skies]."""
 import io
 import json
 import os
@@ -23,9 +23,11 @@ PART = 1 << 21
 
 PROPS = """exterior_aircon_unit rollershutter_door plastic_monobloc_chair_01 plastic_crate_01 plastic_crate_02 plastic_crate_03 potted_plant_01 potted_plant_02 potted_plant_04
 pachira_aquatica_01 anthurium_botany_01 calathea_orbifolia_01 fern_02 periwinkle_plant tree_small_02 wicker_basket_01 wicker_basket_02 utility_box_01 utility_box_02 trashbag
-cardboard_box_01 wooden_crate_01 steel_frame_shelves_01 ceiling_fan mounted_fluorescent_lights small_lpg_tank old_tyre covered_car water_manhole_cover bananas food_apple_01 food_lime_01
+cardboard_box_01 wooden_crate_01 steel_frame_shelves_01 ceiling_fan mounted_fluorescent_lights small_lpg_tank old_tyre covered_car bananas food_apple_01 food_lime_01
 food_pears_asian_01 food_lychee_01 food_pomegranate_01 food_avocado_01 plastic_jerrycan metal_tool_chest metal_stool_02 brass_pot_01 croissant planter_pot_clay plastic_thermos
 rusted_wheel_rim_01 plastic_broom Television_01 wall_clock security_camera_01""".split()
+
+PETALS = "dandelion_01 flower_gazania leipoldtia_schultzei shrub_sorrel_01".split()
 
 CLOTHES = """male_casualsuit01 male_casualsuit03 male_casualsuit05 male_casualsuit06 male_elegantsuit01 female_casualsuit01 female_casualsuit02 female_elegantsuit01 shoes03 shoes04 shoes05""".split()
 HEADS = """Business_Female_01 Business_Female_03 Business_Male_02 Business_Male_07 Female_Adult_01 Female_Adult_03 Female_Adult_11 Male_Adult_09 Male_Adult_10 Male_Adult_14
@@ -43,7 +45,7 @@ SKIES = """table_mountain_2_puresky kloofendal_48d_partly_cloudy_puresky overcas
 belfast_sunset_puresky sunflowers_puresky kloofendal_overcast_puresky kloppenheim_07_puresky qwantani_night_puresky""".split()
 
 SKINS = """interior_tiles floor_tiles_06 brown_floor_tiles terrazzo_tiles long_white_tiles painted_plaster_wall painted_metal_shutter rusted_shutter corrugated_iron_02 rusty_corrugated_iron
-wood_table_worn plywood wood_cabinet_worn_long floral_jacquard fabric_pattern_05 fabric_pattern_07 quatrefoil_jacquard_fabric book_pattern clay_roof_tiles_02 concrete_wall_008 bamboo_wall
+wood_table_worn plywood wood_cabinet_worn_long floral_jacquard fabric_pattern_05 fabric_pattern_07 quatrefoil_jacquard_fabric book_pattern concrete_wall_008 bamboo_wall
 decrepit_wallpaper""".split()
 
 
@@ -143,6 +145,10 @@ def model_files(name, files):
     return [(f"{name}/{name}.gltf", main)] + [(f"{name}/{path}", file) for path, file in main["include"].items()]
 
 
+def petal_files(name, files):
+    return [(f"{name}_{short}.png", files[key]["1k"]["png"]) for key, short in (("Diffuse", "colour"), ("Alpha", "cut")) if key in files]
+
+
 def skin_files(name, files):
     colour = next(k for k in ("Diffuse", "col_1", "col_01", "col1") if k in files)
     return [(f"{name}_{short}.jpg", files[key]["1k"]["jpg"]) for key, short in ((colour, "colour"), ("nor_gl", "bend"), ("arm", "arm"))]
@@ -154,6 +160,8 @@ def main(kinds):
         heads()
     if "props" in kinds:
         haven(PROPS, "props", model_files)
+    if "petals" in kinds:
+        haven(PETALS, "petals", petal_files)
     if "skins" in kinds:
         haven(SKINS, "skins", skin_files)
     if "skies" in kinds:
@@ -161,4 +169,4 @@ def main(kinds):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:] or ["people", "props", "skins", "skies"])
+    main(sys.argv[1:] or ["people", "props", "petals", "skins", "skies"])

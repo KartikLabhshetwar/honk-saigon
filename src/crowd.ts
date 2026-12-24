@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import type { Assets } from './assets';
 import type { Bike } from './bike';
 import { Herd, recast } from './cast';
-import { HALF_BLOCK, KERB, LOT } from './city';
+import { HALF_BLOCK, isOut, KERB, LOT, type Thing } from './city';
 import { Upright } from './motion';
 import { bake, DYES, present, Rig } from './rig';
 import { Sight } from './scenery';
@@ -22,7 +22,7 @@ export interface Pavement {
   center: THREE.Vector3;
   nx: number;
   nz: number;
-  things: { n: number; t: number; r: number }[];
+  things: Thing[];
   next: Pavement[];
 }
 
@@ -98,9 +98,10 @@ export class Crowd {
     p.pos.set(center.x + nx * p.n - nz * p.t, KERB, center.z + nz * p.n + nx * p.t);
   }
 
-  /** Finds how far out to walk so that poles, trees, carts and parked bikes are passed on their roomier side. */
+  /** Finds how far out to walk so that poles, trees, carts and parked bikes are passed on their roomier side. Whoever stands still keeps clear of what other occasions put out, too. */
   private clear(on: Pavement, lane: number, t: number, dir: number) {
     for (const o of on.things) {
+      if (dir && !isOut(o)) continue;
       const ahead = (o.t - t) * (dir || 1);
       const room = o.r + SHOULDER;
       if (ahead < -room || ahead > room + (dir ? LOOK_AHEAD : 0) || Math.abs(o.n - lane) > room) continue;

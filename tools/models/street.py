@@ -10,6 +10,7 @@ import tree
 from fronts import FRONTS
 from glb import Writer
 from kit import Q, darkness, gathered, grid_of, scatter
+from market import MARKET
 from outside import OUTSIDE, pit, wood_of
 from scan import WORK, flat
 from shops import SHOPS
@@ -20,7 +21,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 FINE, WIDE = 0.03, 0.09
 SKYWARD = np.arange(0.35, 4.6, WIDE)
 LIT = 0.55
+THIN = 0.3
 TREES = {"treeround": (1.62, 1.75, 1.57, 1250, 280), "treetall": (1.45, 2.2, -1.2, 1180, 265)}
+HUNG = {"cables", "drops", "festoon", "pennants", "newyear", "champions"}
 DETAIL = {"near": 0.8, "far": 0.45}
 
 
@@ -68,7 +71,7 @@ def lamplight(points, normals, lamps, blockers):
 
 
 def baked(pieces, lamps, around):
-    """Joins pieces into meshes for solid things and for leaves, with daylight and lamp light stored at every corner."""
+    """Joins pieces into meshes for solid things and for leaves, with daylight and lamp light stored at every corner. Light comes through leaves and petals, so they never get quite dark."""
     points = np.concatenate([p.points for p in pieces])
     start = np.cumsum([0] + [len(p.points) for p in pieces])
     tris = np.concatenate([p.tris + s for p, s in zip(pieces, start)])
@@ -83,7 +86,8 @@ def baked(pieces, lamps, around):
         sky = darkness(m["points"], m["normals"], rough, WIDE, 40, SKYWARD, 0.0)
         lit = np.sqrt(np.clip(lamplight(m["points"], m["normals"], lamps, rough) * (0.35 + 0.65 * near) * LIT, 0, 1))
         m["looks"] = np.column_stack([m["looks"][:, :3], np.maximum(m["looks"][:, 3], lit)])
-        m["colours"] = np.column_stack([m["colours"], near * (0.1 + 0.9 * sky)])
+        shade = near * (0.1 + 0.9 * sky)
+        m["colours"] = np.column_stack([m["colours"], THIN + (1 - THIN) * shade if name else shade])
         out[name] = m
     return out
 
@@ -155,10 +159,10 @@ def make(job):
     rng = np.random.default_rng(sum(map(ord, name)))
     if name in TREES:
         return name, level, grown(tree.dissect(), name, level == "far")
-    kind, maker = next((k, table[name]) for k, table in (("shop", SHOPS), ("front", FRONTS), ("side", SIDES), ("outside", OUTSIDE)) if name in table)
+    kind, maker = next((k, table[name]) for k, table in (("shop", SHOPS), ("front", FRONTS), ("side", SIDES), ("outside", OUTSIDE | MARKET)) if name in table)
     made = maker(rng)
     pieces, lamps = made if isinstance(made, tuple) else (made, [])
-    return name, level, baked(pieces, lamps, AROUND[kind]() if name not in ("cables", "drops", "festoon") else np.zeros((1, 3)))
+    return name, level, baked(pieces, lamps, AROUND[kind]() if name not in HUNG else np.zeros((1, 3)))
 
 
 def write(path, meshes):
@@ -198,7 +202,7 @@ def main(names):
         art.signs(os.path.join(pictures, "signs.webp"))
     here["yard"].light()
     tree.wood(tree.dissect())
-    kinds = [*SHOPS, *FRONTS, *SIDES, *OUTSIDE, *TREES]
+    kinds = [*SHOPS, *FRONTS, *SIDES, *OUTSIDE, *MARKET, *TREES]
     keep = os.path.join(WORK, "built")
     os.makedirs(keep, exist_ok=True)
     jobs = [(name, level) for name in names or kinds for level in ("near", "far")]

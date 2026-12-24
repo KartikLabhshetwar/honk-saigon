@@ -333,7 +333,7 @@ def flag(rng):
         rim = np.column_stack([deep(pu, pv) + side * 0.006, (0.5 - pv) * h - 0.22 * pu ** 2, pu * w])
         hub = np.array([[deep(0.5, 0.5) + side * 0.006, -0.055, 0.5 * w]])
         t = np.array([[10, k, (k + 1) % 10] for k in range(10)])
-        out.append(Piece(np.vstack([rim, hub]), t if side < 0 else t[:, ::-1], gold))
+        out.append(Piece(np.vstack([rim, hub]), t if side > 0 else t[:, ::-1], gold))
     out = [p.moved(0, -h / 2 - 0.02, 0.0) for p in out]
     stick = bar(0.024, 0.024, 1.75, Stuff((0.42, 0.28, 0.14), 0.7), 0, 0, 0.45)
     return [p.turned(pitch=-38).moved(0, 2.75, 0.55) for p in (*out, stick)] + [bar(0.05, 0.12, 0.06, IRON, 0, 2.4, 0.05)]
@@ -346,7 +346,8 @@ def ramp(rng):
     red, chalk, gold = Stuff((0.62, 0.03, 0.02), 0.75), Stuff((0.85, 0.83, 0.76), 0.8), Stuff((1.0, 0.56, 0.03), 0.8)
     wood = lambda: Stuff(tuple(np.array([1.0, 0.94, 0.84]) * rng.uniform(0.72, 1.0)), 0.95)
     lie = lambda piece, s: piece.turned(pitch=s * lean).moved(0, high, s * top / 2)
-    plank = lambda w, d, k: clad(bar(d, thick, w, BARE), "ply", 1.7, wood(), k).turned(yaw=90 + rng.uniform(-0.7, 0.7))
+    board = lambda w, d: loft([[(x * d / 2, y * thick / 2, z) for x, y in ((1, 1), (-1, 1), (-1, -1), (1, -1))] for z in (-w / 2, 0.16 - w / 2, w / 2 - 0.16, w / 2)], BARE, crease=20)
+    plank = lambda w, d, k: clad(board(w, d), "ply", 1.7, wood(), k).turned(yaw=90 + rng.uniform(-0.7, 0.7))
     out = [plank(wide, top / 3 - 0.008, k).moved(0, high - thick / 2, (k - 1) * top / 3) for k in range(3)]
     n, rail = few(12, 0.4), few(9, 0.5)
     for s in (1, -1):

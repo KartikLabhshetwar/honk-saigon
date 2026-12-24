@@ -324,5 +324,93 @@ def silk(size):
     return (base ** (1 / 2.2) * 255).astype(np.uint8), rough(size, 130)
 
 
+def match(size):
+    """A football match on a big screen: the pitch from the main stand, the players, the crowd and the score."""
+    rng = np.random.default_rng(90)
+    w, h = size * 2, size * 2 * 9 // 16
+    big = Image.new("RGB", (w, h), (20, 24, 34))
+    d = ImageDraw.Draw(big)
+    top = h * 0.24
+    for _ in range(900):
+        x, y = rng.uniform(0, w), rng.uniform(0, top)
+        d.ellipse((x, y, x + 4, y + 5), fill=((196, 24, 26), (150, 18, 20), (226, 178, 40), (92, 60, 50), (40, 40, 52))[int(rng.integers(5))])
+    edge = lambda y: 0.5 + 0.62 * (0.42 + 0.58 * y)
+    at = lambda x, y: ((0.5 + (x - 0.5) * 2 * (edge(y) - 0.5) * 1.12) * w, top + y ** 1.25 * (h - top))
+    for k in range(12):
+        d.polygon([at(k / 12, 0), at((k + 1) / 12, 0), at((k + 1) / 12, 1), at(k / 12, 1)], fill=(58, 142, 52) if k % 2 else (46, 122, 44))
+    d.rectangle((0, top - h * 0.055, w, top), fill=(196, 22, 26))
+    for k, word in enumerate(("HONK SAIGON", "BIA HƠI", "PHỞ BẢO", "HONK SAIGON")):
+        centred(d, (k + 0.5) / 4 * w, top - h * 0.028, word, fitted("bold", word, w * 0.2, h * 0.034), fill=(255, 236, 120))
+    chalk = {"fill": (232, 238, 226), "width": 3}
+    d.line([at(0.02, 0.05), at(0.98, 0.05), at(0.98, 0.95), at(0.02, 0.95), at(0.02, 0.05)], **chalk)
+    d.line([at(0.5, 0.05), at(0.5, 0.95)], **chalk)
+    d.line([at(0.5 + 0.1 * np.cos(a), 0.5 + 0.17 * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 40)], **chalk)
+    d.line([at(0.98, 0.22), at(0.84, 0.22), at(0.84, 0.78), at(0.98, 0.78)], **chalk)
+    for k in range(19):
+        x, y = (0.62 + 0.13 * rng.standard_normal(), 0.5 + 0.2 * rng.standard_normal()) if k < 17 else (0.955, 0.5) if k == 17 else (0.2, 0.5)
+        px, py = at(np.clip(x, 0.06, 0.96), np.clip(y, 0.1, 0.92))
+        tall = h * (0.06 + 0.035 * y)
+        shirt = (24, 24, 30) if k > 16 else ((206, 20, 24), (240, 240, 240))[k % 2]
+        d.ellipse((px - tall * 0.5, py - 3, px + tall * 0.7, py + 5), fill=(34, 92, 36))
+        d.rectangle((px - tall * 0.09, py - tall * 0.45, px + tall * 0.1, py), fill=(236, 224, 210) if k % 2 else (190, 18, 22))
+        d.rectangle((px - tall * 0.17, py - tall * 0.86, px + tall * 0.17, py - tall * 0.42), fill=shirt)
+        d.ellipse((px - tall * 0.1, py - tall * 1.08, px + tall * 0.1, py - tall * 0.86), fill=(96, 62, 46))
+    d.ellipse((*np.subtract(at(0.66, 0.47), 4), *np.add(at(0.66, 0.47), 5)), fill=(255, 255, 255))
+    d.rectangle((w * 0.04, h * 0.05, w * 0.4, h * 0.155), fill=(178, 14, 18))
+    d.rectangle((w * 0.27, h * 0.05, w * 0.4, h * 0.155), fill=(250, 250, 250))
+    centred(d, w * 0.155, h * 0.103, "VIỆT NAM", fitted("bold", "VIỆT NAM", w * 0.2, h * 0.062), fill=(255, 226, 60))
+    centred(d, w * 0.335, h * 0.103, "2 - 1", fitted("bold", "2 - 1", w * 0.1, h * 0.058), fill=(20, 20, 26))
+    centred(d, w * 0.46, h * 0.103, "87'", fitted("bold", "87'", w * 0.06, h * 0.05), fill=(255, 255, 255))
+    out = Image.new("RGB", (size, size), (150, 12, 16))
+    out.paste(big.resize((size, size * 9 // 16), Image.LANCZOS))
+    out.paste(envelopes(size, size - size * 9 // 16), (0, size * 9 // 16))
+    return np.asarray(out), rough(size, 140)
+
+
+def envelopes(wide, tall):
+    """The fronts of four envelopes for lucky money."""
+    big = Image.new("RGB", (wide * 4, tall * 4), (150, 12, 16))
+    d = ImageDraw.Draw(big)
+    w, h, gold = wide, tall * 4, (255, 206, 72)
+    for k, text in enumerate(("LỘC", "TẾT", "PHÚC", "TÀI")):
+        x = k * w
+        d.rectangle((x, 0, x + w, h), fill=((190, 14, 18), (206, 24, 20))[k % 2])
+        d.rectangle((x + w * 0.09, h * 0.05, x + w * 0.91, h * 0.95), outline=gold, width=6)
+        d.ellipse((x + w * 0.2, h * 0.32, x + w * 0.8, h * 0.32 + w * 0.6), fill=gold)
+        centred(d, x + w / 2, h * 0.32 + w * 0.3, text, fitted("roman", text, w * 0.48, w * 0.24), fill=(176, 12, 16))
+        for j in range(3):
+            d.line((x + w * 0.3, h * (0.76 + j * 0.05), x + w * 0.7, h * (0.76 + j * 0.05)), fill=gold, width=5)
+    return big.resize((wide, tall), Image.LANCZOS)
+
+
+def banner(size, text, look, blossoms):
+    """A red cloth with gold letters between two blossoms or two stars, four times as wide as tall; its halves lie above each other."""
+    w, h = size * 4, size
+    big = Image.new("RGB", (w, h), (176, 14, 18))
+    d = ImageDraw.Draw(big)
+    gold = (255, 212, 60)
+    d.rectangle((10, 10, w - 11, h - 11), outline=gold, width=5)
+    centred(d, w / 2, h / 2, text, fitted(look, text, w * 0.72, h * 0.44), fill=gold)
+    turn = np.arange(10) * np.pi / 5 - np.pi / 2
+    dot = lambda x, y, r, ink: d.ellipse((x - r, y - r, x + r, y + r), fill=ink)
+    for x in (w * 0.083, w * 0.917):
+        if blossoms:
+            for a in turn[::2]:
+                dot(x + h * 0.12 * np.cos(a), h / 2 + h * 0.12 * np.sin(a), h * 0.085, gold)
+            dot(x, h / 2, h * 0.045, (190, 40, 20))
+        else:
+            d.polygon([(x + r * np.cos(a), h / 2 + r * np.sin(a)) for r, a in zip([h * 0.2, h * 0.077] * 5, turn)], fill=gold)
+    small = np.asarray(big.resize((size * 2, size // 2), Image.LANCZOS))
+    return np.vstack([small[:, :size], small[:, size:]]), rough(size, 215)
+
+
+def new_year(size):
+    return banner(size, "CHÚC MỪNG NĂM MỚI", "roman", True)
+
+
+def champions(size):
+    return banner(size, "VIỆT NAM VÔ ĐỊCH", "wide", False)
+
+
 if __name__ == "__main__":
     signs(os.path.join(os.environ.get("TMPDIR", "/tmp"), "signs.png"))

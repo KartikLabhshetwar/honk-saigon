@@ -6,6 +6,7 @@ import numpy as np
 from PIL import Image
 
 import art
+import petals
 from kit import Piece, Stuff, block, lathe, loft
 from scan import BARE, SOURCE, Scans, Sheet, Want
 from scan import flat as scan_flat
@@ -22,15 +23,15 @@ WANTS = {
     "lychee": Want("food_lychee_01", 22, 128, bright=0.13), "round": Want("food_pomegranate_01", 44, 128, bright=0.62, grey=True), "mango": Want("food_avocado_01", 38, 128, bright=0.62, grey=True), "can": Want("plastic_jerrycan", 160, 128), "tools": Want("metal_tool_chest", 260, 256),
     "bread": Want("croissant", 12, 128, bright=0.27), "clay": Want("planter_pot_clay", 90, 128),
     "rim": Want("rusted_wheel_rim_01", 200, 256), "broom": Want("plastic_broom", 110, 128, ("plastic_broom",)), "tv": Want("Television_01", 140, 128), "clock": Want("wall_clock", 90, 128, ("wall_clock",)),
-    "manhole": Want("water_manhole_cover", 120, 256),
 }
 SKINS = {
     "beige": ("interior_tiles", 512, 1.9), "checks": ("floor_tiles_06", 512, 3.0), "terracotta": ("brown_floor_tiles", 512, 1.7), "terrazzo": ("terrazzo_tiles", 256, 2.0), "white": ("long_white_tiles", 512, 1.27),
     "wall": ("painted_plaster_wall", 512, 2.0), "shutter": ("painted_metal_shutter", 512, 2.0), "rusty": ("rusted_shutter", 512, 1.8), "tin": ("corrugated_iron_02", 512, 2.7), "old_tin": ("rusty_corrugated_iron", 256, 2.0),
     "table": ("wood_table_worn", 256, 0.55), "ply": ("plywood", 256, 0.5), "boards": ("wood_cabinet_worn_long", 256, 1.0), "damask": ("floral_jacquard", 256, 0.25), "plaid": ("fabric_pattern_05", 256, 0.5), "gingham": ("fabric_pattern_07", 128, 0.4),
-    "satin": ("quatrefoil_jacquard_fabric", 128, 0.28), "weave": ("book_pattern", 128, 0.3), "roof": ("clay_roof_tiles_02", 512, 2.5), "concrete": ("concrete_wall_008", 512, 2.7), "bamboo": ("bamboo_wall", 256, 1.0), "paper": ("decrepit_wallpaper", 256, 2.5),
+    "satin": ("quatrefoil_jacquard_fabric", 128, 0.28), "weave": ("book_pattern", 128, 0.3), "concrete": ("concrete_wall_008", 512, 2.7), "bamboo": ("bamboo_wall", 256, 1.0), "paper": ("decrepit_wallpaper", 256, 2.5),
 }
-DRAWN = {"labels": (art.labels, 512), "curtains": (art.curtains, 512), "boards_print": (art.boards, 512), "silk": (art.silk, 256), "murals": (art.murals, 512), "bills": (art.bills, 512)}
+DRAWN = {"labels": (art.labels, 512), "curtains": (art.curtains, 512), "boards_print": (art.boards, 512), "silk": (art.silk, 256), "murals": (art.murals, 512), "bills": (art.bills, 512), "match": (art.match, 256), "new_year": (art.new_year, 256), "champions": (art.champions, 256),
+         "heads": (petals.heads, 256), "apricot": (petals.apricot, 256), "peach": (petals.peach, 256)}
 GREY = {"damask", "satin", "wall", "shutter", "tin", "weave"}
 
 

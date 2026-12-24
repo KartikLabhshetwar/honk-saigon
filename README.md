@@ -77,7 +77,7 @@ npm run build
 | `tools/models/fetch.py` | Downloads the openly licensed sources into `tools/models/source` (about 900 MB, not committed) and takes the photographed heads apart in Blender |
 | `tools/models/people.py` | The driver, the six regulars, traffic riders, pedestrians, the police and the festival band. `cast.py` says who wears what and whose face they have, `heads.py` sews the heads on |
 | `tools/models/vehicles.py` | The motorbikes, the scooter and the cyclo |
-| `tools/models/street.py` | House fronts and side walls, shops, trees, cables and street furniture |
+| `tools/models/street.py` | House fronts and side walls, shops, trees, cables, street furniture and what `market.py` puts out for the New Year and for football nights |
 | `tools/models/events.py` | The lions with their band, and the police checkpoint |
 | `tools/art/skies.py` | The skies and where their sun stands |
 | `tools/art/surfaces.py` | Road, pavement and wall surfaces |

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import type { Decor } from './levels';
 
 export const CELL = 48;
 export const ROAD = 12;
@@ -35,12 +36,37 @@ export interface Spot {
   facing: number;
 }
 
+/** Something that takes up room on one side of a block: n is metres out from its middle, t is metres along the kerb. */
+export interface Thing {
+  n: number;
+  t: number;
+  r: number;
+  /** Only out for this occasion. */
+  decor?: Decor;
+}
+
+const WAIT = LOT + 1.6;
+const ELBOWS = 0.4;
+const taken = new Map<string, Thing[]>();
+const sideOf = (bi: number, bj: number, nx: number, nz: number) => [bi, bj, nx, nz].join();
+/** What the city is dressed up for right now. */
+export const occasion: { now?: Decor } = {};
+/** Whether a thing stands there today. */
+export const isOut = ({ decor }: Thing) => !decor || decor === occasion.now;
+
+/** Tells what stands on one side of a block, so that nobody waits inside a cart or has to climb over flowers to reach the road. */
+export const furnish = (bi: number, bj: number, nx: number, nz: number, things: Thing[]) => taken.set(sideOf(bi, bj, nx, nz), things);
+
 export function randomSpot(rand = Math.random): Spot {
-  const c = blockCenter(Math.floor(rand() * GRID), Math.floor(rand() * GRID));
+  const [bi, bj] = [Math.floor(rand() * GRID), Math.floor(rand() * GRID)];
+  const c = blockCenter(bi, bj);
   const [nx, nz] = SIDES[Math.floor(rand() * 4)];
-  const t = (rand() * 2 - 1) * (LOT - 4);
+  const wish = (rand() * 2 - 1) * (LOT - 4);
+  const things = (taken.get(sideOf(bi, bj, nx, nz)) ?? []).filter(isOut);
+  const t = [...Array(120)].map((_, k) => wish + Math.ceil(k / 2) * (k % 2 ? 0.25 : -0.25))
+    .find((at) => Math.abs(at) < LOT - 3 && things.every((o) => Math.hypot(Math.min(0, o.n - WAIT), o.t - at) > o.r + ELBOWS)) ?? wish;
   const at = (d: number) => new THREE.Vector3(c.x + nx * d - nz * t, 0, c.z + nz * d + nx * t);
-  return { pos: at(LOT + 1.6), curb: at(HALF_BLOCK + 2.5), facing: Math.atan2(nx, nz) };
+  return { pos: at(WAIT), curb: at(HALF_BLOCK + 2.5), facing: Math.atan2(nx, nz) };
 }
 
 const solids: { x: number; z: number; r: number }[][] = Array.from({ length: GRID * GRID }, () => []);

@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, If, abs, attribute, cameraViewMatrix, dFdx, dFdy, exp2, float, floor, mix, normalGeometry, positionGeometry, positionWorld, smoothstep, step, vec2, vec3, vec4 } from 'three/tsl';
 import { COATS, streetParts, type Assets } from './assets';
-import { CELL, GRID, HALF_BLOCK, KERB, LOT, ORIGIN, ROAD, SIDES, addSolid, blockCenter, makeRng, nodePos } from './city';
+import { CELL, GRID, HALF_BLOCK, KERB, LOT, ORIGIN, ROAD, SIDES, addSolid, blockCenter, furnish, makeRng, nodePos, occasion } from './city';
 import { Crowd, type Passer, type Pavement } from './crowd';
 import type { Decor } from './levels';
 import { boardMaterial, drenched, finer, lamplight, lay, mirrored, mood, onStreet, paint, relief, ripples, rooted, solid, streetMaterial, surface, type Surface } from './look';
@@ -37,6 +37,21 @@ const WEB = 0.55;
 const TAR = 2;
 const EDGE = HALF_BLOCK - 0.7;
 const TREES = EDGE - 0.35;
+const VERGE = HALF_BLOCK - 0.6;
+const SHINE = new THREE.Color(-1.2, -1.2, -1.2);
+/** What an occasion brings to the streets. On the pavement: how far out it stands, how much room each part of it takes, where along the kerb those parts are, and how many sides of a block have one. Over the road: how many of the places for a rope have it. On the houses: how many fly the flag. */
+const OCCASIONS: Partial<Record<Decor, { out: [kind: string, n: number, r: number, parts: number[], chance: number][]; ropes: [kind: string, chance: number, y: number][]; flags: number }>> = {
+  lanterns: { out: [], ropes: [['festoon', 1, 7.4]], flags: 0 },
+  blossom: {
+    out: [
+      ['stall', LOT + 1, 0.55, [-0.7, 0, 0.7], 0.5], ['mums', VERGE, 0.36, [-0.99, -0.33, 0.33, 0.99], 0.95], ['apricot', VERGE - 0.2, 0.55, [0], 0.75],
+      ['kumquat', VERGE - 0.05, 0.42, [-0.52, 0.52], 0.8], ['mums', VERGE, 0.36, [-0.99, -0.33, 0.33, 0.99], 0.7], ['peach', VERGE - 0.2, 0.55, [0], 0.5],
+    ],
+    ropes: [['newyear', 0.16, 7.2], ['festoon', 0.4, 7.4]],
+    flags: 0.45,
+  },
+  pennants: { out: [['screen', LOT + 1.25, 0.9, [-0.8, 0.8], 0.6]], ropes: [['champions', 0.16, 7.2], ['pennants', 0.8, 7.2]], flags: 0.8 },
+};
 const SIGN_W = 683 / 2048;
 const SIGN_H = 153 / 2048;
 
@@ -178,6 +193,7 @@ export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: bool
   ] as const);
   sheet.flipY = false;
   const rng = makeRng(7);
+  const festive = makeRng(24);
   const pick = <T,>(a: T[]) => a[Math.floor(rng() * a.length)];
   const spots: Spot[] = [];
 
@@ -250,7 +266,12 @@ export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: bool
         const lit = () => (rng() < 0.55 ? pick(BULBS).clone().multiplyScalar(-0.35 - rng() * 0.65) : DARK);
         for (let f = 0; f < levels; f++) put(front, KERB + SHOP_H + f * FLOOR_H, blinds, lit());
         if (rng() < 0.72) put(pick(AWNINGS), KERB, pick(CLOTHS));
-        if (rng() < 0.14) put('flag', KERB + 2.1, WHITE, DARK, 1);
+        const flown = rng() < 0.14;
+        if (flown) put('flag', KERB + 2.1, WHITE, DARK, 1);
+        const luck = festive();
+        for (const [decor, { flags }] of Object.entries(OCCASIONS)) {
+          if (!flown && luck < flags) spots.push({ x: spot.x, z: spot.z, copies: [{ kind: 'flag', data: [x, KERB + 2.1, z, yaw, 1, 1, 1, ...WHITE, ...DARK] }], decor: decor as Decor, end });
+        }
         if (rng() < 0.93) {
           const first = Math.floor(rng() * 3);
           name += [0, 1, 2].map((k) => (first + k) % 3).find((k) => !names.has(name + k)) ?? first;
@@ -285,7 +306,7 @@ export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: bool
     }
   };
   for (let bi = -1; bi <= GRID; bi++) for (let bj = -1; bj <= GRID; bj++) raise(bi, bj, SIDES);
-  const passers = dress(spots, rng, coarse);
+  const passers = dress(spots, rng, festive, coarse);
   for (const { x, z, north } of RAMPS) spots.push({ x, z, copies: [{ kind: 'ramp', data: [x, 0, z, north ? 0 : Math.PI / 2, 1, 1, 1, ...WHITE, ...SODIUM.clone().multiplyScalar(-1.6)] }] });
   for (let i = 0; i <= GRID; i++) {
     for (const [nx, nz] of SIDES) {
@@ -316,7 +337,7 @@ export async function buildCity(scene: THREE.Scene, assets: Assets, coarse: bool
   return {
     crowd,
     paint: roadPaint(tar, dirt, 0.3),
-    decorate: (decor?: Decor) => (scenery.decor = decor),
+    decorate: (decor?: Decor) => (scenery.decor = occasion.now = decor),
     look: (camera: THREE.PerspectiveCamera, reach: number) => {
       scenery.update(camera, reach);
       crowd.look(camera);
@@ -368,8 +389,8 @@ function markRoads(lines: Boxes) {
   }
 }
 
-/** Puts poles, cables, trees, carts, seats and parked bikes on the pavements, and says where people walk. */
-function dress(spots: Spot[], rng: () => number, coarse: boolean) {
+/** Puts poles, cables, trees, carts, seats, parked bikes and what each occasion brings on the pavements, and says where people walk. */
+export function dress(spots: Spot[], rng: () => number, festive: () => number, coarse: boolean) {
   const pick = <T,>(a: T[]) => a[Math.floor(rng() * a.length)];
   const passers: Passer[] = [];
   for (let bi = -1; bi <= GRID; bi++) {
@@ -391,11 +412,11 @@ function dress(spots: Spot[], rng: () => number, coarse: boolean) {
           spots.push(spot);
           return spot;
         };
-        const free = (n: number, t: number, r: number) => things.every((o) => Math.hypot(o.n - n, o.t - t) > o.r + r);
-        const spare = (n: number, r: number) => {
+        const free = (n: number, t: number, r: number, decor?: Decor) => things.every((o) => (o.decor && o.decor !== decor) || Math.hypot(o.n - n, o.t - t) > o.r + r);
+        const spare = (n: number, r: number, rand = rng, parts = [0], decor?: Decor) => {
           for (let k = 0; k < 12; k++) {
-            const t = (rng() - 0.5) * (LOT * 2 - r * 2 - 1);
-            if (free(n, t, r)) return t;
+            const t = (rand() - 0.5) * (LOT * 2 - r * 2 - 1);
+            if (parts.every((along) => free(n, t + along, r, decor))) return t;
           }
           return null;
         };
@@ -406,8 +427,14 @@ function dress(spots: Spot[], rng: () => number, coarse: boolean) {
           if (t < 0 || nx + nz > 0) put(pole, 'lamp', EDGE, t, 0, 1, WHITE, SODIUM.clone().multiplyScalar(-3));
           if (rng() < 0.5) put(pole, 'drops', EDGE, t);
           put(stand(EDGE, t + EDGE / 2), 'cables', EDGE, t + EDGE / 2);
-          const strings = stand(HALF_BLOCK, t + EDGE / 2, 'lanterns');
-          for (const along of [2, 12]) put(strings, 'festoon', HALF_BLOCK, t + along + rng(), 0, 1, WHITE, new THREE.Color(-1.2, -1.2, -1.2), 7.4 + rng() * 0.8);
+          for (const along of [2, 12]) {
+            const [place, high] = [t + along + rng(), rng() * 0.8];
+            for (const [decor, { ropes }] of Object.entries(OCCASIONS)) {
+              let luck = festive();
+              const rope = ropes.find(([, chance]) => (luck -= chance) < 0);
+              if (rope) put(stand(HALF_BLOCK, place, decor as Decor), rope[0], HALF_BLOCK, place, 0, 1, WHITE, SHINE, rope[2] + high);
+            }
+          }
         }
         for (const middle of [-EDGE / 2, EDGE / 2]) {
           if (rng() > 0.66) continue;
@@ -444,6 +471,17 @@ function dress(spots: Spot[], rng: () => number, coarse: boolean) {
           put(stand(n, t), kind, n, t, 0, 1);
           things.push({ n, t, r: r * 0.7 });
         }
+        for (const [name, { out }] of Object.entries(OCCASIONS)) {
+          const decor = name as Decor;
+          for (const [kind, n, r, parts, chance] of out) {
+            if (festive() > chance) continue;
+            const t = spare(n, r, festive, parts, decor);
+            if (t === null) continue;
+            put(stand(n, t, decor), kind, n, t, 0, 1, WHITE, SHINE);
+            things.push(...parts.map((along) => ({ n, t: t + along, r, decor })));
+          }
+        }
+        if (inside) furnish(bi, bj, nx, nz, things);
         for (let k = 0; inside && k < (coarse ? 1 : 2); k++) {
           passers.push({ on, n: LOT + 1.2 + rng() * 1.5, t: (rng() - 0.5) * LOT * 1.8, look: Math.floor(rng() * 1000), walks: rng() < 0.6, yaw: yaw + (rng() - 0.5) * 3 });
         }
