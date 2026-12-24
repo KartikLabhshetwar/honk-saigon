@@ -155,11 +155,11 @@ export class Hud {
     return true;
   }
 
-  /** Moves on along the choices of the open page, if the key belongs to them. */
+  /** Moves on along the choices of the open page, if the key belongs to them and the keyboard is not on a link. The keys come in pairs: back, on. */
   arrow(code: string) {
     const row = this.el.card.querySelector<HTMLElement>('[data-keys]');
-    const by = [-1, 1][row?.dataset.keys!.split(' ').indexOf(code) ?? -1];
-    if (!this.on || !row || !by) return false;
+    const by = [-1, 1, -1, 1][row?.dataset.keys!.split(' ').indexOf(code) ?? -1];
+    if (!this.on || !row || !by || document.activeElement?.matches('a')) return false;
     const all = [...row.querySelectorAll<HTMLElement>('[data-action]')];
     const next = all[all.findIndex((b) => b.ariaPressed === 'true') + by];
     if (row.contains(document.activeElement)) next?.focus();
@@ -176,7 +176,7 @@ export class Hud {
     const { card, overlay } = this.el;
     const same = this.on === name;
     const held = card.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
-    const control = held?.dataset.action ? `[data-action="${held.dataset.action}"]${held.dataset.arg === undefined ? '' : `[data-arg="${CSS.escape(held.dataset.arg)}"]`}` : '';
+    const control = held?.id ? `#${held.id}` : held?.dataset.action ? `[data-action="${held.dataset.action}"]${held.dataset.arg === undefined ? '' : `[data-arg="${CSS.escape(held.dataset.arg)}"]`}` : '';
     const typed = held?.matches(':focus-visible') ?? false;
     const seen = same ? card.querySelector('section')?.scrollTop : 0;
     if (!same && this.on === 'start') this.opener = control;
@@ -188,6 +188,7 @@ export class Hud {
     if (seen) card.querySelector('section')!.scrollTop = seen;
     const next = same ? control || (held ? 'h1' : '') : name === 'start' ? (typed ? this.opener : '') : 'h1';
     if (next) card.querySelector<HTMLElement>(next)?.focus({ preventScroll: true });
+    if (held && !card.contains(document.activeElement)) card.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
   }
 
   hideOverlay() {
@@ -224,13 +225,17 @@ export class Hud {
     if (held) stop?.focus({ preventScroll: true });
   }
 
-  board(id: string, data: Board | null | undefined, who: Account) {
-    this.screen('sheet board', board(id, data, who));
-    this.el.card.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  board(id: string, data: Board | null | undefined, who: Account, best: Record<string, number>) {
+    this.screen('sheet board', board(id, data, who, best));
   }
 
-  account(user: User) {
-    this.screen('sheet account', account(user));
+  /** Whether a list of choices lies over the page. Escape closes it without our help. */
+  get unfolded() {
+    return 'popover' in HTMLElement.prototype && this.el.card.querySelector(':popover-open') !== null;
+  }
+
+  account(user: User, sure: boolean) {
+    this.screen('sheet account', account(user, sure));
   }
 
   /** Fills the finish screen's leaderboard line once the server answers. */

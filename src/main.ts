@@ -30,7 +30,7 @@ import { Gifts } from './gifts';
 import { Gusts } from './gusts';
 import { Fans } from './match';
 import { Blackout } from './blackout';
-import { Net } from './net';
+import { Net, type Account } from './net';
 import type { PersonaId } from './personas';
 import { Studio, type Sitting } from './studio';
 import type { Shift } from './ui/journey';
@@ -305,9 +305,11 @@ const boardId = () => (daily ? `d${daily.day}` : endless ? 'night' : `l${levelIn
 async function openBoard(id: string) {
   state = 'menu';
   boardShown = id;
-  hud.board(id, undefined, net.account);
+  const today = loadDaily();
+  const best = { ...Object.fromEntries(progress.best.map((cash, i) => [`l${i}`, cash])), night: nightBest, [`d${today.last}`]: today.score };
+  hud.board(id, undefined, net.account, best);
   const data = await net.board(id);
-  if (boardShown === id) hud.board(id, data, net.account);
+  if (boardShown === id) hud.board(id, data, net.account, best);
 }
 
 /** Loads the signed-in player and saves a shift that was waiting for the sign-in. */
@@ -319,6 +321,13 @@ async function greet() {
   if (saved && state === 'menu') await openBoard(saved.board);
   else if (hud.on === 'start') openStart();
   if (back === 'denied') hud.note('X did not connect. You can try again.');
+}
+
+/** Leaves the account page once the server has answered, and says so when it has not. */
+function left({ online, user }: Account) {
+  if (hud.on !== 'sheet account') return;
+  openStart();
+  if (!online || user) hud.note('The server did not answer. Try again later.');
 }
 
 function ride() {
@@ -465,9 +474,9 @@ function onAction(action: string, arg?: string) {
     hud.garage(garage, bought ? arg : '');
   } else if (action === 'board') void openBoard(arg!);
   else if (action === 'connect') net.signIn(arg);
-  else if (action === 'account' && net.account.user) hud.account(net.account.user);
-  else if (action === 'signout') void net.signOut().then(openStart);
-  else if (action === 'forget') void net.forget().then(openStart);
+  else if ((action === 'account' || action === 'forget') && net.account.user) hud.account(net.account.user, action === 'forget');
+  else if (action === 'signout') void net.signOut().then(left);
+  else if (action === 'erase') void net.forget().then(left);
   else if (action === 'back') openStart();
   else if (action === 'menu') cut(showMenu);
   else if (action === 'ride' || action === 'free') {
@@ -515,7 +524,7 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'Escape' || e.code === 'KeyP') {
     if (state === 'play' || state === 'countdown') pause();
     else if (state === 'pause') resume();
-    else if (state === 'menu') openStart();
+    else if (state === 'menu' && !hud.unfolded) openStart();
   } else if (e.code === 'KeyM') {
     sfx.setMuted(!sfx.muted);
     fares.say(sfx.muted ? 'Sound off' : 'Sound on', 1.2);
