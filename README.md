@@ -13,7 +13,7 @@ The city is procedural. People, motorbikes, houses, shops and street life are 3D
 | W / ↑ | Gas (right thumb) | Throttle |
 | A / D or ← / → | Left / Right (left thumb) | Steer |
 | S / ↓ | | Brake, then reverse |
-| Space | Brake (right thumb) | Brake hard |
+| Space | Brake, hold to reverse (right thumb) | Brake hard |
 | Shift | Boost (right thumb) | Boost, once it is full |
 | H | Honk (right thumb) | Honk (scooters ahead move aside) |
 | Esc / P | Pause button | Pause |

@@ -594,6 +594,7 @@ function push(dt: number) {
 
 function play(dt: number) {
   push(dt);
+  input.settle(dt, bike);
   let crashed = bike.update(dt, input, 9 - 6.5 * wet * perk.wetLoss);
   if (bike.touch === 'launch') {
     sfx.launch();

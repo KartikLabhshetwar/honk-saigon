@@ -15,10 +15,12 @@ interface Rider {
 
 const LETTER_CODES: Record<string, string> = { w: 'KeyW', a: 'KeyA', s: 'KeyS', d: 'KeyD' };
 const codesOf = (e: KeyboardEvent) => [e.code, LETTER_CODES[e.key.toLowerCase()]].filter(Boolean);
+const BACK_AFTER = 0.6;
 
 export class Input {
   keys = new Set<string>();
   touch = { up: false, down: false, left: false, right: false, brake: false, steer: 0 };
+  private stood = 0;
   honkQueued = false;
   boostQueued = false;
 
@@ -49,7 +51,14 @@ export class Input {
   }
 
   get brake() {
-    return this.any('Space') || this.touch.brake;
+    return this.any('Space') || (this.touch.brake && !this.touch.down);
+  }
+
+  /** Lets the brake button of a touch screen reverse once it has been held for a moment at a standstill. */
+  settle(dt: number, { speed, waits }: Pick<Bike, 'speed' | 'waits'>) {
+    const { touch } = this;
+    this.stood = touch.brake && !waits && (touch.down || Math.abs(speed) < 0.5) ? this.stood + dt : 0;
+    touch.down = this.stood > BACK_AFTER;
   }
 
   takeHonk() {

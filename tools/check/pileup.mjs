@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { testAssets } from './lib/assets.mjs';
 
+globalThis.window ??= { addEventListener() {} };
 const vite = await createServer({ logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
 try {
   const THREE = await vite.ssrLoadModule('three/webgpu');
   const { Traffic } = await vite.ssrLoadModule('/src/traffic.ts');
-  const { Bike } = await vite.ssrLoadModule('/src/bike.ts');
+  const { Bike, Input } = await vite.ssrLoadModule('/src/bike.ts');
   const assets = await testAssets(vite);
   const traffic = new Traffic({ add() {} }, 4, 0, assets);
   const bike = new Bike({ add() {} }, assets);
@@ -31,6 +32,25 @@ try {
   assert.equal(crashes, 1, 'a pile-up counts as one crash');
   assert.ok(bike.speed > 10, `bike regains speed after a pile-up (speed ${bike.speed.toFixed(2)})`);
   assert.ok(bike.pos.z > 8, `bike drives out of the pile-up (z ${bike.pos.z.toFixed(2)})`);
+  const back = (waits) => {
+    const input = new Input();
+    const rider = new Bike({ add() {} }, assets);
+    rider.pos.set(0, 0, 60);
+    rider.speed = 12;
+    rider.waits = waits;
+    input.touch.brake = true;
+    let stood = 0;
+    for (let t = 0; t < 3; t += dt) {
+      input.settle(dt, rider);
+      rider.update(dt, input, 9);
+      if (rider.speed === 0) stood += dt;
+    }
+    return [stood, rider.speed];
+  };
+  const [stood, speed] = back(false);
+  assert.ok(stood > 0.5 && stood < 0.7 && speed < -2, `a held brake button reverses after a moment (${stood.toFixed(2)} s, ${speed.toFixed(1)} m/s)`);
+  assert.equal(back(true)[1], 0, 'nobody backs away from a customer who is climbing on');
+
   console.log(`pileup ok: speed ${bike.speed.toFixed(1)}, z ${bike.pos.z.toFixed(1)}, crashes ${crashes}`);
 } finally {
   await vite.close();

@@ -46,7 +46,7 @@ Honk Saigon has ten levels. Each has its own clock, earnings goal, traffic, sky 
 
 On a keyboard, press W or Up for gas, A and D or Left and Right to steer, S or Down to brake and then reverse, Space to brake hard, Shift for the boost, H to honk, Esc or P to pause and M to turn the sound on or off.
 
-On a phone or tablet, the left thumb steers and the right thumb has Gas, Brake, Honk and Boost. Pause is at the top right. The buttons appear by themselves, in landscape and in portrait.
+On a phone or tablet, the left thumb steers and the right thumb has Gas, Brake, Honk and Boost. Keep holding Brake after you stop to reverse. Pause is at the top right. The buttons appear by themselves, in landscape and in portrait.
 
 ## Who are the passengers?
 

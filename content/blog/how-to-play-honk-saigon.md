@@ -16,7 +16,7 @@ That is the whole loop. The rest of this guide shows you how to do it well.
 | --- | --- | --- |
 | Throttle | W or Up arrow | Gas (right thumb) |
 | Steer | A and D, or Left and Right arrows | Left and Right (left thumb) |
-| Brake | Space, or S and Down arrow to brake and then reverse | Brake (right thumb) |
+| Brake | Space, or S and Down arrow to brake and then reverse | Brake, hold to reverse (right thumb) |
 | Boost | Shift | Boost (right thumb) |
 | Honk | H | Honk (right thumb) |
 | Pause | Esc or P | Pause button, top right |
